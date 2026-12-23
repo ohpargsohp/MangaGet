@@ -65,34 +65,10 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    URL["Manga page URL"]
-
-    subgraph Parse["1. Parse"]
-        R["Route the URL<br/>sites/*.yaml"]
-        C["Read the chapter list<br/>RSS / HTML selectors / plugin"]
-        R --> C
-    end
-
-    subgraph Download["2. Download"]
-        Q["Task queue<br/>your selected chapters"]
-        I["Find image URLs<br/>generic selector or plugins/*.py"]
-        D["Download images<br/>per-site speed, auto slow-down"]
-        Q --> I --> D
-    end
-
-    subgraph Verify["3. Verify"]
-        V{"Every page<br/>on disk?"}
-        OK["Mark chapter complete<br/>.done"]
-        V -- "Yes" --> OK
-    end
-
-    URL --> R
-    C --> Q
-    D --> V
-    V -. "No: run again, fetch only missing pages" .-> Q
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-en-dark.svg">
+  <img src="docs/architecture-en.svg" alt="MangaKit architecture: a manga URL or a bookmark check goes through Parse, Download, and Verify; missing pages go back to Download" width="960">
+</picture>
 
 | Layer | What It Does | Where It Lives | Needs Code? |
 | :--- | :--- | :--- | :--- |

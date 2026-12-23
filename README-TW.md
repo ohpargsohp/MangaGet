@@ -65,34 +65,10 @@
 
 ## 架構
 
-```mermaid
-flowchart TB
-    URL["漫畫主頁網址"]
-
-    subgraph Parse["1. 解析"]
-        R["認出是哪個網站<br/>sites/*.yaml"]
-        C["讀取章節清單<br/>RSS / HTML 選擇器 / 外掛"]
-        R --> C
-    end
-
-    subgraph Download["2. 下載"]
-        Q["下載任務<br/>你選的章節"]
-        I["找出圖片網址<br/>通用選擇器或 plugins/*.py"]
-        D["下載圖片<br/>各站分開設速度，被擋會放慢"]
-        Q --> I --> D
-    end
-
-    subgraph Verify["3. 核對"]
-        V{"每一張<br/>都在硬碟上？"}
-        OK["標記這章完成<br/>.done"]
-        V -- "是" --> OK
-    end
-
-    URL --> R
-    C --> Q
-    D --> V
-    V -. "否：再跑一次，只補缺的" .-> Q
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-tw-dark.svg">
+  <img src="docs/architecture-tw.svg" alt="MangaKit 架構圖：貼上網址或檢查書籤後，依序解析、下載、核對；有缺的圖會回到下載補齊" width="960">
+</picture>
 
 | 層 | 做什麼 | 寫在哪 | 要寫程式嗎？ |
 | :--- | :--- | :--- | :--- |
