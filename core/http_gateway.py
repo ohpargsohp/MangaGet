@@ -10,13 +10,16 @@ UA / Accept-Language / timeout / retry 全部收斂於此，任何抓取路徑�
 
 from __future__ import annotations
 
+import hashlib
 import random
-import time
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable, TypeVar
 
 import requests
+
+from .image_check import HEAD, TAIL, looks_cut_off, looks_like_image
 
 T = TypeVar("T")
 
@@ -48,9 +51,8 @@ class HttpPolicy:
         return HttpPolicy(**data)
 
 
-def looks_like_image(head: bytes) -> bool:
-    """保守判斷：只擋「空檔」和「明顯是 HTML/JSON 文字」，不限制圖片格式。"""
-    return bool(head) and head.lstrip()[:1] not in (b"", b"<", b"{")
+class Cancelled(Exception):
+    """使用者按了停止或關閉程式，不要再重試。"""
 
 
 class HttpGateway:
@@ -59,14 +61,18 @@ class HttpGateway:
     # 只對這些狀態碼重試（暫時性）；403/404 是確定性拒絕，重試只會招致封鎖。
     RETRYABLE_STATUS = {500, 502, 503, 504, 429}
 
-    def __init__(self, policy: HttpPolicy | None = None, logger: Callable[[str], None] | None = None):
+    def __init__(self, policy: HttpPolicy | None = None, logger: Callable[[str], None] | None = None,
+                 cancel: threading.Event | None = None):
         """
+        cancel：設定後，等待重試中的請求會立刻放棄，也不再發新的請求（丟 Cancelled）。
+
         logger 契約（重要）：它會從「背景下載執行緒」被呼叫（重試訊息、plugin 的 gw.log），
         所以傳進來的函式必須是執行緒安全的——絕對不可以直接操作任何 Qt 元件。
         GUI 端的 MainWindow._log 已改為「寫檔 + 透過 QueuedConnection 交給主執行緒顯示」。
         """
         self.policy = policy or HttpPolicy()
         self.log = logger or (lambda msg: None)
+        self.cancel = cancel or threading.Event()
         # 同時查詢數（給 plugin 的 map 用），由下載管理器依各站設定填入；1 = 一次一個
         self.lookup_workers = 1
         self.lookup_limit = 99      # slow_down 之後的上限；下載管理器每話套用設定時會遵守
@@ -90,7 +96,7 @@ class HttpGateway:
         if n <= 1:
             return [fn(self, x) for x in items]
         while len(self._helpers) < n:
-            self._helpers.append(HttpGateway(self.policy, logger=self.log))
+            self._helpers.append(HttpGateway(self.policy, logger=self.log, cancel=self.cancel))
         for h in self._helpers[:n]:
             h.session.cookies.update(self.session.cookies)
 
@@ -184,8 +190,10 @@ class HttpGateway:
         from pathlib import Path as _Path
         policy = self.policy.merged(overrides)
         desc = description or url
+        suspect = ""        # 上一次抓到的「看起來只有一半」的檔案指紋
 
         def _do() -> int:
+            nonlocal suspect
             headers = self._headers(policy, referer)
             # stream=True：不立即載入 body；配合 with 及時關閉，避免 session 累積
             with self.session.get(
@@ -197,19 +205,30 @@ class HttpGateway:
                 if resp.status_code != 200:
                     return resp.status_code
                 tmp = _Path(str(dest_path) + ".part")
-                size, head = 0, b""
+                size, head, tail, digest = 0, b"", b"", hashlib.sha1()
                 with open(tmp, "wb") as f:
                     for chunk in resp.iter_content(chunk_size=65536):
+                        if self.cancel.is_set():
+                            raise Cancelled
                         if chunk:
-                            head = head or chunk[:64]
+                            if len(head) < HEAD:
+                                head = (head + chunk)[:HEAD]
+                            tail = (tail + chunk)[-TAIL:]
                             size += len(chunk)
+                            digest.update(chunk)
                             f.write(chunk)
                 # 收到的不是完整圖片就當作失敗（丟例外 → 走重試），不讓壞檔佔住檔名
                 want = resp.headers.get("Content-Length", "")
-                if want.isdigit() and not resp.headers.get("Content-Encoding") and size != int(want):
+                sized = want.isdigit() and not resp.headers.get("Content-Encoding")
+                if sized and size != int(want):
                     raise OSError(f"檔案不完整：收到 {size} / {want} bytes")
                 if not looks_like_image(head):
                     raise OSError("伺服器回傳的不是圖片（可能是錯誤頁面）")
+                if not sized and looks_cut_off(head, tail, size) and suspect != digest.hexdigest():
+                    # 網站沒說檔案多大，結尾又不見了，多半是連線中途斷掉。
+                    # 重抓一次；兩次完全相同就代表網站上的檔案本來就長這樣，照存。
+                    suspect = digest.hexdigest()
+                    raise OSError(f"圖片只收到一半（{size} bytes）")
                 tmp.replace(dest_path)  # 原子改名，避免半檔
                 return 200
 
@@ -218,15 +237,20 @@ class HttpGateway:
     def _with_retry(self, desc: str, policy: HttpPolicy, op: Callable[[], T]) -> T:
         last_exc: Exception | None = None
         for attempt in range(1, policy.max_retry + 1):
+            if self.cancel.is_set():
+                raise Cancelled
             try:
                 return op()
+            except Cancelled:
+                raise
             except Exception as exc:  # noqa: BLE001 — 重試層需捕捉所有網路例外
                 last_exc = exc
                 if attempt < policy.max_retry:
                     jitter = random.uniform(0, 0.5)
                     wait = policy.backoff_base * (2 ** (attempt - 1)) + jitter
                     self.log(f"{desc} 第{attempt}次失敗（{exc}），{wait:.1f}s 後重試")
-                    time.sleep(wait)
+                    if self.cancel.wait(wait):
+                        raise Cancelled from None
         self.log(f"{desc} 已重試 {policy.max_retry} 次仍失敗")
         assert last_exc is not None
         raise last_exc

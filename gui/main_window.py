@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from core import chapter_store
+from core import chapter_store, safe_json
 from core.download_manager import (
     MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, DownloadManager, SiteSpeed, TaskState,
 )
@@ -149,20 +149,12 @@ class MainWindow(QMainWindow):
         QGuiApplication.styleHints().colorSchemeChanged.connect(self._on_system_scheme)
 
     def _load_settings(self) -> dict:
-        import json
-        try:
-            if self._settings_path.exists():
-                return json.loads(self._settings_path.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            pass
-        return {}
+        return safe_json.load(self._settings_path, dict, self._log)
 
     def _save_settings(self) -> None:
-        import json
         self._settings["download_root"] = str(self.download_root)
         try:
-            self._settings_path.write_text(
-                json.dumps(self._settings, ensure_ascii=False, indent=2), encoding="utf-8")
+            safe_json.save(self._settings_path, self._settings)
         except Exception as exc:  # noqa: BLE001
             self._log(f"[警告] 儲存設定失敗: {exc}")
 
@@ -917,19 +909,27 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """
-        關窗時先叫所有下載任務停下、等背景執行緒結束，最多各等幾秒。
+        關窗時先叫所有下載任務停下、等背景執行緒結束，最多等幾秒。
         避免背景執行緒還在跑、主視窗已被銷毀造成的收尾當機。
+        網站完全沒回應時等不到，剩下的交給 main.py：見 still_busy()。
         """
         try:
             for t in list(self.dl.tasks):
                 self.dl.stop_task(t)
-            self.dl.pool.waitForDone(3000)
-            self.covers.shutdown()
+            self.gw.cancel.set()                # 解析章節如果正在等重試，也一起放棄
+            self.covers.cancel()
+            self.dl.pool.waitForDone(2000)
+            self.covers.pool.waitForDone(500)
             if self._parse_thread is not None and self._parse_thread.isRunning():
-                self._parse_thread.wait(3000)
+                self._parse_thread.wait(500)
         except Exception:  # noqa: BLE001
             pass
         super().closeEvent(event)
+
+    def still_busy(self) -> bool:
+        """關窗後是否還有背景執行緒卡在等網站回應。"""
+        return (self.dl.pool.activeThreadCount() > 0 or self.covers.pool.activeThreadCount() > 0
+                or (self._parse_thread is not None and self._parse_thread.isRunning()))
 
     @staticmethod
     def _safe(name: str) -> str:

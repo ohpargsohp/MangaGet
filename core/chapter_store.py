@@ -4,6 +4,11 @@ chapter_store.py — 判斷「這一章在硬碟上到底齊不齊」
 v8 以前只看「資料夾裡有沒有檔案」，下載到一半中斷的章節會被永遠當成已完成。
 現在改成：整章確認齊全後，才在資料夾內寫一個 .done 標記；沒有標記的一律要核對。
 
+v15 起「齊全」也包含每張圖的頭尾都完整。標記內容：
+  images        應有幾張
+  checked       這章已用 v15 的方式檢查過（舊標記沒有，第一次遇到時會補檢查）
+  site_missing  網站本來就缺的頁碼（一直回 404），這些不算沒下載完
+
 本檔只碰檔案系統，不碰網路也不碰 Qt，方便單獨測試。
 """
 
@@ -16,29 +21,46 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .http_gateway import looks_like_image
+from .image_check import HEAD, check_file, looks_like_image
 
 MARKER = ".done"
 _IMAGE = re.compile(r"^(\d+)\.(jpe?g|png|webp|gif)$", re.IGNORECASE)
 _PART = re.compile(r"^\d+\.\w+\.part$")
 
 
-def local_images(folder: Path) -> set[int]:
-    """資料夾裡已經有的頁碼（001.jpg → 1）。空檔、錯誤頁面、.part 半成品都不算。"""
-    have: set[int] = set()
-    if not folder.is_dir():
-        return have
-    for f in folder.iterdir():
-        m = _IMAGE.match(f.name)
-        if not m:
+def scan(folder: Path) -> tuple[set[int], set[int]]:
+    """回傳（完整的頁碼, 只有一半的頁碼），例如 001.jpg → 1。空檔、錯誤頁面、.part 半成品都不算。"""
+    whole: set[int] = set()
+    cut: set[int] = set()
+    for page, f in _image_files(folder):
+        try:
+            state = check_file(f)
+        except OSError:
             continue
+        if state != "bad":
+            (whole if state == "ok" else cut).add(page)
+    return whole, cut - whole
+
+
+def local_images(folder: Path) -> set[int]:
+    """資料夾裡有圖的頁碼。只看檔頭，用在已經仔細檢查過的章節，比較快。"""
+    have: set[int] = set()
+    for page, f in _image_files(folder):
         try:
             with open(f, "rb") as fh:
-                if looks_like_image(fh.read(64)):
-                    have.add(int(m.group(1)))
+                if looks_like_image(fh.read(HEAD)):
+                    have.add(page)
         except OSError:
             pass
     return have
+
+
+def _image_files(folder: Path):
+    if folder.is_dir():
+        for f in folder.iterdir():
+            m = _IMAGE.match(f.name)
+            if m:
+                yield int(m.group(1)), f
 
 
 def missing_pages(have: set[int], expected: int) -> list[int]:
@@ -53,10 +75,25 @@ def read_marker(folder: Path) -> dict | None:
         return None
 
 
+def site_missing(folder: Path) -> list[int]:
+    """這章有哪幾頁是網站本來就缺的。"""
+    pages = (read_marker(folder) or {}).get("site_missing")
+    return [p for p in pages if isinstance(p, int)] if isinstance(pages, list) else []
+
+
 def is_complete(folder: Path) -> bool:
     """有標記、而且圖片真的還在（事後被刪掉幾張的話，會重新補齊）。純本機檢查，不連網。"""
     marker = read_marker(folder)
-    return bool(marker) and not missing_pages(local_images(folder), marker["images"])
+    if not marker:
+        return False
+    known = set(site_missing(folder))
+    if marker.get("checked"):
+        return not missing_pages(local_images(folder) | known, marker["images"])
+    # v14 以前的標記沒檢查過圖片結尾：補檢查一次，沒問題就升級標記，之後不再重查
+    if missing_pages(scan(folder)[0] | known, marker["images"]):
+        return False
+    mark_complete(folder, marker["images"], marker.get("url", ""), known)
+    return True
 
 
 def quick_status(out_dir: Path, name: str, url: str) -> str:
@@ -72,13 +109,15 @@ def quick_status(out_dir: Path, name: str, url: str) -> str:
     return ""
 
 
-def mark_complete(folder: Path, images: int, url: str) -> None:
+def mark_complete(folder: Path, images: int, url: str, missing=()) -> None:
+    """蓋上完成標記。missing 是確認過網站本來就缺的頁碼。"""
     path = folder / MARKER
     # Windows 不允許用 "w" 模式覆寫「隱藏」檔（PermissionError），所以先刪再寫
     path.unlink(missing_ok=True)
-    path.write_text(json.dumps(
-        {"images": images, "url": url, "time": time.strftime("%Y-%m-%d %H:%M:%S")},
-        ensure_ascii=False), encoding="utf-8")
+    data = {"images": images, "url": url, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "checked": True}
+    if missing:
+        data["site_missing"] = sorted(missing)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     for f in folder.iterdir():          # 清掉當機留下的半成品
         if _PART.match(f.name):
             f.unlink(missing_ok=True)

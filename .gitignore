@@ -8,9 +8,10 @@ build/
 dist/
 
 # 執行時產生的個人資料，不要上傳
-settings.json
-history.json
-bookmarks.json
+settings.json*
+history.json*
+bookmarks.json*
+_installed.json
 cache/
 Comic/
 *.log

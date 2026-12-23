@@ -9,8 +9,9 @@ json_store.py — 共用的 JSON 清單持久化
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
+
+from . import safe_json
 
 
 class JsonListStore:
@@ -23,23 +24,11 @@ class JsonListStore:
         self.load()
 
     def load(self) -> None:
-        if not self.path.exists():
-            self.items = []
-            return
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self.items = data if isinstance(data, list) else []
-        except Exception as exc:  # noqa: BLE001
-            self.log(f"[警告] 讀取 {self.path.name} 失敗: {exc}")
-            self.items = []
+        self.items = safe_json.load(self.path, list, self.log)
 
     def _save(self) -> None:
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(
-                json.dumps(self.items, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
+            safe_json.save(self.path, self.items)
         except Exception as exc:  # noqa: BLE001
             self.log(f"[警告] 寫入 {self.path.name} 失敗: {exc}")
 
@@ -63,6 +52,7 @@ class JsonListStore:
     def clear(self) -> None:
         self.items = []
         self._save()
+        safe_json.forget_backup(self.path)
 
     def all(self) -> list[dict]:
         return list(self.items)

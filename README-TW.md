@@ -1,6 +1,6 @@
 # MangaKit
 
-![版本：v14](https://img.shields.io/badge/Version-v14-2ea44f.svg)
+![版本：v15](https://img.shields.io/badge/Version-v15-2ea44f.svg)
 [![平台：Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#支援的網站與環境)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![授權：MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -19,7 +19,7 @@
 
 ## 它能做什麼
 
-- **每一張都確認**：整章的圖都確定在硬碟上，才算下載完成。中途斷掉的話，下次**只補缺的那幾張**。
+- **每一張都確認**：整章的圖都在硬碟上，而且頭尾完整，才算下載完成。中途斷掉的話，下次**只補缺的或壞掉的那幾張**。
 - **每個網站分開調速度**：可以各自設定同時抓幾張圖。被網站擋下時，程式會自己放慢。
 - **收藏好整理**：封面書架、書籤、下載歷史，還有深色和淺色介面。
 - **加網站不用重新打包**：把 YAML 丟進 `sites/` 就好。會把圖片網址藏起來的網站，再到 `plugins/` 加一支小程式。
@@ -47,11 +47,13 @@
 
 ## 主要特色
 
-- **網站設定就是資料**：網址怎麼認、章節怎麼抓，都寫在 `sites/*.yaml`。複製一份就能新增，設 `enabled: false` 就停用，刪掉檔案就移除。
+- **網站設定就是資料**：網址怎麼認、章節怎麼抓，都寫在 `sites/*.yaml`。複製一份就能新增，設 `enabled: false` 就停用，刪掉檔案就移除，重開也不會再出現。
 - **外掛隨插隨用**：把新的 `.py` 丟進打包好的 `plugins/` 資料夾就能用，不必重新打包。前提是只用到標準庫和已經包進去的套件。
 - **不用瀏覽器，也不用 Node.js**：DM5 壓縮過的 JavaScript 用純 Python 解開；8comic 的網頁腳本則交給內建的迷你 JavaScript 直譯器（[`core/minijs.py`](core/minijs.py)）執行。
 - **不會存錯圖**：8comic 的每張圖都會核對漫畫編號、話數和頁碼，對不上就算失敗，不會存下來。
-- **會擋掉壞檔**：只下載到一半的檔案，或網站拿錯誤頁面充當圖片，都會被擋下來重抓。
+- **會擋掉壞檔**：只下載到一半的檔案，或網站拿錯誤頁面充當圖片，都會被擋下來重抓。舊版留下的半張圖也會補好。
+- **網站本身缺圖也講清楚**：如果是網站自己少了一兩張，這話照樣算完成，並告訴你缺哪幾張。
+- **存檔不怕斷電**：書籤、歷史和設定都有備份，檔案壞了會自動救回來。
 - **連線規則只寫一次**：瀏覽器標頭、逾時、重試都集中在 [`core/http_gateway.py`](core/http_gateway.py)，各網站可以另外調整。
 - **當掉也查得到原因**：平常的紀錄在 `mangakit.log`；嚴重當機時，`mangakit_crash.log` 會留下每條執行緒當時停在哪裡。
 
@@ -130,12 +132,21 @@ build.bat
 
 如果網站把圖片網址藏起來，就寫一支 `plugins/mysite.py`，裡面放 `resolve(gw, cfg, chapter_url)` 函式，再設定 `image_plugin: mysite`。外掛要遵守的規則寫在[開發文件](docs/DEVELOPMENT-TW.md)。
 
+### 執行測試
+
+```
+python -m unittest discover -s tests -t .
+```
+
+測試用的是自己電腦上的假網站，不會連到真的網站。
+
 ---
 
 ## 遇到狀況時
 
 - **任務顯示「部分完成」**：有章節還沒確認齊全。按**全部開始**，只會補缺的部分。
 - **圖片數突然變成 0**：多半是網站改版，外掛要跟著改。診斷資訊會寫在 `mangakit.log`。
+- **想找回刪掉的內建網站**：刪掉 `sites/_installed.json`，再重開程式。
 - **要回報問題**：請附上 `mangakit.log` 和 `mangakit_crash.log`。裡面有你下載過的漫畫名稱和網址，附上前先看一下。
 - **開始一直下載失敗**：到**設定**把那個網站的速度調低。設太高可能會被網站暫時封鎖。
 

@@ -33,9 +33,11 @@ core_imports = [
     "core.chapter_store",
     "core.download_manager",
     "core.http_gateway",
+    "core.image_check",
     "core.json_store",
     "core.minijs",
     "core.parser_engine",
+    "core.safe_json",
     "core.site_registry",
 ]
 

@@ -31,7 +31,8 @@ class _Job(QRunnable):
     def __init__(self, store: "CoverStore", url: str, cfg, local_dir: Path | None):
         super().__init__()
         # 獨立 gateway（requests.Session 不能跨執行緒共用）；封面是裝飾，失敗不重試
-        self.gw = HttpGateway(replace(store.gw.policy, timeout=10.0, max_retry=1), logger=store.gw.log)
+        self.gw = HttpGateway(replace(store.gw.policy, timeout=10.0, max_retry=1), logger=store.gw.log,
+                              cancel=store.gw.cancel)
         self.store, self.url, self.cfg, self.local_dir = store, url, cfg, local_dir
 
     def run(self) -> None:
@@ -132,9 +133,9 @@ class CoverStore(QObject):
             self._sized = {k: v for k, v in self._sized.items() if k[0] != url}
             self.ready.emit(url)
 
-    def shutdown(self) -> None:
+    def cancel(self) -> None:
+        """關閉程式時：還沒開始抓的封面都不抓了。"""
         self.pool.clear()
-        self.pool.waitForDone(2000)
 
     def pixmap(self, url: str, title: str, size: QSize, dpr: float = 1.0) -> QPixmap:
         """一定會回傳一張圖：有封面給封面，沒有就給網點替代圖。"""

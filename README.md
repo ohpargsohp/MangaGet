@@ -1,6 +1,6 @@
 # MangaKit
 
-![Version: v14](https://img.shields.io/badge/Version-v14-2ea44f.svg)
+![Version: v15](https://img.shields.io/badge/Version-v15-2ea44f.svg)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -19,7 +19,7 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 
 ## What It Can Do
 
-- **Verify Every Page**: A chapter is marked complete only after every image is confirmed on disk. Interrupted downloads resume by fetching **only the missing pages**.
+- **Verify Every Page**: A chapter is marked complete only after every image is on disk and checked for a proper beginning and end. Interrupted downloads resume by fetching **only the missing or damaged pages**.
 - **Tune Speed per Site**: Set how many images to download at once for each site. If a site starts rejecting requests, MangaKit slows down by itself.
 - **Keep Your Library Handy**: Cover shelf, bookmarks, download history, and light / dark themes.
 - **Add Sites Without Rebuilding**: Drop a YAML file into `sites/`. Sites that hide their image URLs get a small Python plugin in `plugins/`.
@@ -47,11 +47,13 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 
 ## Key Features
 
-- **Site Configs as Data**: URL routing and chapter lists are described in `sites/*.yaml`. Copy a file to add a site, set `enabled: false` to pause it, or delete the file to remove it.
+- **Site Configs as Data**: URL routing and chapter lists are described in `sites/*.yaml`. Copy a file to add a site, set `enabled: false` to pause it, or delete the file to remove it for good.
 - **Hot-Loaded Plugins**: Put a new `.py` file in the built app's `plugins/` folder and it works without repackaging, as long as it only uses the standard library and packages already bundled.
 - **No Browser or Node.js Needed**: DM5's packed JavaScript is unpacked in pure Python, and 8comic's page script runs in a built-in mini JavaScript interpreter ([`core/minijs.py`](core/minijs.py)).
 - **Wrong-Image Protection**: For 8comic, every image URL is checked against the comic ID, chapter, and page number. A mismatch counts as a failure instead of being saved.
-- **Damaged-File Checks**: Truncated files and error pages returned in place of images are rejected and retried.
+- **Damaged-File Checks**: Truncated files and error pages returned in place of images are rejected and retried, including half-finished images left by older versions.
+- **Missing on the Site?**: If the site itself has lost a page or two, the chapter still completes and the task tells you which pages are gone.
+- **Safe Saving**: Bookmarks, history, and settings survive a power cut. A damaged file is restored from its backup automatically.
 - **One Exit for All Requests**: Browser headers, timeouts, and retries are defined once in [`core/http_gateway.py`](core/http_gateway.py), and each site can override them.
 - **Crash Diagnostics**: Normal activity goes to `mangakit.log`; hard crashes leave a per-thread trace in `mangakit_crash.log`.
 
@@ -130,12 +132,21 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 
 If the site hides its image URLs, write `plugins/mysite.py` with a `resolve(gw, cfg, chapter_url)` function and set `image_plugin: mysite`. The [Developer Guide](docs/DEVELOPMENT-TW.md) covers the plugin rules.
 
+### Running the Tests
+
+```
+python -m unittest discover -s tests -t .
+```
+
+The tests use a fake site on your own computer and never connect to a real one.
+
 ---
 
 ## Good to Know
 
 - **If a task shows 部分完成 (Partially done)**: Some chapters could not be confirmed complete. Click **全部開始** (Start all) to fetch only what is missing.
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangakit.log`.
+- **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
 - **If you report a problem**: Attach both `mangakit.log` and `mangakit_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
 - **If downloads start failing**: Lower that site's speed on the **設定** (Settings) page. High values can get you blocked temporarily.
 

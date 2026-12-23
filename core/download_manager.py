@@ -8,7 +8,7 @@ GUI 的「下載任務」分頁即讀取這個佇列。
 狀態機：queued → running → done / partial / error / stopped
 支援：加入、開始、停止、調序、清除、即時進度回報、章內續傳（只補缺的圖）。
 章節齊不齊由 chapter_store 判斷；有任何一章沒齊，任務會停在「部分完成」，
-再按一次「全部開始」就只補沒齊的部分。
+再按一次「全部開始」就只補沒齊的部分。網站本來就缺的圖（一直回 404）會另外記下來，不算沒齊。
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from __future__ import annotations
 import gc
 import itertools
 import queue
+import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -24,7 +25,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
-from .http_gateway import HttpGateway
+from .http_gateway import Cancelled, HttpGateway
 from . import chapter_store
 from .parser_engine import (
     count_images, get_chapter_downloader, needs_postprocess, postprocess_image,
@@ -61,7 +62,7 @@ class DownloadTask:
     message: str = ""
     source_url: str = ""           # 漫畫主頁網址（畫面用來找封面）
     created: str = field(default_factory=lambda: time.strftime("%H:%M:%S"))
-    _should_stop: bool = False
+    _cancel: threading.Event = field(default_factory=threading.Event)   # 設定後，連重試等待都會中斷
     _submitted: bool = False       # 已交給執行緒池、尚未跑完（防止同一任務被重複啟動）
 
     def __post_init__(self):
@@ -99,8 +100,9 @@ class _ImagePool:
 
     def __init__(self, gw: HttpGateway):
         self._executor = ThreadPoolExecutor(MAX_IMAGE_WORKERS, thread_name_prefix="抓圖")
-        self._all = [HttpGateway(gw.policy, logger=gw.log) for _ in range(MAX_IMAGE_WORKERS)]
-        self._idle: queue.SimpleQueue = queue.SimpleQueue()
+        self._all = [HttpGateway(gw.policy, logger=gw.log, cancel=gw.cancel) for _ in range(MAX_IMAGE_WORKERS)]
+        # 後進先出：剛用完的連線馬上再用。若先進先出，同時抓 4 張也會輪流開到 16 條連線
+        self._idle: queue.LifoQueue = queue.LifoQueue()
         for g in self._all:
             self._idle.put(g)
 
@@ -135,7 +137,7 @@ class _TaskRunner(QRunnable):
         from .http_gateway import HttpGateway as _HG
         # 注意：gw.log 會在本 worker 執行緒被呼叫（plugin 每章都會 log），
         # 因此它必須執行緒安全（見 HttpGateway.__init__ 的 logger 契約）。
-        self.gw = _HG(gw.policy, logger=gw.log)
+        self.gw = _HG(gw.policy, logger=gw.log, cancel=task._cancel)
         self.task = task
         self.signals = signals
 
@@ -153,6 +155,7 @@ class _TaskRunner(QRunnable):
         log.info("任務開始: 《%s》 %d 章", t.title, t.total_chapters)
 
         incomplete: list[str] = []
+        gaps: list[str] = []       # 網站本來就缺圖的章節
         used: set[Path] = set()    # 本次任務已分配出去的資料夾
         online = 0                 # 有連網處理的章數，用來決定何時重置 session
         self.images = _ImagePool(self.gw)
@@ -166,11 +169,14 @@ class _TaskRunner(QRunnable):
 
                 if chapter_store.is_complete(folder):
                     self._say(f"跳過已下載: {chapter.title}")
+                    ok = True
                 else:
                     try:
                         ok = self._process(chapter, folder)
                     except _Stopped:
                         raise
+                    except Cancelled:
+                        raise _Stopped from None
                     except Exception as ce:  # noqa: BLE001  單章失敗不拖垮整個任務
                         log.exception("章節處理失敗: %s", chapter.title)
                         self._say(f"X {chapter.title}: 失敗 {ce}")
@@ -185,16 +191,22 @@ class _TaskRunner(QRunnable):
                         self.images.reset_sessions()
                         log.info("已重置連線 session（已連網處理 %d 章，釋放累積資源）", online)
 
+                lost = chapter_store.site_missing(folder) if ok else []
+                if lost:
+                    gaps.append(f"{chapter.title} 第 {_brief(lost)} 張")
                 t.done_chapters += 1
                 self._progress(force=True)
 
+            if gaps:
+                self._say(f"《{t.title}》網站本身缺圖: " + "；".join(gaps))
             if incomplete:
                 t.state = TaskState.PARTIAL
                 t.message = f"{len(incomplete)} 章未確認齊全，按「全部開始」可再補"
                 self._say(f"《{t.title}》未確認齊全的章節: " + "、".join(incomplete))
             else:
                 t.state = TaskState.DONE
-                t.message = "完成，全部章節已確認齊全"
+                t.message = (f"完成；有 {len(gaps)} 話網站本身缺圖（{gaps[0]}{'…' if len(gaps) > 1 else ''}）"
+                             if gaps else "完成，全部章節已確認齊全")
         except _Stopped:
             t.state = TaskState.STOPPED
             t.message = "使用者停止"
@@ -228,12 +240,12 @@ class _TaskRunner(QRunnable):
                 self._say(f"X {title}: 委派下載失敗")
             return ok
 
-        have = chapter_store.local_images(folder)
-        if have:
+        have, cut = chapter_store.scan(folder)       # cut：只下載到一半的壞圖，要重抓
+        if have or cut:
             # 舊版下載的、或上次中斷的：先用最少的請求問「應有幾張」，齊了就不必重新解析
             expected = count_images(self.gw, t.cfg, chapter.url)
             if not expected:
-                self._say(f"! {title}: 網站沒給張數，無法核對（保留現有 {len(have)} 張）")
+                self._say(f"! {title}: 網站沒給張數，無法核對（保留現有 {len(have | cut)} 張）")
                 return False
             missing = chapter_store.missing_pages(have, expected)
             if not missing:
@@ -249,6 +261,7 @@ class _TaskRunner(QRunnable):
         started = time.monotonic()
         images = resolve_images_with_meta(self.gw, t.cfg, chapter.url)
         lookup_seconds = time.monotonic() - started
+        self._check_stop()
         expected = images.expected or len(images)
         if not images:
             self._say(f"X {title}: 未解析到圖片")
@@ -261,39 +274,54 @@ class _TaskRunner(QRunnable):
         todo = [(idx, img_url, meta) for idx, (img_url, meta) in enumerate(images, 1) if idx not in have]
         workers = max(1, min(speed.images, self._image_limit))
         started = time.monotonic()
-        failed = self._fetch_all(chapter, folder, todo, need_pp, workers)
-        if failed and workers > 1:
-            # 可能是同時抓太多被網站擋：之後減半，並把失敗的慢慢一張張補
-            self._image_limit = max(1, workers // 2)
-            self._say(f"{title}: {len(failed)} 張失敗，改為逐張補抓；之後每話同時抓 {self._image_limit} 張")
-            failed = self._fetch_all(chapter, folder, failed, need_pp, 1)
-        fetched = len(todo) - len(failed)
+        failed, gone = self._fetch_all(chapter, folder, todo, need_pp, workers)
+        if (failed or gone) and workers > 1:
+            if failed:
+                # 可能是同時抓太多被網站擋：之後減半，並把失敗的慢慢一張張補
+                self._image_limit = max(1, workers // 2)
+                self._say(f"{title}: {len(failed)} 張失敗，改為逐張補抓；之後每話同時抓 {self._image_limit} 張")
+            # 404 是網站沒有這張圖，跟抓太快無關，所以只再確認一次，不降速
+            failed, gone = self._fetch_all(chapter, folder, failed + gone, need_pp, 1)
+        lost = {item[0] for item in failed + gone}
+        fetched = len(todo) - len(lost)
         seconds = time.monotonic() - started
 
-        # 以硬碟上實際有的檔案為準，不靠計數器推算
-        missing = chapter_store.missing_pages(chapter_store.local_images(folder), expected)
-        if missing:
+        # 以硬碟上實際有的檔案為準，不靠計數器推算。這次剛抓到、但看起來只有一半的，
+        # 下載時已確認過網站上的原檔就是那樣（見 HttpGateway.download_to_file），照樣算有
+        whole, cut = chapter_store.scan(folder)
+        got = whole | (cut & {item[0] for item in todo} - lost)
+        missing = chapter_store.missing_pages(got, expected)
+        gone_pages = {item[0] for item in gone}
+        # 只缺一兩張才相信是網站缺圖；大量 404 多半是網址過期或網站改版，不能當作完成
+        site_lost = missing if got and set(missing) <= gone_pages and len(missing) <= max(1, expected // 10) else []
+        if missing and not site_lost:
             self._say(f"X {title}: 還缺 {len(missing)}/{expected} 張（第 {_brief(missing)} 張）")
             return False
-        chapter_store.mark_complete(folder, expected, chapter.url)
+        if site_lost:
+            self._say(f"! {title}: 網站上沒有第 {_brief(site_lost)} 張，其餘 {len(got)} 張齊全")
+        chapter_store.mark_complete(folder, expected, chapter.url, site_lost)
         self.log.info("章節完成: %s（%d 張，查網址 %.1f 秒，下載 %d 張 %.1f 秒，同時 %d 張）(%d/%d) 記憶體=%s",
                       title, expected, lookup_seconds, fetched, seconds, workers, t.done_chapters + 1, t.total_chapters,
                       self._memory_text())
         return True
 
     # ---------- 圖片 ----------
-    def _fetch_all(self, chapter, folder, todo: list, need_pp: bool, workers: int) -> list:
-        """同時抓 workers 張，回傳失敗的項目。按停止時不再發新的，等手上的收完就結束。"""
+    def _fetch_all(self, chapter, folder, todo: list, need_pp: bool, workers: int) -> tuple[list, list]:
+        """
+        同時抓 workers 張，回傳（失敗的項目, 網站上沒有的項目）。
+        按停止時不再發新的，等手上的收完就結束。
+        """
         waiting = iter(todo)
         running: dict[Future, tuple] = {}
-        failed = []
+        failed: list = []
+        gone: list = []
         try:
             while True:
                 while len(running) < workers and (item := next(waiting, None)):
                     self._check_stop()
                     running[self.images.submit(self._fetch_image, chapter, folder, *item, need_pp)] = item
                 if not running:
-                    return failed
+                    return failed, gone
                 done, _ = wait(running, timeout=0.3, return_when=FIRST_COMPLETED)
                 self._check_stop()
                 for f in done:
@@ -302,7 +330,7 @@ class _TaskRunner(QRunnable):
                         self.task.cur_done += 1
                         self._progress()
                     else:                       # 單張失敗不中斷整章
-                        failed.append(item)
+                        (gone if isinstance(f.exception(), _ImageGone) else failed).append(item)
                         self.log.warning("單張下載失敗 %s 第%d張: %s", chapter.title, item[0], f.exception())
                         self._say(f"! {chapter.title} 第{item[0]}張失敗: {f.exception()}")
         finally:
@@ -319,14 +347,12 @@ class _TaskRunner(QRunnable):
             # 無後處理（如 DM5）：串流下載直接寫檔，記憶體佔用極小
             code = gw.download_to_file(
                 img_url, dest, overrides=t.cfg.http, referer=chapter.url, description=desc)
-            if code != 200:
-                raise OSError(f"HTTP {code}")
+            _raise_for(code)
             return
         # 需要後處理（切片重組等）：取完整 bytes，處理後寫檔，用完即釋放
         resp = gw.get(img_url, overrides=t.cfg.http, referer=chapter.url, description=desc)
         try:
-            if resp.status_code != 200:
-                raise OSError(f"HTTP {resp.status_code}")
+            _raise_for(resp.status_code)
             data = resp.content
         finally:
             resp.close()  # 明確釋放連線
@@ -343,7 +369,7 @@ class _TaskRunner(QRunnable):
         self.signals.log.emit(msg)
 
     def _check_stop(self) -> None:
-        if self.task._should_stop:
+        if self.task._cancel.is_set():
             raise _Stopped
 
     def _progress(self, force: bool = False) -> None:
@@ -356,6 +382,17 @@ class _TaskRunner(QRunnable):
 
 class _Stopped(Exception):
     """使用者按了停止。"""
+
+
+class _ImageGone(OSError):
+    """網站明確說沒有這張圖。"""
+
+
+def _raise_for(code: int) -> None:
+    if code in (404, 410):
+        raise _ImageGone(f"網站上沒有這張圖（HTTP {code}）")
+    if code != 200:
+        raise OSError(f"HTTP {code}")
 
 
 def _brief(pages: list[int]) -> str:
@@ -410,9 +447,9 @@ class DownloadManager(QObject):
 
     def start_task(self, task: DownloadTask) -> None:
         if task.state in (TaskState.QUEUED, TaskState.STOPPED, TaskState.ERROR, TaskState.PARTIAL):
-            task._should_stop = False
             if task._submitted:     # 已在執行緒池排隊，再丟一次會變成兩條執行緒寫同一個資料夾
                 return
+            task._cancel.clear()
             task._submitted = True
             self.pool.start(_TaskRunner(self.gw, task, self.signals, lambda: self.speed_of(task.cfg.key)))
 
@@ -421,7 +458,7 @@ class DownloadManager(QObject):
             self.start_task(task)
 
     def stop_task(self, task: DownloadTask) -> None:
-        task._should_stop = True
+        task._cancel.set()
 
     def move(self, task: DownloadTask, delta: int) -> None:
         """調整任務在佇列中的順序（-1 上移、+1 下移）。"""
@@ -432,7 +469,7 @@ class DownloadManager(QObject):
             self.signals.task_list_changed.emit()
 
     def remove(self, task: DownloadTask) -> None:
-        task._should_stop = True
+        task._cancel.set()
         if task in self.tasks:
             self.tasks.remove(task)
             self.signals.task_list_changed.emit()

@@ -11,6 +11,8 @@ PyInstaller --onedir 佈局說明：打包進來的資料位於 sys._MEIPASS
 
 from __future__ import annotations
 
+import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -52,6 +54,9 @@ def seed_portable_data(base_dir: Path, resource_dir: Path) -> None:
     """
     首次啟動時把打包內的 sites/ 與 plugins/ 複製到 exe 旁邊（若尚未存在）。
     已存在的檔案不覆寫，保留使用者的編輯（例外：沒改過的舊版內建 plugin 會換新）。開發環境下 source==target，自動略過。
+
+    放過哪些檔案會記在各資料夾的 _installed.json。放過、現在卻不在，代表使用者刪掉了，不再補回來
+    （v14 以前每次啟動都補，刪掉的網站會自己長回來）。想還原內建檔案，刪掉 _installed.json 再重開即可。
     """
     if base_dir.resolve() == resource_dir.resolve():
         return  # 開發環境，無需 seeding
@@ -61,10 +66,21 @@ def seed_portable_data(base_dir: Path, resource_dir: Path) -> None:
         if not source.exists():
             continue
         target.mkdir(parents=True, exist_ok=True)
-        for item in source.iterdir():
-            dest = target / item.name
-            if item.is_file() and (not dest.exists() or _is_old_builtin(dest)):
+        record = target / "_installed.json"
+        try:
+            installed = set(json.loads(record.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            installed = set()           # 第一次用 v15：當作都沒放過，缺的補齊一次
+        shipped = {item.name: item for item in source.iterdir() if item.is_file()}
+        for name, item in shipped.items():
+            dest = target / name
+            if _is_old_builtin(dest) if dest.exists() else name not in installed:
                 shutil.copy2(item, dest)
+        if not installed >= shipped.keys():
+            try:
+                record.write_text(json.dumps(sorted(installed | shipped.keys())), encoding="utf-8")
+            except OSError:
+                pass                    # 唯讀資料夾：沒記到只會多補一次，不影響使用
 
 
 def main() -> int:
@@ -100,10 +116,16 @@ def main() -> int:
     window = MainWindow(base_dir)
     window.show()
     try:
-        return app.exec()
+        code = app.exec()
     except Exception:  # noqa: BLE001
         logger.critical("app.exec() 崩潰", exc_info=True)
         raise
+    if window.still_busy():
+        # 網站沒回應時，背景執行緒可能還要等一分多鐘才放棄。設定與圖片都是寫完才換上正式檔名，
+        # 日誌也已寫入硬碟，所以直接結束是安全的，不留一個看不見的程式在背景。
+        logger.info("網站沒有回應，不再等待，直接結束程式")
+        os._exit(code)
+    return code
 
 
 if __name__ == "__main__":
