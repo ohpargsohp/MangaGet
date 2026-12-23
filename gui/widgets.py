@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem,
     QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate, QVBoxLayout,
@@ -14,6 +14,7 @@ from gui import theme
 
 STATUS_ROLE = Qt.UserRole + 1     # 章節格："done" / "some" / ""
 SUB_ROLE = Qt.UserRole + 2        # 封面牆：標題下方的小字
+NEW_ROLE = Qt.UserRole + 3        # 封面牆：有幾話是新的，0 不顯示
 
 
 def label(text: str = "", name: str = "") -> QLabel:
@@ -166,14 +167,26 @@ class CoverWall(_Grid):
         self.setItemDelegate(_CoverDelegate(self))
         covers.ready.connect(lambda _url: self.viewport().update())
 
-    def fill(self, records: list[dict], sub) -> None:
+    def fill(self, records: list[dict], sub, new=None) -> None:
+        """sub(rec) 是標題下方的小字；new(rec) 是新話數，會在封面角落標出來。重填後保留原本的選取。"""
+        picked = (self.current() or {}).get("url")
         self.clear()
         for rec in records:
             item = QListWidgetItem(rec.get("title", ""))
             item.setData(Qt.UserRole, rec)
-            item.setData(SUB_ROLE, sub(rec))
             item.setToolTip(rec.get("title", ""))
             self.addItem(item)
+            if picked and rec.get("url") == picked:
+                self.setCurrentItem(item)
+        self.relabel(sub, new)
+
+    def relabel(self, sub, new=None) -> None:
+        """只更新小字與新話標示，不動順序和選取。"""
+        for i in range(self.count()):
+            item = self.item(i)
+            rec = item.data(Qt.UserRole)
+            item.setData(SUB_ROLE, sub(rec))
+            item.setData(NEW_ROLE, new(rec) if new else 0)
 
     def current(self) -> dict | None:
         items = self.selectedItems()
@@ -201,6 +214,8 @@ class _CoverDelegate(_CellDelegate):
         y = int(cell.top() + 8)
         pm = wall.covers.pixmap(rec.get("url", ""), index.data() or "", size, wall.devicePixelRatioF())
         p.drawPixmap(x, y, pm)
+        if fresh := index.data(NEW_ROLE):
+            self._badge(p, opt.font, x + size.width(), y, f"新 {fresh} 話" if fresh < 100 else "新 99+ 話")
         fm = opt.fontMetrics
         p.setPen(t("ink"))
         ty = y + size.height() + 6
@@ -212,6 +227,23 @@ class _CoverDelegate(_CellDelegate):
         p.setPen(t("muted"))
         p.drawText(QRect(x, ty + fm.height() + 1, size.width(), 18), Qt.AlignLeft | Qt.AlignVCenter,
                    index.data(SUB_ROLE) or "")
+        p.restore()
+
+
+    @staticmethod
+    def _badge(p: QPainter, base: QFont, right: int, top: int, text: str) -> None:
+        font = QFont(base)
+        font.setPixelSize(12)
+        font.setBold(True)
+        w = QFontMetrics(font).horizontalAdvance(text) + 16
+        r = QRectF(right - w - 6, top + 6, w, 22)
+        p.save()
+        p.setFont(font)
+        p.setPen(QPen(theme.color("surface"), 1.5))      # 細邊框：封面顏色相近時也看得清楚
+        p.setBrush(theme.color("accent"))
+        p.drawRoundedRect(r, 11, 11)
+        p.setPen(theme.color("on_accent"))
+        p.drawText(r, Qt.AlignCenter, text)
         p.restore()
 
 

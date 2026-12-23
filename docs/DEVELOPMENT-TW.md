@@ -33,6 +33,8 @@ python -m unittest discover -s tests -t .
 | `tests/test_storage.py` | 書籤、歷史、設定寫到一半斷電能不能救回 |
 | `tests/test_images.py` | 壞圖判斷、`.done` 標記、舊標記升級 |
 | `tests/test_download.py` | 完整下載流程：斷線、404、降速、停止、連線重用 |
+| `tests/test_updates.py` | 書籤更新：怎樣才算新的一話、失敗處理、檢查間隔 |
+| `tests/test_window.py` | 主視窗：任務清單關掉再開、書籤標示、檢查途中關閉 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
 
 ## 冒煙測試
@@ -121,6 +123,18 @@ plugin 作者：`resolve()` 可回傳 `core.parser_engine.ImageList(urls, expect
 - **JSON 一律用 `core/safe_json.py` 讀寫**，不要直接 `write_text()`。它會先寫暫存檔再換名，並保留 `.bak`；檔案壞了自動改讀備份，壞檔留成 `.broken`。
 - **內建的 `sites/`、`plugins/` 檔案只會放一次**，放過哪些記在各資料夾的 `_installed.json`。使用者刪掉的不會再補回來；日後新增的內建檔案仍會放進去。
 - **需要等待時用 `gw.cancel.wait(秒數)`**，不要用 `time.sleep()`，這樣按停止或關閉視窗才能馬上中斷。
+
+## 書籤更新與任務清單（v16 起）
+
+| 檔案 | 負責什麼 |
+|------|----------|
+| `core/updates.py` | `UpdateBook` 記住看過哪些話（存 `updates.json`）；`UpdateChecker` 在背景一部一部讀章節清單 |
+| `core/task_store.py` | 把沒下載完的任務存進 `tasks.json`，重開時放回清單 |
+
+- **怎樣算新的一話**：網址路徑和話名都沒看過才算。第一次檢查沒有比較對象，只先記住目前有哪些話。「看過」只增不減，網站偶爾只回一半清單也不會誤報。
+- **對網站客氣一點**：同一網站兩部之間隔 3 秒（`SITE_PAUSE`），連續失敗 3 次這一輪就不再問，自動檢查間隔 6 小時（`CHECK_EVERY`）。
+- **還原的任務不會自己開始**，要使用者按「繼續下載」。站台設定不見時，任務會先原樣保留，設定回來後重開就會出現。
+- 新站台不用做任何事就支援更新檢查，它用的就是平常讀章節清單的 `parse_chapter_list()`。
 
 ## 介面與封面（v10 起）
 

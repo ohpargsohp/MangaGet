@@ -39,6 +39,8 @@ core_imports = [
     "core.parser_engine",
     "core.safe_json",
     "core.site_registry",
+    "core.task_store",
+    "core.updates",
 ]
 
 all_hidden_imports = core_imports + dynamic_plugins

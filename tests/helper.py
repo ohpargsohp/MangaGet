@@ -24,6 +24,7 @@ NO_END = JPG[:-2]                       # 少了結尾記號的 JPEG
 class FakeSite:
     """
     http://127.0.0.1:<port>/c/<話> 列出該話的 <img>，/i/<話>/<頁>.jpg 是圖片。
+    /m/<漫畫> 是漫畫主頁；comics[漫畫] 是話數（新的在前），或小於 1000 的錯誤碼（400 以上）。
     rules[(話, 頁)] 可指定這張圖的行為：
       數字     一直回這個狀態碼
       "cut"    不說檔案多大，只送一半就斷線；("cut", n) 只有前 n 次這樣
@@ -33,6 +34,8 @@ class FakeSite:
 
     def __init__(self, pages: int = 5):
         self.pages, self.rules = pages, {}
+        self.comics: dict[int, int] = {}
+        self.listed: list[int] = []
         self.hits: list[tuple[int, int]] = []
         self.connections: set = set()
         self.release = threading.Event()
@@ -64,6 +67,14 @@ class FakeSite:
 
     def _answer(self, h) -> None:
         parts = h.path.strip("/").split("/")
+        if parts[0] == "m":
+            comic = int(parts[1])
+            self.listed.append(comic)
+            n = self.comics.get(comic, 404)
+            if n >= 400:
+                return self._send(h, n, b"")
+            links = "".join(f'<a href="/c/{comic * 1000 + i}">第{i}話</a>' for i in range(n, 0, -1))
+            return self._send(h, 200, f'<meta charset="utf-8"><h1>漫畫{comic}</h1>{links}'.encode(), "text/html; charset=utf-8")
         if parts[0] == "c":
             body = "".join(f'<img src="/i/{parts[1]}/{p}.jpg">' for p in range(1, self.pages + 1)).encode()
             return self._send(h, 200, body)
@@ -78,6 +89,7 @@ class FakeSite:
             rule = rule[0] if seen <= rule[1] else None
         if rule == "hang":
             self.release.wait(60)
+            h.close_connection = True
         elif rule in ("cut", "odd"):
             h.send_response(200)
             h.send_header("Connection", "close")
@@ -90,8 +102,10 @@ class FakeSite:
             self._send(h, 200, JPG)
 
     @staticmethod
-    def _send(h, code: int, body: bytes) -> None:
+    def _send(h, code: int, body: bytes, kind: str = "") -> None:
         h.send_response(code)
+        if kind:
+            h.send_header("Content-Type", kind)
         h.send_header("Content-Length", str(len(body)))
         h.end_headers()
         h.wfile.write(body)

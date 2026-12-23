@@ -1,0 +1,191 @@
+"""主視窗：任務清單的保存與還原、書籤更新的顯示。用本機假網站，不開畫面。"""
+
+import json
+import time
+import unittest
+from unittest import mock
+
+from tests.helper import Case, FakeSite, qt_app
+from core import task_store
+from core.download_manager import TaskState
+from core.parser_engine import Chapter
+
+
+class WindowTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.app = qt_app()
+        self.site = FakeSite()
+        self.addCleanup(self.site.close)
+        (self.dir / "sites").mkdir()
+        self.yaml = self.dir / "sites" / "fake.yaml"
+        self.yaml.write_text("name: 假站\nurl_patterns: ['127']\nlist_item: a\ntitle_selector: h1\n", encoding="utf-8")
+        patch = mock.patch("core.updates.SITE_PAUSE", 0.0)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def open(self):
+        from gui.main_window import MainWindow
+        w = MainWindow(self.dir)
+        w.gw.policy.backoff_base = 0.01
+        w.show()
+        return w
+
+    def pump(self, done, seconds=15):
+        end = time.monotonic() + seconds
+        while not done():
+            self.assertLess(time.monotonic(), end, "等太久")
+            self.app.processEvents()
+            time.sleep(0.005)
+        self.app.processEvents()
+
+    def add(self, w, *numbers, title="漫畫"):
+        chapters = [Chapter(f"{n}話", f"{self.site.url}/c/{n}") for n in numbers]
+        return w.dl.add_task(w.registry.sites["fake"], title, chapters, self.dir / "out", f"{self.site.url}/m/1")
+
+    # ---------- 任務清單 ----------
+    def test_interrupted_task_can_be_resumed(self):
+        self.site.rules = {(2, 3): "hang"}
+        w = self.open()
+        self.assertTrue(w.resume_bar.isHidden())
+        t = self.add(w, 1, 2, 3)
+        w.dl.start_task(t)
+        self.pump(lambda: (2, 3) in self.site.hits)
+        w.close()
+        self.site.release.set()
+        w.dl.pool.waitForDone()
+        self.site.rules.clear()
+        self.open().close()                     # 打開看一眼、沒按繼續就關掉，下次仍要提醒
+
+        w = self.open()
+        self.assertEqual([(t.title, t.state, t.message) for t in w.dl.tasks],
+                         [("漫畫", TaskState.STOPPED, task_store.INTERRUPTED)])
+        self.assertFalse(w.resume_bar.isHidden())
+        self.site.hits.clear()
+        w._on_resume()
+        self.pump(lambda: w.dl.tasks[0].state == TaskState.DONE)
+        self.assertTrue(w.resume_bar.isHidden())
+        self.assertNotIn(1, {c for c, _ in self.site.hits}, "已完成的話不該重抓")
+        w.close()
+        self.assertEqual(self.open().dl.tasks, [], "完成的任務不必留著")
+
+    def test_crash_keeps_running_task(self):
+        """沒有經過正常關閉（當機、斷電），檔案裡也要有正在跑的任務。"""
+        self.site.rules = {(1, 1): "hang"}
+        w = self.open()
+        w.dl.start_task(self.add(w, 1))
+        self.pump(lambda: self.site.hits and json.loads((self.dir / "tasks.json").read_text("utf-8"))[0]["interrupted"])
+        self.site.release.set()
+        w.close()
+
+    def test_other_states_and_order_survive(self):
+        w = self.open()
+        self.add(w, 1, title="甲")
+        b, c = self.add(w, 2, title="乙"), self.add(w, 3, title="丙")
+        b.state, b.message = TaskState.PARTIAL, "1 章未確認齊全"
+        w.dl.move(c, -1)
+        self.app.processEvents()
+        w.close()
+        w = self.open()
+        self.assertEqual([(t.title, t.state) for t in w.dl.tasks],
+                         [("甲", TaskState.QUEUED), ("丙", TaskState.QUEUED), ("乙", TaskState.PARTIAL)])
+        self.assertTrue(w.resume_bar.isHidden(), "沒有被打斷的任務就不提示")
+        self.assertEqual(self.site.hits, [], "不可以自己開始下載")
+        w.dl.clear_finished()
+        self.app.processEvents()
+        w.close()
+        self.assertEqual([t.title for t in self.open().dl.tasks], ["甲", "丙"])
+
+    def test_missing_site_config_does_not_lose_task(self):
+        w = self.open()
+        self.add(w, 1)
+        self.app.processEvents()
+        w.close()
+        text = self.yaml.read_text(encoding="utf-8")
+        self.yaml.unlink()
+        w = self.open()
+        self.assertEqual(w.dl.tasks, [])
+        w.close()
+        self.yaml.write_text(text, encoding="utf-8")
+        self.assertEqual(len(self.open().dl.tasks), 1)
+
+    def test_strange_records_are_skipped(self):
+        good = {"site": "fake", "title": "好的", "path": "x", "chapters": [["1話", "u"]], "state": "QUEUED"}
+        (self.dir / "tasks.json").write_text(json.dumps(
+            ["?", {}, {**good, "state": "???"}, {**good, "chapters": 5}, good]), encoding="utf-8")
+        self.assertEqual([t.title for t in self.open().dl.tasks], ["好的"])
+
+    # ---------- 書籤更新 ----------
+    def parse(self, w, comic):
+        w._open_comic({"url": f"{self.site.url}/m/{comic}"})
+        self.pump(lambda: w._current_url.endswith(f"/m/{comic}") and w.parse_btn.isEnabled())
+
+    def check(self, w):
+        w._on_check_clicked()
+        self.pump(lambda: w._checker is None)
+
+    def test_bookmark_update_flow(self):
+        self.site.comics = {1: 3, 2: 4}
+        w = self.open()
+        for n in (1, 2):
+            self.parse(w, n)
+            w._on_add_bookmark()
+        self.check(w)
+        self.assertEqual(w.nav.button(3).text().strip(), "書籤")
+        self.site.comics[1] = 5                         # 第一部多了兩話
+        self.check(w)
+        self.assertEqual(w.nav.button(3).text().strip(), "書籤（1）")
+        wall = w.bookmarks_wall
+        self.assertEqual(wall.item(0).text(), "漫畫1", "有新話的排最前面")
+        self.assertIn("第5話", w._bookmark_note(w.bookmarks.items[1]))
+        w.close()
+
+        w = self.open()                                 # 重開後標示還在
+        self.assertEqual(w.nav.button(3).text().strip(), "書籤（1）")
+        self.parse(w, 1)
+        self.assertEqual([i.text() for i in w.chapter_grid.selectedItems()], ["第5話", "第4話"])
+        self.assertIn("新的 2 話", w.info_label.text())
+        self.assertEqual(w.nav.button(3).text().strip(), "書籤", "打開看過就不再提醒")
+        w.close()
+
+    def test_auto_check_respects_setting_and_interval(self):
+        self.site.comics = {1: 1}
+        w = self.open()
+        w.bookmarks.add({"title": "漫畫1", "url": f"{self.site.url}/m/1"})
+        w._set_auto_check(False)
+        w._auto_check()
+        self.assertIsNone(w._checker)
+        w._set_auto_check(True)
+        self.assertIsNotNone(w._checker)
+        self.pump(lambda: w._checker is None)
+        w._auto_check()
+        self.assertIsNone(w._checker, "剛檢查過，不該再連網")
+        w.close()
+
+    def test_bookmark_removed_while_checking(self):
+        self.site.comics = {1: 1}
+        w = self.open()
+        w.bookmarks.add({"title": "漫畫1", "url": f"{self.site.url}/m/1"})
+        w._refresh_bookmarks()
+        w._on_check_clicked()
+        w.bookmarks.remove("url", f"{self.site.url}/m/1")
+        self.pump(lambda: w._checker is None)
+        self.assertEqual(w.updates.checked(f"{self.site.url}/m/1"), 0)
+        w.close()
+
+    def test_close_while_checking(self):
+        self.site.comics = {n: 1 for n in range(5)}
+        w = self.open()
+        for n in range(5):
+            w.bookmarks.add({"title": str(n), "url": f"{self.site.url}/m/{n}"})
+        with mock.patch("core.updates.SITE_PAUSE", 60.0):
+            w._on_check_clicked()
+            self.pump(lambda: self.site.listed)
+            started = time.monotonic()
+            w.close()
+        self.assertLess(time.monotonic() - started, 2)
+        self.assertFalse(w.still_busy())
+
+
+if __name__ == "__main__":
+    unittest.main()

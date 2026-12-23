@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from core import chapter_store, safe_json
+from core import chapter_store, safe_json, task_store
 from core.download_manager import (
     MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, DownloadManager, SiteSpeed, TaskState,
 )
@@ -23,6 +23,7 @@ from core.http_gateway import HttpGateway, HttpPolicy
 from core.json_store import JsonListStore
 from core.parser_engine import has_parallel_lookup, parse_chapter_list
 from core.site_registry import SiteRegistry
+from core.updates import UpdateBook, UpdateChecker
 from gui import theme
 from gui.covers import CoverStore
 from gui.site_editor import SiteEditor
@@ -107,6 +108,8 @@ class MainWindow(QMainWindow):
         # 歷史與書籤：共用 JSON 清單持久化，存在 exe 旁邊
         self.history = JsonListStore(base_dir / "history.json", logger=self._log)
         self.bookmarks = JsonListStore(base_dir / "bookmarks.json", logger=self._log)
+        self.updates = UpdateBook(base_dir / "updates.json", logger=self._log)
+        self._checker: UpdateChecker | None = None
         self.covers = CoverStore(base_dir / "cache" / "covers", self.gw, self.registry, self)
         self.covers.ready.connect(self._on_cover_ready)
 
@@ -122,6 +125,14 @@ class MainWindow(QMainWindow):
                 sp.get("images", self.dl.default_speed.images),
                 sp.get("lookups", self.dl.default_speed.lookups)).clamped()
         theme.apply(QApplication.instance(), self._settings.get("theme", "system"))
+
+        # 上次沒下載完的任務：先放回清單，不自動開始
+        self._tasks_path = base_dir / "tasks.json"
+        tasks, self._interrupted, self._orphan_tasks = task_store.restore(
+            safe_json.load(self._tasks_path, list, self._log), self.registry.sites, self._log)
+        self.dl.tasks.extend(tasks)
+        self._saved_tasks: list | None = None
+        self._closing = False
 
         self._cards: dict[int, TaskCard] = {}   # task_id → 任務卡
         self.pages = QStackedWidget()
@@ -147,6 +158,11 @@ class MainWindow(QMainWindow):
         self._refresh_tasks()
         self._go(PAGE_DOWNLOAD)
         QGuiApplication.styleHints().colorSchemeChanged.connect(self._on_system_scheme)
+        # 開啟後先讓畫面出來再檢查；程式一直開著時，每半小時看看有沒有到期的
+        QTimer.singleShot(3000, self._auto_check)
+        self._check_timer = QTimer(self)
+        self._check_timer.timeout.connect(self._auto_check)
+        self._check_timer.start(30 * 60 * 1000)
 
     def _load_settings(self) -> dict:
         return safe_json.load(self._settings_path, dict, self._log)
@@ -252,6 +268,17 @@ class MainWindow(QMainWindow):
         self.recent_wall = CoverWall(
             self.covers, "把漫畫主頁的網址貼到上面，按「解析」就會列出所有章節。\n下載過的漫畫之後會出現在這裡。")
         self.recent_wall.itemActivated.connect(lambda it: self._open_comic(it.data(Qt.UserRole)))
+        self.resume_bar = QFrame()
+        self.resume_bar.setObjectName("bar")
+        r = QHBoxLayout(self.resume_bar)
+        r.setContentsMargins(16, 10, 10, 10)
+        r.setSpacing(10)
+        self.resume_label = ElidedLabel("", "h2")
+        r.addWidget(self.resume_label, 1)
+        r.addWidget(button("看清單", lambda: self._go(PAGE_TASKS)))
+        r.addWidget(button("繼續下載", self._on_resume, icon="play", name="primary"))
+        v.addWidget(self.resume_bar)
+        v.addSpacing(8)
         v.addWidget(self.start_title)
         v.addWidget(self.start_hint)
         v.addSpacing(6)
@@ -363,11 +390,31 @@ class MainWindow(QMainWindow):
         self.chapter_grid.scrollToTop()
         self._update_selected_count()
         self._mark_downloaded()
+        self._show_fresh(result.chapters)
         self._refresh_bookmark_btn()
         self._show_cover()
         self._want_cover(self._current_url, self._current_title)
         self.download_stack.setCurrentIndex(1)
         self._log(f"解析完成: 《{self._current_title}》共 {len(result.chapters)} 章")
+
+    def _show_fresh(self, chapters) -> None:
+        """打開的是書籤：幫忙選好新的、還沒下載的話，並把目前列出的都記成看過。"""
+        if not self._bookmarked(self._current_url):
+            return
+        fresh = {c.url for c in self.updates.new(self._current_url)}
+        self.updates.seen(self._current_url, chapters)
+        self.updates.save()
+        self._refresh_bookmarks()
+        picks = [it for it in self._chapter_items()
+                 if it.data(Qt.UserRole).url in fresh and it.data(STATUS_ROLE) != "done"]
+        if picks:
+            for it in picks:
+                it.setSelected(True)
+            self.chapter_grid.scrollToItem(picks[0])
+            self.info_label.setText(f"{self.info_label.text()}　新的 {len(picks)} 話已幫你選好")
+
+    def _bookmarked(self, url: str) -> bool:
+        return any(b.get("url") == url for b in self.bookmarks.all())
 
     def _chapter_items(self):
         return [self.chapter_grid.item(i) for i in range(self.chapter_grid.count())]
@@ -526,6 +573,36 @@ class MainWindow(QMainWindow):
             card.refresh()
         self.tasks_stack.setCurrentIndex(1 if self.dl.tasks else 0)
         self._refresh_summary()
+        self._refresh_resume()
+        self._save_tasks()
+
+    def _save_tasks(self) -> None:
+        """清單或狀態有變才寫檔；下載中的進度不寫，免得一直存。"""
+        data = task_store.dump(self.dl.tasks) + self._orphan_tasks
+        if self._closing or data == self._saved_tasks:
+            return
+        try:
+            safe_json.save(self._tasks_path, data)
+            self._saved_tasks = data
+        except Exception as exc:  # noqa: BLE001
+            self._log(f"[警告] 儲存任務清單失敗: {exc}")
+
+    # ---------- 上次沒下載完的 ----------
+    def _refresh_resume(self) -> None:
+        alive = {t.task_id for t in self.dl.tasks}
+        self._interrupted = [t for t in self._interrupted
+                             if t.task_id in alive and t.state == TaskState.STOPPED and not t._submitted]
+        n = len(self._interrupted)
+        self.resume_bar.setVisible(n > 0)
+        if n:
+            self.resume_label.set_full(f"上次有 {n} 個任務還沒下載完" if n > 1
+                                       else f"上次《{self._interrupted[0].title}》還沒下載完")
+
+    def _on_resume(self) -> None:
+        for t in list(self._interrupted):
+            self.dl.start_task(t)
+        self._refresh_tasks()
+        self._go(PAGE_TASKS)
 
     def _refresh_summary(self) -> None:
         tasks = self.dl.tasks
@@ -551,6 +628,9 @@ class MainWindow(QMainWindow):
         card.refresh()
         self._refresh_summary()
         t = card.task
+        if t.state != TaskState.RUNNING or t.done_chapters == 0:       # 只在開始與結束時存，不是每張圖都存
+            self._refresh_resume()
+            self._save_tasks()
         if t.state not in (TaskState.RUNNING, TaskState.QUEUED):
             # 網站抓不到封面時，下載完就能改用第一頁當封面
             self._want_cover(t.source_url, t.title, str(t.out_dir), again=True)
@@ -564,7 +644,8 @@ class MainWindow(QMainWindow):
         head = QHBoxLayout()
         head.addWidget(label(title, "h1"))
         head.addSpacing(8)
-        head.addWidget(label(hint, "muted"))
+        w.hint = label(hint, "muted")
+        head.addWidget(w.hint)
         head.addStretch()
         wall = CoverWall(self.covers, empty)
         wall.itemActivated.connect(lambda it: self._open_comic(it.data(Qt.UserRole)))
@@ -611,15 +692,91 @@ class MainWindow(QMainWindow):
 
     def _build_bookmarks_page(self) -> QWidget:
         page, self.bookmarks_wall = self._build_wall_page(
-            "書籤", "點兩下讀取章節", "還沒有書籤。\n讀取漫畫後按「加入書籤」，追更新會方便很多。",
+            "書籤", "", "還沒有書籤。\n讀取漫畫後按「加入書籤」，有新的一話就會在這裡標出來。",
             lambda wall: (("移除書籤", self._on_bookmark_delete, True),))
+        self.bookmark_hint = page.hint
+        self.check_btn = button("檢查更新", self._on_check_clicked, name="primary")
+        page.layout().itemAt(0).layout().addWidget(self.check_btn)
         return page
 
     def _refresh_bookmarks(self):
-        self.bookmarks_wall.fill(self.bookmarks.all(), lambda r: f"{r.get('time', '')[:10]} 加入")
+        """有新話的排前面，其餘維持加入順序。"""
+        records = sorted(self.bookmarks.all(), key=lambda r: not self.updates.new(r.get("url", "")))
+        self.bookmarks_wall.fill(records, self._bookmark_note, self._bookmark_new)
+        self._refresh_bookmark_status()
+
+    def _bookmark_new(self, rec: dict) -> int:
+        return len(self.updates.new(rec.get("url", "")))
+
+    def _bookmark_note(self, rec: dict) -> str:
+        url = rec.get("url", "")
+        fresh = self.updates.new(url)
+        if fresh:
+            return f"新：{fresh[0].title}"
+        if self.updates.error(url):
+            return "上次檢查失敗"
+        return "沒有新的" if self.updates.checked(url) else f"{rec.get('time', '')[:10]} 加入"
+
+    def _refresh_bookmark_status(self, step: int = 0, total: int = 0) -> None:
+        records = self.bookmarks.all()
+        n = sum(1 for r in records if self._bookmark_new(r))
+        text = f"{n} 部有新的一話" if n else "點兩下讀取章節"
+        busy = self._checker is not None
+        if busy:
+            text = f"正在檢查 {step} / {total}" if total else "正在檢查…"
+        elif records and (last := max(self.updates.checked(r.get("url", "")) for r in records)):
+            text += f"　{time.strftime('%m-%d %H:%M', time.localtime(last))} 檢查過"
+        self.bookmark_hint.setText(text)
+        self.check_btn.setText("停止檢查" if busy else "檢查更新")
+        self.check_btn.setEnabled(not self._checker.cancel.is_set() if busy else bool(records))
+        if hasattr(self, "nav"):
+            self.nav.button(PAGE_BOOKMARKS).setText(f"  書籤（{n}）" if n else "  書籤")
+
+    # ---------- 檢查書籤更新 ----------
+    def _auto_check(self) -> None:
+        if self._settings.get("auto_check", True):
+            self._start_check([r["url"] for r in self.bookmarks.all() if r.get("url") and self.updates.due(r["url"])])
+
+    def _on_check_clicked(self) -> None:
+        if self._checker is not None:
+            self._checker.cancel.set()              # 等手上這一部問完就停
+            self._refresh_bookmark_status()
+        else:
+            self._start_check([r["url"] for r in self.bookmarks.all() if r.get("url")])
+
+    def _start_check(self, urls: list[str]) -> None:
+        if not urls or self._checker is not None:
+            return
+        self._log(f"檢查書籤更新: {len(urls)} 部")
+        c = UpdateChecker([(u, self.registry.resolve(u)) for u in urls], self.gw.policy, logger=self._log)
+        c.result.connect(self._on_check_result, Qt.QueuedConnection)
+        c.progress.connect(self._refresh_bookmark_status, Qt.QueuedConnection)
+        c.finished.connect(self._on_check_finished, Qt.QueuedConnection)
+        self._checker = c
+        self._refresh_bookmark_status()
+        c.start()
+
+    def _on_check_result(self, url: str, chapters, reason: str) -> None:
+        rec = next((r for r in self.bookmarks.all() if r.get("url") == url), None)
+        if rec is None:                             # 檢查途中被移除了
+            return
+        if chapters is None:
+            self.updates.fail(url, reason)
+            self._log(f"《{rec.get('title', '')}》檢查更新失敗: {reason}")
+        else:
+            fresh = self.updates.record(url, chapters)
+            if fresh:
+                self._log(f"《{rec.get('title', '')}》有 {len(fresh)} 話新的: " + "、".join(c.title for c in fresh[:10]))
+        self.bookmarks_wall.relabel(self._bookmark_note, self._bookmark_new)
+
+    def _on_check_finished(self) -> None:
+        self._checker.wait()        # finished 發出時執行緒還在收尾，這時丟掉物件 Qt 會直接 abort
+        self._checker = None
+        self.updates.save()
+        self._refresh_bookmarks()
 
     def _refresh_bookmark_btn(self) -> None:
-        have = any(b.get("url") == self._current_url for b in self.bookmarks.all())
+        have = self._bookmarked(self._current_url)
         self.bookmark_btn.setText("已加入書籤" if have else "加入書籤")
         self.bookmark_btn.setEnabled(not have)
 
@@ -633,6 +790,8 @@ class MainWindow(QMainWindow):
             "site_key": self._current_cfg.key,
             "time": time.strftime("%Y-%m-%d %H:%M:%S"),
         }, dedup_key="url")
+        self.updates.seen(self._current_url, [it.data(Qt.UserRole) for it in self._chapter_items()])
+        self.updates.save()
         self._refresh_bookmarks()
         self._refresh_bookmark_btn()
         self._log(f"已加入書籤: {self._current_title}")
@@ -641,6 +800,8 @@ class MainWindow(QMainWindow):
         rec = self.bookmarks_wall.current()
         if rec:
             self.bookmarks.remove("url", rec.get("url"))
+            self.updates.forget(rec.get("url"))
+            self.updates.save()
             self._refresh_bookmarks()
             self._refresh_bookmark_btn()
 
@@ -700,6 +861,20 @@ class MainWindow(QMainWindow):
         self.speed_rows.setSpacing(8)
         box.addLayout(self.speed_rows)
         v.addWidget(speed)
+
+        self.check_group = QButtonGroup(self)
+        switch = []
+        for on, text in ((True, "開啟"), (False, "關閉")):
+            b = QPushButton(text)
+            b.setObjectName("seg")
+            b.setFocusPolicy(Qt.TabFocus)
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setChecked(bool(self._settings.get("auto_check", True)) == on)
+            b.clicked.connect(lambda _=False, v=on: self._set_auto_check(v))
+            self.check_group.addButton(b)
+            switch.append(b)
+        card("自動檢查書籤更新", "打開程式時檢查，之後每 6 小時一次。關閉後仍可在書籤頁手動檢查。", *switch)
 
         self.theme_group = QButtonGroup(self)
         modes = []
@@ -779,6 +954,12 @@ class MainWindow(QMainWindow):
         self._settings.setdefault("site_speed", {})[key] = {"images": sp.images, "lookups": sp.lookups}
         self._save_settings()
         self._log(f"{key}：同時抓圖 {sp.images} 張，同時查網址 {sp.lookups} 個")
+
+    def _set_auto_check(self, on: bool) -> None:
+        self._settings["auto_check"] = on
+        self._save_settings()
+        if on:
+            self._auto_check()
 
     def _set_theme(self, mode: str) -> None:
         self._settings["theme"] = mode
@@ -913,7 +1094,12 @@ class MainWindow(QMainWindow):
         避免背景執行緒還在跑、主視窗已被銷毀造成的收尾當機。
         網站完全沒回應時等不到，剩下的交給 main.py：見 still_busy()。
         """
+        self._check_timer.stop()
+        self._save_tasks()                      # 停下來之前先存，才分得出哪些是被關閉打斷的
+        self._closing = True
         try:
+            if self._checker is not None:
+                self._checker.cancel.set()
             for t in list(self.dl.tasks):
                 self.dl.stop_task(t)
             self.gw.cancel.set()                # 解析章節如果正在等重試，也一起放棄
@@ -922,6 +1108,9 @@ class MainWindow(QMainWindow):
             self.covers.pool.waitForDone(500)
             if self._parse_thread is not None and self._parse_thread.isRunning():
                 self._parse_thread.wait(500)
+            if self._checker is not None:
+                self._checker.wait(500)
+                self.updates.save()
         except Exception:  # noqa: BLE001
             pass
         super().closeEvent(event)
@@ -929,7 +1118,7 @@ class MainWindow(QMainWindow):
     def still_busy(self) -> bool:
         """關窗後是否還有背景執行緒卡在等網站回應。"""
         return (self.dl.pool.activeThreadCount() > 0 or self.covers.pool.activeThreadCount() > 0
-                or (self._parse_thread is not None and self._parse_thread.isRunning()))
+                or any(th is not None and th.isRunning() for th in (self._parse_thread, self._checker)))
 
     @staticmethod
     def _safe(name: str) -> str:

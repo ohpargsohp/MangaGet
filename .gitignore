@@ -11,6 +11,8 @@ dist/
 settings.json*
 history.json*
 bookmarks.json*
+tasks.json*
+updates.json*
 _installed.json
 cache/
 Comic/

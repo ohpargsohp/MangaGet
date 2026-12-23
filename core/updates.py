@@ -1,0 +1,137 @@
+"""
+updates.py — 書籤有沒有新的一話
+
+UpdateBook    記住每部漫畫「看過哪些話」，算出哪幾話是新的（只在主執行緒用）
+UpdateChecker 背景執行緒，一部一部去讀章節清單，把結果用 signal 交回主執行緒
+
+判斷方式：網址和話名都沒看過，才算新的。網站重傳舊的一話（網址變、話名沒變）
+或改話名（話名變、網址沒變）都不會誤報。「看過」只會增加不會減少，
+網站偶爾只回一半清單時，下次才不會把舊的話全部當成新的。
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import replace
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from PySide6.QtCore import QThread, Signal
+
+from . import safe_json
+from .http_gateway import Cancelled, HttpGateway, HttpPolicy
+from .parser_engine import Chapter, parse_chapter_list
+
+CHECK_EVERY = 6 * 3600        # 自動檢查的間隔（秒）
+SITE_PAUSE = 3.0              # 同一個網站，兩部之間至少隔幾秒
+SITE_GIVE_UP = 3              # 同一個網站連續失敗幾次，這一輪就不再問
+
+
+def _key(url: str) -> str:
+    """只留路徑與參數，網域或 http/https 換了仍算同一話。"""
+    u = urlsplit(url)
+    return u.path.rstrip("/") + (f"?{u.query}" if u.query else "")
+
+
+class UpdateBook:
+    """updates.json：{漫畫網址: {"urls": 看過的網址, "titles": 看過的話名, "new": 新的話, "checked": 時間, "error": 原因}}"""
+
+    def __init__(self, path: Path, logger=None):
+        self.path, self.log = Path(path), logger or (lambda m: None)
+        data = safe_json.load(self.path, dict, self.log)
+        self._books: dict[str, dict] = {k: v for k, v in data.items() if isinstance(v, dict)}
+
+    def save(self) -> None:
+        try:
+            safe_json.save(self.path, self._books)
+        except Exception as exc:  # noqa: BLE001
+            self.log(f"[警告] 寫入 {self.path.name} 失敗: {exc}")
+
+    def new(self, url: str) -> list[Chapter]:
+        return [Chapter(t, u) for t, u in self._books.get(url, {}).get("new", [])]
+
+    def error(self, url: str) -> str:
+        return self._books.get(url, {}).get("error", "")
+
+    def checked(self, url: str) -> float:
+        return self._books.get(url, {}).get("checked", 0)
+
+    def due(self, url: str) -> bool:
+        """該自動檢查了嗎？電腦時間往回調過（上次檢查在未來）也算該檢查。"""
+        return not 0 <= time.time() - self.checked(url) < CHECK_EVERY
+
+    def record(self, url: str, chapters: list[Chapter]) -> list[Chapter]:
+        """記下一次檢查結果，回傳新的話。第一次檢查沒有比較對象，只先記住目前有哪些話。"""
+        book = self._books.setdefault(url, {})
+        if "urls" not in book:
+            self._remember(book, chapters)
+        urls, titles = set(book["urls"]), set(book["titles"])
+        fresh = [c for c in chapters if _key(c.url) not in urls and c.title not in titles]
+        book.update(new=[[c.title, c.url] for c in fresh], checked=time.time(), error="")
+        return fresh
+
+    def fail(self, url: str, reason: str) -> None:
+        """檢查失敗：保留原本知道的新話，只記下原因。"""
+        self._books.setdefault(url, {}).update(checked=time.time(), error=reason)
+
+    def seen(self, url: str, chapters: list[Chapter]) -> None:
+        """使用者打開了這部漫畫，目前列出的話都算看過。"""
+        book = self._books.setdefault(url, {})
+        self._remember(book, chapters)
+        book.update(new=[], checked=time.time(), error="")
+
+    def forget(self, url: str) -> None:
+        self._books.pop(url, None)
+
+    @staticmethod
+    def _remember(book: dict, chapters: list[Chapter]) -> None:
+        for field, values in (("urls", [_key(c.url) for c in chapters]), ("titles", [c.title for c in chapters])):
+            book[field] = list(dict.fromkeys(book.get(field, []) + values))
+
+
+class UpdateChecker(QThread):
+    """books 是 [(漫畫網址, SiteConfig 或 None)]，站台設定由主執行緒先查好，背景不碰 registry。"""
+    result = Signal(str, object, str)      # 網址, 章節清單（失敗時為 None）, 失敗原因
+    progress = Signal(int, int)            # 第幾部, 共幾部
+
+    def __init__(self, books: list, policy: HttpPolicy, logger=None, pause: float | None = None):
+        super().__init__()
+        self.books = list(books)
+        self.pause = SITE_PAUSE if pause is None else pause
+        self.cancel = threading.Event()
+        self.gw = HttpGateway(replace(policy, timeout=15.0, max_retry=2), logger=logger, cancel=self.cancel)
+
+    def run(self) -> None:
+        last: dict[str, float] = {}        # 站台 → 上次問完的時間
+        fails: dict[str, int] = {}         # 站台 → 連續失敗次數
+        try:
+            for i, (url, cfg) in enumerate(self.books, 1):
+                self.progress.emit(i, len(self.books))
+                if cfg is None:
+                    self.result.emit(url, None, "沒有對應的網站設定，或已停用")
+                    continue
+                if fails.get(cfg.key, 0) >= SITE_GIVE_UP:
+                    continue               # 網站大概掛了，別再敲門；下一輪再試
+                wait = last.get(cfg.key, 0) + self.pause - time.monotonic()
+                if cfg.key in last and wait > 0 and self.cancel.wait(wait):
+                    return
+                chapters, reason = self._ask(cfg, url)
+                if self.cancel.is_set():
+                    return
+                last[cfg.key] = time.monotonic()
+                fails[cfg.key] = 0 if chapters else fails.get(cfg.key, 0) + 1
+                self.result.emit(url, chapters or None, reason)
+        except Cancelled:
+            pass
+        finally:
+            self.gw.close()
+
+    def _ask(self, cfg, url: str) -> tuple[list[Chapter], str]:
+        try:
+            chapters = parse_chapter_list(self.gw, cfg, url).chapters
+            return chapters, "" if chapters else "讀不到章節"
+        except Cancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001  一部失敗不影響其他部
+            return [], str(exc)[:200] or type(exc).__name__

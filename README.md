@@ -1,6 +1,6 @@
 # MangaKit
 
-[![Release: v15](https://img.shields.io/badge/Release-v15-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![Release: v16](https://img.shields.io/badge/Release-v16-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -23,6 +23,8 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 
 - **Verify Every Page**: A chapter is marked complete only after every image is on disk and checked for a proper beginning and end. Interrupted downloads resume by fetching **only the missing or damaged pages**.
 - **Tune Speed per Site**: Set how many images to download at once for each site. If a site starts rejecting requests, MangaKit slows down by itself.
+- **Know When a New Chapter Is Out**: MangaKit checks your bookmarks and marks the ones with new chapters. Open one and the new chapters are already selected.
+- **Pick Up Where You Left Off**: Close the app in the middle of a download and the unfinished tasks are still there next time, one click away.
 - **Keep Your Library Handy**: Cover shelf, bookmarks, download history, and light / dark themes.
 - **Add Sites Without Rebuilding**: Drop a YAML file into `sites/`. Sites that hide their image URLs get a small Python plugin in `plugins/`.
 - **Stay Portable**: Settings, history, and downloads all live next to the app by default. Nothing is written to `AppData`.
@@ -134,6 +136,14 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 2. Select chapters: `Shift` for a range, `Ctrl` to add, or drag across them.
 3. Click **下載** (Download) and follow progress on the **下載任務** (Tasks) page.
 
+### Following New Chapters
+
+1. Open a manga and click **加入書籤** (Add bookmark).
+2. MangaKit checks your bookmarks when it starts, then every 6 hours while it stays open. Click **檢查更新** (Check for updates) on the **書籤** (Bookmarks) page to check right away.
+3. Covers with new chapters get a **新 N 話** (N new) label. Double-click one, then click **下載** (Download).
+
+Bookmarks are checked one at a time with a short pause, so sites are not flooded with requests. To turn off automatic checks, go to **設定** (Settings).
+
 ### Adding a Site
 
 1. Copy `sites/_example.yaml` to `sites/mysite.yaml`.
@@ -164,11 +174,11 @@ The tests use a fake site on your own computer and never connect to a real one.
 
 ## Privacy & Responsible Use
 
-- **No Account, No Server in Between**: MangaKit has no telemetry and no server of its own. It connects only to the manga site you use and the servers that host its images.
+- **No Account, No Server in Between**: MangaKit has no telemetry and no server of its own. It connects only to the manga sites you use and the servers that host their images. Checking bookmarks for updates connects to those same sites, and you can turn it off.
 
 | Data | Where It Stays |
 | :--- | :--- |
-| **Settings, history, bookmarks** | JSON files next to the app |
+| **Settings, history, bookmarks, unfinished tasks** | JSON files next to the app |
 | **Cover cache and logs** | `cache/` and `*.log` next to the app |
 | **Downloaded images** | `Comic/` next to the app, or a folder you choose |
 
