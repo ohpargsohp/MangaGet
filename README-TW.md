@@ -1,0 +1,164 @@
+# MangaKit
+
+![版本：v14](https://img.shields.io/badge/Version-v14-2ea44f.svg)
+[![平台：Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#支援的網站與環境)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
+[![授權：MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+![MangaKit 畫面](docs/preview.png)
+
+> **貼上漫畫網址、挑好章節，就能把圖片一張不漏地抓下來。整包免安裝，放隨身碟就能帶著走。**
+
+用 **Python + PySide6** 寫的 Windows 桌面漫畫下載器。每個網站就是一個小小的設定檔，簡單的網站只要填 YAML，不用寫程式。
+
+> 📖 文件：**[English (`README.md`)](README.md)** · **[開發文件 (`docs/DEVELOPMENT-TW.md`)](docs/DEVELOPMENT-TW.md)** · **[網站設定範本 (`sites/_example.yaml`)](sites/_example.yaml)**
+
+*截圖中的漫畫名稱與封面是測試用的假資料。*
+
+---
+
+## 它能做什麼
+
+- **每一張都確認**：整章的圖都確定在硬碟上，才算下載完成。中途斷掉的話，下次**只補缺的那幾張**。
+- **每個網站分開調速度**：可以各自設定同時抓幾張圖。被網站擋下時，程式會自己放慢。
+- **收藏好整理**：封面書架、書籤、下載歷史，還有深色和淺色介面。
+- **加網站不用重新打包**：把 YAML 丟進 `sites/` 就好。會把圖片網址藏起來的網站，再到 `plugins/` 加一支小程式。
+- **帶著走**：設定、歷史和下載的圖，預設都放在程式旁邊，不會寫進 `AppData`。
+
+---
+
+## 支援的網站與環境
+
+- ✅ **已驗證**：在真正的網站上下載成功過。
+- 🟡 **部分測試**：用真實頁面的存檔測過，還沒在真正的網站上確認。
+
+| 網站 | 狀態 | 網址範例 | 說明 |
+| :--- | :---: | :--- | :--- |
+| **DM5 動漫屋** | ✅ | `https://www.dm5.com/manhua-…/` | 2026-10 驗證 |
+| **8comic 無限動漫** | 🟡 | `https://www.8comic.com/html/….html` | 用 2026-11 的頁面存檔測過；只支援公開閱讀頁，不支援 VIP 閱讀器 |
+
+> **作業系統**：MangaKit 是為 **Windows** 做的。程式裡專屬 Windows 的部分不多，但 **macOS** 和 **Linux** 不在支援範圍，也沒有對應的打包方式。
+
+**需要先準備**（從原始碼執行或自己打包時）：
+- **Python 3.10 以上**
+- [`requirements.txt`](requirements.txt) 裡的套件：PySide6、requests、beautifulsoup4、PyYAML
+- **PyInstaller**，只有要打包成免安裝版才需要
+
+---
+
+## 主要特色
+
+- **網站設定就是資料**：網址怎麼認、章節怎麼抓，都寫在 `sites/*.yaml`。複製一份就能新增，設 `enabled: false` 就停用，刪掉檔案就移除。
+- **外掛隨插隨用**：把新的 `.py` 丟進打包好的 `plugins/` 資料夾就能用，不必重新打包。前提是只用到標準庫和已經包進去的套件。
+- **不用瀏覽器，也不用 Node.js**：DM5 壓縮過的 JavaScript 用純 Python 解開；8comic 的網頁腳本則交給內建的迷你 JavaScript 直譯器（[`core/minijs.py`](core/minijs.py)）執行。
+- **不會存錯圖**：8comic 的每張圖都會核對漫畫編號、話數和頁碼，對不上就算失敗，不會存下來。
+- **會擋掉壞檔**：只下載到一半的檔案，或網站拿錯誤頁面充當圖片，都會被擋下來重抓。
+- **連線規則只寫一次**：瀏覽器標頭、逾時、重試都集中在 [`core/http_gateway.py`](core/http_gateway.py)，各網站可以另外調整。
+- **當掉也查得到原因**：平常的紀錄在 `mangakit.log`；嚴重當機時，`mangakit_crash.log` 會留下每條執行緒當時停在哪裡。
+
+---
+
+## 架構
+
+```mermaid
+flowchart TB
+    URL["漫畫主頁網址"]
+
+    subgraph Parse["1. 解析"]
+        R["認出是哪個網站<br/>sites/*.yaml"]
+        C["讀取章節清單<br/>RSS / HTML 選擇器 / 外掛"]
+        R --> C
+    end
+
+    subgraph Download["2. 下載"]
+        Q["下載任務<br/>你選的章節"]
+        I["找出圖片網址<br/>通用選擇器或 plugins/*.py"]
+        D["下載圖片<br/>各站分開設速度，被擋會放慢"]
+        Q --> I --> D
+    end
+
+    subgraph Verify["3. 核對"]
+        V{"每一張<br/>都在硬碟上？"}
+        OK["標記這章完成<br/>.done"]
+        V -- "是" --> OK
+    end
+
+    URL --> R
+    C --> Q
+    D --> V
+    V -. "否：再跑一次，只補缺的" .-> Q
+```
+
+| 層 | 做什麼 | 寫在哪 | 要寫程式嗎？ |
+| :--- | :--- | :--- | :--- |
+| **1. 認網址** | 看網址決定是哪個網站 | `sites/*.yaml` 的 `url_patterns` | 不用 |
+| **2. 章節清單** | 讀出作品名稱和各章連結 | `sites/*.yaml`（RSS 或 HTML 選擇器） | 多半不用 |
+| **3. 圖片網址** | 找出圖片真正的位置 | `image_selector`，或 `plugins/<網站>.py` | 網站把網址藏起來時才要 |
+
+---
+
+## 快速開始
+
+**從原始碼執行**
+
+```
+git clone https://github.com/ohpargsohp/MangaKit.git
+cd MangaKit
+pip install -r requirements.txt
+python main.py
+```
+
+**打包成免安裝版**（Windows）
+
+```
+pip install -r requirements.txt pyinstaller
+build.bat
+```
+
+成品在 `dist\MangaKit\`。整個資料夾複製到哪裡都行，點 `MangaKit.exe` 就能開。
+
+**下載第一部漫畫**
+
+1. 貼上漫畫主頁網址，按**解析**。
+2. 挑章節：`Shift` 選一段、`Ctrl` 加選，或按住滑鼠拖過去。
+3. 按**下載**，到**下載任務**看進度。
+
+### 新增網站
+
+1. 把 `sites/_example.yaml` 複製成 `sites/mysite.yaml`。
+2. 填好 `url_patterns`、`list_container`、`list_item`、`image_selector`。
+3. 重開程式，或到**站台管理**按**重新載入**。
+
+如果網站把圖片網址藏起來，就寫一支 `plugins/mysite.py`，裡面放 `resolve(gw, cfg, chapter_url)` 函式，再設定 `image_plugin: mysite`。外掛要遵守的規則寫在[開發文件](docs/DEVELOPMENT-TW.md)。
+
+---
+
+## 遇到狀況時
+
+- **任務顯示「部分完成」**：有章節還沒確認齊全。按**全部開始**，只會補缺的部分。
+- **圖片數突然變成 0**：多半是網站改版，外掛要跟著改。診斷資訊會寫在 `mangakit.log`。
+- **要回報問題**：請附上 `mangakit.log` 和 `mangakit_crash.log`。裡面有你下載過的漫畫名稱和網址，附上前先看一下。
+- **開始一直下載失敗**：到**設定**把那個網站的速度調低。設太高可能會被網站暫時封鎖。
+
+---
+
+## 隱私與使用須知
+
+- **不用帳號，也沒有中間伺服器**：MangaKit 不蒐集任何使用資料，也沒有自己的伺服器，只會連到你使用的漫畫網站和它放圖片的主機。
+
+| 資料 | 存在哪裡 |
+| :--- | :--- |
+| **設定、歷史、書籤** | 程式旁邊的 JSON 檔 |
+| **封面快取與紀錄檔** | 程式旁邊的 `cache/` 和 `*.log` |
+| **下載的圖片** | 程式旁邊的 `Comic/`，或你自己選的資料夾 |
+
+- **請尊重著作權**：下載內容只供個人閱讀，請不要再散布，並遵守各網站的使用規定。
+- **與網站無關**：MangaKit 是獨立專案，和支援的網站沒有任何合作關係。
+
+---
+
+## 致謝與授權
+
+- **作者**：Gregory
+- **8comic 解析**：程式碼是重新寫的，做法參考了 [WLComics](https://github.com/WebberLai/WLComics)、[keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)（DM5 封面位置也參考自此）、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 和 [ComicCrawler](https://github.com/eight04/ComicCrawler)
+- **授權**：以 [MIT License](LICENSE) 釋出。打包進去的第三方套件（包括 PySide6 / Qt）仍依各自的授權。
