@@ -1,6 +1,6 @@
 # MangaKit
 
-![Version: v15](https://img.shields.io/badge/Version-v15-2ea44f.svg)
+[![Release: v15](https://img.shields.io/badge/Release-v15-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -11,6 +11,8 @@
 
 A desktop manga downloader built with **Python + PySide6**. Each supported site is a small config file, so adding a simple site means writing YAML, not code.
 
+> ⬇️ **[Download the latest version for Windows](https://github.com/ohpargsohp/MangaKit/releases/latest)** — no Python needed. See [Quick Start](#quick-start).
+>
 > 📖 Guides: **[繁體中文說明 (`README-TW.md`)](README-TW.md)** · **[Developer Guide (`docs/DEVELOPMENT-TW.md`, Traditional Chinese)](docs/DEVELOPMENT-TW.md)** · **[Site Template (`sites/_example.yaml`)](sites/_example.yaml)**
 
 *The app interface is in Traditional Chinese. Titles and covers in the screenshots are made-up test data.*
@@ -99,6 +101,14 @@ flowchart TB
 ---
 
 ## Quick Start
+
+**Download the portable app** (recommended)
+
+1. Open the [latest release](https://github.com/ohpargsohp/MangaKit/releases/latest) and download `MangaKit-v…-windows-x64.zip` under **Assets**.
+2. Unzip it anywhere you like, such as `D:\MangaKit` or a USB stick. Avoid `C:\Program Files`, because the app saves its settings next to itself.
+3. Run `MangaKit.exe`. If Windows shows a blue warning, click **More info → Run anyway**. It appears because the app is not code-signed.
+
+To update, close MangaKit and copy the new version's files over your existing folder. Your settings, bookmarks, and history are kept.
 
 **Run from source**
 

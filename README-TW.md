@@ -1,6 +1,6 @@
 # MangaKit
 
-![版本：v15](https://img.shields.io/badge/Version-v15-2ea44f.svg)
+[![版本：v15](https://img.shields.io/badge/Release-v15-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![平台：Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#支援的網站與環境)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![授權：MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -11,6 +11,8 @@
 
 用 **Python + PySide6** 寫的 Windows 桌面漫畫下載器。每個網站就是一個小小的設定檔，簡單的網站只要填 YAML，不用寫程式。
 
+> ⬇️ **[下載最新的 Windows 免安裝版](https://github.com/ohpargsohp/MangaKit/releases/latest)**，不用裝 Python。步驟看[快速開始](#快速開始)。
+>
 > 📖 文件：**[English (`README.md`)](README.md)** · **[開發文件 (`docs/DEVELOPMENT-TW.md`)](docs/DEVELOPMENT-TW.md)** · **[網站設定範本 (`sites/_example.yaml`)](sites/_example.yaml)**
 
 *截圖中的漫畫名稱與封面是測試用的假資料。*
@@ -99,6 +101,14 @@ flowchart TB
 ---
 
 ## 快速開始
+
+**下載免安裝版**（建議）
+
+1. 打開[最新版本頁面](https://github.com/ohpargsohp/MangaKit/releases/latest)，在 **Assets** 底下下載 `MangaKit-v…-windows-x64.zip`。
+2. 解壓到你喜歡的位置，例如 `D:\MangaKit` 或隨身碟。不要放在 `C:\Program Files`，因為程式會把設定存在自己旁邊，那裡通常不能寫入。
+3. 點 `MangaKit.exe` 開啟。如果 Windows 跳出藍色警告，按**其他資訊 → 仍要執行**。會跳出來是因為程式沒有買數位簽章。
+
+要更新時，先關掉 MangaKit，再把新版的檔案複製到原本的資料夾覆蓋。設定、書籤和歷史都會保留。
 
 **從原始碼執行**
 
