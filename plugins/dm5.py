@@ -19,6 +19,7 @@ import re
 from urllib.parse import quote_plus
 
 from core.http_gateway import HttpGateway
+from core.i18n import tr
 from core.parser_engine import ImageList, pick_cover
 from core.site_registry import SiteConfig
 
@@ -82,7 +83,7 @@ def _unpack_packed_js(packed: str) -> str:
 
 def _fetch_chapter_page(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
     resp = gw.get(chapter_url, overrides=cfg.http, referer=chapter_url,
-                  description="DM5 章節頁", cookies={"isAdult": "1"})
+                  description=tr("DM5 章節頁"), cookies={"isAdult": "1"})
     return resp.text if resp.status_code == 200 else ""
 
 
@@ -98,7 +99,7 @@ def _page_total(html: str) -> int | None:
 def cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
     """漫畫主頁的封面圖網址。"""
     page = comic_url.replace(".com/rss-", ".com/manhua-")
-    resp = gw.get(page, overrides=cfg.http, description="DM5 封面", cookies={"isAdult": "1"})
+    resp = gw.get(page, overrides=cfg.http, description=tr("DM5 封面"), cookies={"isAdult": "1"})
     if resp.status_code != 200:
         return None
     return pick_cover(resp.text, page, ("div.banner_detail_form .cover img", "div.banner_detail_form img"))
@@ -120,15 +121,15 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
     total = _page_total(html)
 
     if not cid:
-        gw.log("DM5: 章節頁未找到 DM5_CID，可能被反爬阻擋或頁面結構已變更")
+        gw.log(tr("DM5: 章節頁未找到 DM5_CID，可能被反爬阻擋或頁面結構已變更"))
         return ImageList(expected=total)
     if not sign or not dt:
-        gw.log(f"DM5: 缺少簽章參數 sign={sign} dt={dt}，無法請求 chapterfun")
+        gw.log(tr("DM5: 缺少簽章參數 sign={sign} dt={dt}，無法請求 chapterfun", sign=sign, dt=dt))
         return ImageList(expected=total)
 
     if not total:
         # 不猜頁數：猜錯會變成「只抓到兩張卻以為抓完了」
-        gw.log("DM5: 章節頁讀不到總頁數 DM5_IMAGE_COUNT，頁面結構可能已變更")
+        gw.log(tr("DM5: 章節頁讀不到總頁數 DM5_IMAGE_COUNT，頁面結構可能已變更"))
         return ImageList()
 
     base = chapter_url.rstrip("/")
@@ -156,16 +157,16 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
             r = g.get(fun_url, overrides=cfg.http, referer=chapter_url,
                       description=f"DM5 chapterfun p{page}", cookies={"isAdult": "1"})
         except Exception as exc:  # noqa: BLE001  一頁查不到不拖垮其他頁
-            gw.log(f"DM5: chapterfun 第{page}頁查詢失敗: {exc}")
+            gw.log(tr("DM5: chapterfun 第{page}頁查詢失敗: {reason}", page=page, reason=exc))
             return []
         if r.status_code != 200 or not r.text.strip():
-            gw.log(f"DM5: chapterfun 第{page}頁回應異常 status={r.status_code}")
+            gw.log(tr("DM5: chapterfun 第{page}頁回應異常 status={status}", page=page, status=r.status_code))
             _dump_chapterfun(gw, fun_url, r)
             return []
         unpacked = _unpack_packed_js(r.text)
         urls = _extract_image_urls(unpacked)
         if not urls:
-            gw.log(f"DM5: 第{page}頁解包後未取得圖片 URL")
+            gw.log(tr("DM5: 第{page}頁解包後未取得圖片 URL", page=page))
             _dump_chapterfun(gw, fun_url, r, unpacked)
         return urls
 
@@ -178,14 +179,14 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
     if getattr(gw, "dm5_fast", True):
         out, answered = _gather(gw, fetch, misses, first, range(1 + len(first), total + 1, len(first)))
         if answered and len(out) != total:
-            gw.log(f"DM5: 隔頁查詢取得 {len(out)} 張、應有 {total} 張，改成每頁都查")
+            gw.log(tr("DM5: 隔頁查詢取得 {got} 張、應有 {total} 張，改成每頁都查", got=len(out), total=total))
             out = None
     if out is None:
         out, _ = _gather(gw, fetch, misses, first, range(2, total + 1))
         if len(out) == total:
             gw.dm5_fast = False   # 每頁都問才拿得齊，代表隔頁問不適用；本任務後續不再嘗試
 
-    gw.log(f"DM5: 共解析出 {len(out)} 張圖片（網站標示 {total} 張）")
+    gw.log(tr("DM5: 共解析出 {got} 張圖片（網站標示 {total} 張）", got=len(out), total=total))
     return ImageList(out, expected=total)
 
 
@@ -199,7 +200,8 @@ def _gather(gw: HttpGateway, fetch, misses: list[int], first: list[str], pages) 
     failed = [i for i, urls in enumerate(results) if not urls]
     if failed and gw.lookup_workers > 1:
         gw.slow_down()
-        gw.log(f"DM5: {len(failed)} 頁查詢失敗，改為逐頁補查；之後同時查 {gw.lookup_workers} 個")
+        gw.log(tr("DM5: {failed} 頁查詢失敗，改為逐頁補查；之後同時查 {lookups} 個",
+                  failed=len(failed), lookups=gw.lookup_workers))
         for i in failed:
             misses[0] = 0
             results[i] = fetch(gw, pages[i])
@@ -259,10 +261,10 @@ def _extract_image_urls(unpacked_js: str) -> list[str]:
 
 def _dump_chapterfun(gw: HttpGateway, url: str, response, unpacked: str = "") -> None:
     """chapterfun 失敗時記錄請求與回應，供除錯（不中斷流程）。"""
-    gw.log("=== DM5 chapterfun 診斷 ===")
+    gw.log(tr("=== DM5 chapterfun 診斷 ==="))
     gw.log(f"  request: {url}")
     gw.log(f"  status : {getattr(response, 'status_code', '?')}")
     body = getattr(response, "text", "") or ""
-    gw.log(f"  response(前500字): {body[:500]}")
+    gw.log(tr("  response(前500字): {body}", body=body[:500]))
     if unpacked:
-        gw.log(f"  unpacked(前500字): {unpacked[:500]}")
+        gw.log(tr("  unpacked(前500字): {body}", body=unpacked[:500]))

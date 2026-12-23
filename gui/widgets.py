@@ -10,29 +10,44 @@ from PySide6.QtWidgets import (
 )
 
 from core.download_manager import TaskState
+from core.i18n import tr
 from gui import theme
+from gui.lang import bind
 
 STATUS_ROLE = Qt.UserRole + 1     # 章節格："done" / "some" / ""
 SUB_ROLE = Qt.UserRole + 2        # 封面牆：標題下方的小字
 NEW_ROLE = Qt.UserRole + 3        # 封面牆：有幾話是新的，0 不顯示
 
 
+def put(w, text: str, /, **args) -> None:
+    """設定元件的文字（中文原文），之後切換語言會自動跟著變。"""
+    bind(w, "set_full" if isinstance(w, ElidedLabel) else "setText", text, **args)
+
+
+def put_tip(w, text: str) -> None:
+    bind(w, "setToolTip", text)
+    bind(w, "setAccessibleName", text)
+
+
 def label(text: str = "", name: str = "") -> QLabel:
-    w = QLabel(text)
+    w = QLabel()
+    if text:        # 空白的之後才填資料（例如漫畫名），不能記成原文，否則切換語言會被清空
+        put(w, text)
     if name:
         w.setObjectName(name)
     return w
 
 
 def button(text: str, slot, *, icon: str = "", name: str = "", tip: str = "") -> QPushButton:
-    b = QPushButton(text)
+    b = QPushButton()
+    if text:
+        put(b, text)
     if name:
         b.setObjectName(name)
     if icon:
         theme.set_icon(b, icon, "on_accent" if name == "primary" else "ink")
     if tip:
-        b.setToolTip(tip)
-        b.setAccessibleName(tip)
+        put_tip(b, tip)
     b.setCursor(Qt.PointingHandCursor)
     b.setFocusPolicy(Qt.TabFocus)      # 用鍵盤才會出現焦點框，滑鼠點擊不會
     b.clicked.connect(lambda _=False: slot())
@@ -108,7 +123,7 @@ class _Grid(QListWidget):
             p = QPainter(self.viewport())
             p.setPen(theme.color("muted"))
             p.drawText(self.viewport().rect().adjusted(24, 0, -24, -40),
-                       Qt.AlignCenter | Qt.TextWordWrap, self._empty)
+                       Qt.AlignCenter | Qt.TextWordWrap, tr(self._empty))
 
 
 class _CellDelegate(QStyledItemDelegate):
@@ -215,7 +230,7 @@ class _CoverDelegate(_CellDelegate):
         pm = wall.covers.pixmap(rec.get("url", ""), index.data() or "", size, wall.devicePixelRatioF())
         p.drawPixmap(x, y, pm)
         if fresh := index.data(NEW_ROLE):
-            self._badge(p, opt.font, x + size.width(), y, f"新 {fresh} 話" if fresh < 100 else "新 99+ 話")
+            self._badge(p, opt.font, x + size.width(), y, tr("新 {n} 話", n=fresh) if fresh < 100 else tr("新 99+ 話"))
         fm = opt.fontMetrics
         p.setPen(t("ink"))
         ty = y + size.height() + 6
@@ -312,23 +327,22 @@ class TaskCard(QFrame):
     def refresh(self) -> None:
         t = self.task
         tone = _TONE[t.state]
-        self.pill.setText(t.state.value)
+        put(self.pill, t.state.value)
         set_tone(self.pill, tone)
         set_tone(self.bar, tone)
         part = t.cur_done / t.cur_total if t.state == TaskState.RUNNING and t.cur_total else 0
         self.bar.setValue(int(1000 * min(1.0, (t.done_chapters + part) / max(1, t.total_chapters))))
-        self.count.setText(f"{t.done_chapters} / {t.total_chapters} 話")
-        text = t.message
+        put(self.count, "{done} / {total} 話", done=t.done_chapters, total=t.total_chapters)
+        text = t.text()
         if t.state == TaskState.RUNNING:
             text = t.cur_chapter_title
-            text += f"　第 {t.cur_done} / {t.cur_total} 張" if t.cur_total else "　查詢圖片中"
+            text += tr("　第 {done} / {total} 張", done=t.cur_done, total=t.cur_total) if t.cur_total else tr("　查詢圖片中")
         elif t.state == TaskState.QUEUED:
-            text = "等待前面的任務完成" if t._submitted else "尚未開始"
+            text = tr("等待前面的任務完成" if t._submitted else "尚未開始")
         self.detail.set_full(text)
         busy = t.state == TaskState.RUNNING or t._submitted
         self.run_btn.setEnabled(t.state != TaskState.DONE)
         icon, tip = ("stop", "停止") if busy else ("play", "補齊缺圖" if t.state == TaskState.PARTIAL else "開始")
-        if self.run_btn.property("iconName") != icon or self.run_btn.toolTip() != tip:
+        if self.run_btn.property("iconName") != icon or self.run_btn.toolTip() != tr(tip):
             theme.set_icon(self.run_btn, icon)
-            self.run_btn.setToolTip(tip)
-            self.run_btn.setAccessibleName(tip)
+            put_tip(self.run_btn, tip)

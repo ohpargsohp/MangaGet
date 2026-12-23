@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 from core.http_gateway import HttpGateway
+from core.i18n import tr
 from core.minijs import Interpreter, JsError, js_unescape
 from core.parser_engine import Chapter, ImageList, ParseResult, pick_cover
 from core.site_registry import SiteConfig
@@ -52,7 +53,7 @@ def _comic_page(url: str) -> str:
 # ---------- 章節清單與封面 ----------
 def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     page = _comic_page(url)
-    html = _fetch(gw, cfg, page, "漫畫頁")
+    html = _fetch(gw, cfg, page, tr("漫畫頁"))
     title, chapters = parse_comic(html)
     return ParseResult(title, chapters, {"source_url": page, "body_len": len(html)})
 
@@ -81,23 +82,24 @@ def _clean(text: str) -> str:
 
 def cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
     page = _comic_page(comic_url)
-    return pick_cover(_fetch(gw, cfg, page, "封面"), page, (".item-cover img",))
+    return pick_cover(_fetch(gw, cfg, page, tr("封面")), page, (".item-cover img",))
 
 
 # ---------- 圖片網址 ----------
 def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
-    html = _fetch(gw, cfg, chapter_url, "閱讀頁")
+    html = _fetch(gw, cfg, chapter_url, tr("閱讀頁"))
     if not html:
         return ImageList()
     chapter = parse_qs(urlsplit(chapter_url).query).get("ch", ["1"])[0]
     try:
         urls = decode_images(html, chapter, chapter_url)
     except JsError as exc:
-        gw.log(f"8comic: 圖片網址解不出來，網站可能改版了：{exc}")
+        gw.log(tr("8comic: 圖片網址解不出來，網站可能改版了：{reason}", reason=exc))
         head = re.search(r"<title>([\s\S]*?)</title>", html)
-        gw.log(f"8comic: 頁面標題「{head.group(1).strip()[:80] if head else '無'}」，長度 {len(html)}")
+        gw.log(tr("8comic: 頁面標題「{title}」，長度 {size}",
+                  title=head.group(1).strip()[:80] if head else tr("無"), size=len(html)))
         return ImageList()
-    gw.log(f"8comic: 共解析出 {len(urls)} 張圖片")
+    gw.log(tr("8comic: 共解析出 {n} 張圖片", n=len(urls)))
     return ImageList(urls, expected=len(urls))
 
 
@@ -110,17 +112,17 @@ def decode_images(html: str, chapter: str, page_url: str) -> list[str]:
             script = m.group(1)
             break
     if script is None:
-        raise JsError("頁面裡沒有圖片腳本")
+        raise JsError(tr("頁面裡沒有圖片腳本"))
     start = script.find("var ch=")
     source = script[max(0, start):render.start()]    # 只執行到組出圖片 HTML 為止
     env = Interpreter({"request": lambda _name=None: chapter, "lc": _lc, "nn": _nn, "mm": _mm}).run(source)
     markup = env.get(render.group(1))
     if not isinstance(markup, str):
-        raise JsError("腳本沒有產生圖片清單")
+        raise JsError(tr("腳本沒有產生圖片清單"))
     urls = [urljoin(page_url, js_unescape(s)) for s in re.findall(r'<img\s+s="([^"]+)"', markup)]
     # 找不到指定的那一話時，腳本會默默用最後一話的資料，所以一定要核對
     if not _belongs(urls, env.get("ti"), chapter):
-        raise JsError(f"算出來的圖片不屬於第 {chapter} 話")
+        raise JsError(tr("算出來的圖片不屬於第 {chapter} 話", chapter=chapter))
     return urls
 
 

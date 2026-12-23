@@ -7,13 +7,14 @@ from PySide6.QtWidgets import (
     QComboBox, QPlainTextEdit, QVBoxLayout,
 )
 
+from core.i18n import tr
 from core.site_registry import SiteConfig
 
 
 class SiteEditor(QDialog):
     def __init__(self, cfg: SiteConfig | None = None, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("編輯站台" if cfg else "新增站台")
+        self.setWindowTitle(tr("編輯站台" if cfg else "新增站台"))
         self.setMinimumWidth(480)
         self._existing = cfg
 
@@ -21,10 +22,10 @@ class SiteEditor(QDialog):
         self.key = QLineEdit(cfg.key if cfg else "")
         self.key.setEnabled(cfg is None)  # 既有站台不可改代號（等於檔名）
         self.name = QLineEdit(cfg.name if cfg else "")
-        self.enabled = QCheckBox("啟用")
+        self.enabled = QCheckBox(tr("啟用"))
         self.enabled.setChecked(cfg.enabled if cfg else True)
         self.patterns = QPlainTextEdit("\n".join(cfg.url_patterns) if cfg else "")
-        self.patterns.setPlaceholderText("每行一條網址正則，例如：\ndm5\\.com/manhua-")
+        self.patterns.setPlaceholderText(tr("每行一條網址正則，例如：\ndm5\\.com/manhua-"))
         self.patterns.setFixedHeight(60)
 
         self.list_mode = QComboBox()
@@ -39,21 +40,21 @@ class SiteEditor(QDialog):
         self.image_selector = QLineEdit(cfg.image_selector if cfg else "img")
 
         self.cover_selector = QLineEdit(cfg.cover_selector or "" if cfg else "")
-        self.cover_selector.setPlaceholderText("選填，沒填會自動判斷")
+        self.cover_selector.setPlaceholderText(tr("選填，沒填會自動判斷"))
 
-        form.addRow("站台代號（檔名）", self.key)
-        form.addRow("顯示名稱", self.name)
+        form.addRow(tr("站台代號（檔名）"), self.key)
+        form.addRow(tr("顯示名稱"), self.name)
         form.addRow("", self.enabled)
-        form.addRow("URL 正則", self.patterns)
-        form.addRow("清單模式", self.list_mode)
-        form.addRow("清單容器 selector", self.list_container)
-        form.addRow("章節連結 selector/tag", self.list_item)
-        form.addRow("標題 selector", self.title_selector)
+        form.addRow(tr("URL 正則"), self.patterns)
+        form.addRow(tr("清單模式"), self.list_mode)
+        form.addRow(tr("清單容器 selector"), self.list_container)
+        form.addRow(tr("章節連結 selector/tag"), self.list_item)
+        form.addRow(tr("標題 selector"), self.title_selector)
         form.addRow("base_url", self.base_url)
-        form.addRow("圖片外掛（plugins/）", self.image_plugin)
-        form.addRow("圖片 selector（通用）", self.image_selector)
+        form.addRow(tr("圖片外掛（plugins/）"), self.image_plugin)
+        form.addRow(tr("圖片 selector（通用）"), self.image_selector)
 
-        form.addRow("封面 selector", self.cover_selector)
+        form.addRow(tr("封面 selector"), self.cover_selector)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)

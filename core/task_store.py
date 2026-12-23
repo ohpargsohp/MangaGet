@@ -7,9 +7,11 @@ task_store.py — 關掉程式後，還沒下載完的任務要留著
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .download_manager import DownloadTask, TaskState
+from .i18n import tr
 from .parser_engine import Chapter
 
 INTERRUPTED = "上次關閉程式時還沒下載完"
@@ -19,7 +21,7 @@ def dump(tasks: list[DownloadTask]) -> list[dict]:
     return [{
         "site": t.cfg.key, "title": t.title, "url": t.source_url, "path": str(t.out_dir),
         "chapters": [[c.title, c.url] for c in t.chapters],
-        "state": t.state.name, "message": t.message, "done": t.done_chapters,
+        "state": t.state.name, "message": t.message, "args": t.message_args, "done": t.done_chapters,
         # 還原後沒有按繼續就又關掉的，也算還沒接續，下次仍要提醒
         "interrupted": t.state == TaskState.RUNNING or t._submitted or t.message == INTERRUPTED,
     } for t in tasks if t.state != TaskState.DONE]
@@ -37,7 +39,8 @@ def restore(records: list, sites: dict, log=None) -> tuple[list[DownloadTask], l
             cfg = sites.get(r["site"])
             if cfg is None:
                 orphans.append(r)
-                log(f"任務《{r['title']}》的網站設定「{r['site']}」不見了，先保留，設定回來後重開就會出現")
+                log(tr("任務《{title}》的網站設定「{site}」不見了，先保留，設定回來後重開就會出現",
+                       title=r["title"], site=r["site"]))
                 continue
             t = DownloadTask(cfg=cfg, title=str(r["title"]), chapters=[Chapter(str(a), str(b)) for a, b in r["chapters"]],
                              out_dir=Path(r["path"]), source_url=str(r.get("url", "")))
@@ -47,8 +50,10 @@ def restore(records: list, sites: dict, log=None) -> tuple[list[DownloadTask], l
                 t.state, t.message = TaskState.STOPPED, INTERRUPTED
                 interrupted.append(t)
             else:
-                t.state, t.message = state, str(r.get("message", ""))
+                t.state, t.message, t.message_args = state, str(r.get("message", "")), dict(r.get("args") or {})
+                if old := re.match(r"(\d+) 章未確認齊全", t.message):     # v16 存的是組好的句子
+                    t.say("{n} 章未確認齊全，按「全部開始」可再補", n=int(old[1]))
             tasks.append(t)
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
-            log(f"[警告] 有一筆任務記錄讀不懂，已略過: {exc!r}")
+            log(tr("[警告] 有一筆任務記錄讀不懂，已略過: {reason}", reason=repr(exc)))
     return tasks, interrupted, orphans

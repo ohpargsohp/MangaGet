@@ -19,6 +19,7 @@ from typing import Callable, TypeVar
 
 import requests
 
+from .i18n import tr
 from .image_check import HEAD, TAIL, looks_cut_off, looks_like_image
 
 T = TypeVar("T")
@@ -167,7 +168,7 @@ class HttpGateway:
                 allow_redirects=True,
             )
             if resp.status_code in self.RETRYABLE_STATUS:
-                raise requests.HTTPError(f"HTTP {resp.status_code}（暫時性，可重試）", response=resp)
+                raise requests.HTTPError(tr("HTTP {code}（暫時性，可重試）", code=resp.status_code), response=resp)
             return resp
 
         return self._with_retry(desc, policy, _do)
@@ -201,7 +202,7 @@ class HttpGateway:
                 timeout=policy.timeout, allow_redirects=True, stream=True,
             ) as resp:
                 if resp.status_code in self.RETRYABLE_STATUS:
-                    raise requests.HTTPError(f"HTTP {resp.status_code}（暫時性，可重試）", response=resp)
+                    raise requests.HTTPError(tr("HTTP {code}（暫時性，可重試）", code=resp.status_code), response=resp)
                 if resp.status_code != 200:
                     return resp.status_code
                 tmp = _Path(str(dest_path) + ".part")
@@ -221,14 +222,14 @@ class HttpGateway:
                 want = resp.headers.get("Content-Length", "")
                 sized = want.isdigit() and not resp.headers.get("Content-Encoding")
                 if sized and size != int(want):
-                    raise OSError(f"檔案不完整：收到 {size} / {want} bytes")
+                    raise OSError(tr("檔案不完整：收到 {size} / {want} bytes", size=size, want=want))
                 if not looks_like_image(head):
-                    raise OSError("伺服器回傳的不是圖片（可能是錯誤頁面）")
+                    raise OSError(tr("伺服器回傳的不是圖片（可能是錯誤頁面）"))
                 if not sized and looks_cut_off(head, tail, size) and suspect != digest.hexdigest():
                     # 網站沒說檔案多大，結尾又不見了，多半是連線中途斷掉。
                     # 重抓一次；兩次完全相同就代表網站上的檔案本來就長這樣，照存。
                     suspect = digest.hexdigest()
-                    raise OSError(f"圖片只收到一半（{size} bytes）")
+                    raise OSError(tr("圖片只收到一半（{size} bytes）", size=size))
                 tmp.replace(dest_path)  # 原子改名，避免半檔
                 return 200
 
@@ -248,9 +249,10 @@ class HttpGateway:
                 if attempt < policy.max_retry:
                     jitter = random.uniform(0, 0.5)
                     wait = policy.backoff_base * (2 ** (attempt - 1)) + jitter
-                    self.log(f"{desc} 第{attempt}次失敗（{exc}），{wait:.1f}s 後重試")
+                    self.log(tr("{what} 第{attempt}次失敗（{reason}），{seconds}s 後重試",
+                                what=desc, attempt=attempt, reason=exc, seconds=f"{wait:.1f}"))
                     if self.cancel.wait(wait):
                         raise Cancelled from None
-        self.log(f"{desc} 已重試 {policy.max_retry} 次仍失敗")
+        self.log(tr("{what} 已重試 {attempts} 次仍失敗", what=desc, attempts=policy.max_retry))
         assert last_exc is not None
         raise last_exc

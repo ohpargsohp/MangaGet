@@ -51,12 +51,12 @@ class DownloadTest(Case):
         self.site.rules[(53, 36)] = 404
         t = self.run_task(self.add(53, 54))
         self.assertEqual(t.state, TaskState.DONE)
-        self.assertIn("53話 第 36 張", t.message)
+        self.assertIn("53話 第 36 張", t.text())
         self.assertEqual(self.site.hits.count((53, 36)), 2, "只再確認一次")
         self.assertFalse([m for m in self.logs if "改為逐張" in m], "404 不該讓後面的章節降速")
         self.site.hits.clear()
         t = self.run_task(self.add(53, 55))
-        self.assertIn("53話 第 36 張", t.message)
+        self.assertIn("53話 第 36 張", t.text())
         self.assertNotIn(53, {c for c, _ in self.site.hits}, "已知缺圖的章節不再重抓")
 
     def test_many_404_is_not_complete(self):

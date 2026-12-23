@@ -26,6 +26,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from .http_gateway import Cancelled, HttpGateway
+from .i18n import tr
 from . import chapter_store
 from .parser_engine import (
     count_images, get_chapter_downloader, needs_postprocess, postprocess_image,
@@ -59,7 +60,8 @@ class DownloadTask:
     cur_chapter_title: str = ""
     cur_done: int = 0
     cur_total: int = 0
-    message: str = ""
+    message: str = ""              # 中文原文，顯示時才翻譯，切換語言後才會跟著變
+    message_args: dict = field(default_factory=dict)
     source_url: str = ""           # 漫畫主頁網址（畫面用來找封面）
     created: str = field(default_factory=lambda: time.strftime("%H:%M:%S"))
     _cancel: threading.Event = field(default_factory=threading.Event)   # 設定後，連重試等待都會中斷
@@ -67,6 +69,13 @@ class DownloadTask:
 
     def __post_init__(self):
         self.total_chapters = len(self.chapters)
+
+    def say(self, message: str = "", /, **args) -> None:
+        self.message_args, self.message = args, message
+
+    def text(self) -> str:
+        """目前語言的說明文字。"""
+        return tr(self.message, **self.message_args)
 
 
 class _Signals(QObject):
@@ -149,7 +158,7 @@ class _TaskRunner(QRunnable):
         self._memory_text = memory_text
         t = self.task
         t.state = TaskState.RUNNING
-        t.message = ""
+        t.say()
         t.done_chapters = 0        # 重新開始時從頭數，否則會變成 15/10
         self._progress(force=True)
         log.info("任務開始: 《%s》 %d 章", t.title, t.total_chapters)
@@ -168,7 +177,7 @@ class _TaskRunner(QRunnable):
                     t.out_dir, _safe(chapter.title), chapter.url, used)
 
                 if chapter_store.is_complete(folder):
-                    self._say(f"跳過已下載: {chapter.title}")
+                    self._say("跳過已下載: {title}", title=chapter.title)
                     ok = True
                 else:
                     try:
@@ -179,7 +188,7 @@ class _TaskRunner(QRunnable):
                         raise _Stopped from None
                     except Exception as ce:  # noqa: BLE001  單章失敗不拖垮整個任務
                         log.exception("章節處理失敗: %s", chapter.title)
-                        self._say(f"X {chapter.title}: 失敗 {ce}")
+                        self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=ce)
                         ok = False
                     if not ok:
                         incomplete.append(chapter.title)
@@ -193,27 +202,32 @@ class _TaskRunner(QRunnable):
 
                 lost = chapter_store.site_missing(folder) if ok else []
                 if lost:
-                    gaps.append(f"{chapter.title} 第 {_brief(lost)} 張")
+                    gaps.append((chapter.title, _brief(lost)))
                 t.done_chapters += 1
                 self._progress(force=True)
 
             if gaps:
-                self._say(f"《{t.title}》網站本身缺圖: " + "；".join(gaps))
+                self._say("《{title}》網站本身缺圖: {gaps}", title=t.title, gaps=tr("；").join(
+                    tr("{title} 第 {pages} 張", title=name, pages=pages) for name, pages in gaps))
             if incomplete:
                 t.state = TaskState.PARTIAL
-                t.message = f"{len(incomplete)} 章未確認齊全，按「全部開始」可再補"
-                self._say(f"《{t.title}》未確認齊全的章節: " + "、".join(incomplete))
+                t.say("{n} 章未確認齊全，按「全部開始」可再補", n=len(incomplete))
+                self._say("《{title}》未確認齊全的章節: {names}", title=t.title, names=incomplete)
             else:
                 t.state = TaskState.DONE
-                t.message = (f"完成；有 {len(gaps)} 話網站本身缺圖（{gaps[0]}{'…' if len(gaps) > 1 else ''}）"
-                             if gaps else "完成，全部章節已確認齊全")
+                if gaps:
+                    t.say("完成；有 {n} 話網站本身缺圖（{title} 第 {pages} 張）" if len(gaps) == 1
+                          else "完成；有 {n} 話網站本身缺圖（{title} 第 {pages} 張…）",
+                          n=len(gaps), title=gaps[0][0], pages=gaps[0][1])
+                else:
+                    t.say("完成，全部章節已確認齊全")
         except _Stopped:
             t.state = TaskState.STOPPED
-            t.message = "使用者停止"
+            t.say("使用者停止")
         except Exception as exc:  # noqa: BLE001  終極防線：任何漏網例外都寫 log，不讓程式死
             log.exception("任務崩潰: 《%s》", t.title)
             t.state = TaskState.ERROR
-            t.message = str(exc)
+            t.say(str(exc))
         finally:
             self.images.close()
             self.gw.close()
@@ -231,13 +245,13 @@ class _TaskRunner(QRunnable):
 
         delegate = get_chapter_downloader(t.cfg)
         if delegate is not None:
-            self._say(f"委派下載: {title}")
+            self._say("委派下載: {title}", title=title)
             ok = bool(delegate(self.gw, t.cfg, chapter.url, folder))
             if ok and folder.is_dir():
                 have = chapter_store.local_images(folder)
                 chapter_store.mark_complete(folder, max(have, default=0), chapter.url)
             elif not ok:
-                self._say(f"X {title}: 委派下載失敗")
+                self._say("X {title}: 委派下載失敗", title=title)
             return ok
 
         have, cut = chapter_store.scan(folder)       # cut：只下載到一半的壞圖，要重抓
@@ -245,17 +259,17 @@ class _TaskRunner(QRunnable):
             # 舊版下載的、或上次中斷的：先用最少的請求問「應有幾張」，齊了就不必重新解析
             expected = count_images(self.gw, t.cfg, chapter.url)
             if not expected:
-                self._say(f"! {title}: 網站沒給張數，無法核對（保留現有 {len(have | cut)} 張）")
+                self._say("! {title}: 網站沒給張數，無法核對（保留現有 {n} 張）", title=title, n=len(have | cut))
                 return False
             missing = chapter_store.missing_pages(have, expected)
             if not missing:
                 chapter_store.mark_complete(folder, expected, chapter.url)
-                self._say(f"核對完整: {title}（{expected} 張）")
+                self._say("核對完整: {title}（{n} 張）", title=title, n=expected)
                 return True
-            self._say(f"發現缺圖: {title} 應有 {expected} 張，缺 {len(missing)} 張，開始補齊")
+            self._say("發現缺圖: {title} 應有 {total} 張，缺 {n} 張，開始補齊", title=title, total=expected, n=len(missing))
 
         self._check_stop()
-        self._say(f"解析章節圖片: {title}")
+        self._say("解析章節圖片: {title}", title=title)
         speed = self._speed()
         self.gw.lookup_workers = min(speed.lookups, self.gw.lookup_limit)
         started = time.monotonic()
@@ -264,7 +278,7 @@ class _TaskRunner(QRunnable):
         self._check_stop()
         expected = images.expected or len(images)
         if not images:
-            self._say(f"X {title}: 未解析到圖片")
+            self._say("X {title}: 未解析到圖片", title=title)
             return False
 
         t.cur_total = expected
@@ -279,7 +293,8 @@ class _TaskRunner(QRunnable):
             if failed:
                 # 可能是同時抓太多被網站擋：之後減半，並把失敗的慢慢一張張補
                 self._image_limit = max(1, workers // 2)
-                self._say(f"{title}: {len(failed)} 張失敗，改為逐張補抓；之後每話同時抓 {self._image_limit} 張")
+                self._say("{title}: {failed} 張失敗，改為逐張補抓；之後每話同時抓 {images} 張",
+                          title=title, failed=len(failed), images=self._image_limit)
             # 404 是網站沒有這張圖，跟抓太快無關，所以只再確認一次，不降速
             failed, gone = self._fetch_all(chapter, folder, failed + gone, need_pp, 1)
         lost = {item[0] for item in failed + gone}
@@ -295,10 +310,11 @@ class _TaskRunner(QRunnable):
         # 只缺一兩張才相信是網站缺圖；大量 404 多半是網址過期或網站改版，不能當作完成
         site_lost = missing if got and set(missing) <= gone_pages and len(missing) <= max(1, expected // 10) else []
         if missing and not site_lost:
-            self._say(f"X {title}: 還缺 {len(missing)}/{expected} 張（第 {_brief(missing)} 張）")
+            self._say("X {title}: 還缺 {n}/{total} 張（第 {pages} 張）", title=title, n=len(missing), total=expected,
+                      pages=_brief(missing))
             return False
         if site_lost:
-            self._say(f"! {title}: 網站上沒有第 {_brief(site_lost)} 張，其餘 {len(got)} 張齊全")
+            self._say("! {title}: 網站上沒有第 {pages} 張，其餘 {n} 張齊全", title=title, pages=_brief(site_lost), n=len(got))
         chapter_store.mark_complete(folder, expected, chapter.url, site_lost)
         self.log.info("章節完成: %s（%d 張，查網址 %.1f 秒，下載 %d 張 %.1f 秒，同時 %d 張）(%d/%d) 記憶體=%s",
                       title, expected, lookup_seconds, fetched, seconds, workers, t.done_chapters + 1, t.total_chapters,
@@ -332,7 +348,7 @@ class _TaskRunner(QRunnable):
                     else:                       # 單張失敗不中斷整章
                         (gone if isinstance(f.exception(), _ImageGone) else failed).append(item)
                         self.log.warning("單張下載失敗 %s 第%d張: %s", chapter.title, item[0], f.exception())
-                        self._say(f"! {chapter.title} 第{item[0]}張失敗: {f.exception()}")
+                        self._say("! {title} 第{page}張失敗: {reason}", title=chapter.title, page=item[0], reason=f.exception())
         finally:
             for f in running:
                 f.cancel()
@@ -342,7 +358,7 @@ class _TaskRunner(QRunnable):
         """在抓圖執行緒執行：下載一張圖到 folder，失敗一律丟例外。"""
         t = self.task
         dest = folder / f"{idx:03d}{_guess_ext(img_url, '')}"
-        desc = f"{chapter.title} 第{idx}張"
+        desc = tr("{title} 第{page}張", title=chapter.title, page=idx)
         if not need_pp:
             # 無後處理（如 DM5）：串流下載直接寫檔，記憶體佔用極小
             code = gw.download_to_file(
@@ -359,14 +375,14 @@ class _TaskRunner(QRunnable):
         try:
             data = postprocess_image(t.cfg, meta, data)
         except Exception as pe:  # noqa: BLE001
-            self._say(f"! {desc}後處理失敗，存原圖: {pe}")
+            self._say("! {what}後處理失敗，存原圖: {reason}", what=desc, reason=pe)
         tmp = Path(str(dest) + ".part")
         tmp.write_bytes(data)
         tmp.replace(dest)
 
     # ---------- 小工具 ----------
-    def _say(self, msg: str) -> None:
-        self.signals.log.emit(msg)
+    def _say(self, text: str, /, **args) -> None:
+        self.signals.log.emit(tr(text, **args))
 
     def _check_stop(self) -> None:
         if self.task._cancel.is_set():
@@ -390,13 +406,14 @@ class _ImageGone(OSError):
 
 def _raise_for(code: int) -> None:
     if code in (404, 410):
-        raise _ImageGone(f"網站上沒有這張圖（HTTP {code}）")
+        raise _ImageGone(tr("網站上沒有這張圖（HTTP {code}）", code=code))
     if code != 200:
         raise OSError(f"HTTP {code}")
 
 
-def _brief(pages: list[int]) -> str:
-    return "、".join(map(str, pages[:10])) + ("…" if len(pages) > 10 else "")
+def _brief(pages: list[int]) -> list:
+    """最多列 10 頁；tr() 會用當時的語言接成「3、5」或「3, 5」。"""
+    return pages[:10] + ["…"] * (len(pages) > 10)
 
 
 def _safe(name: str) -> str:

@@ -17,6 +17,7 @@ class WindowTest(Case):
         self.app = qt_app()
         self.site = FakeSite()
         self.addCleanup(self.site.close)
+        (self.dir / "settings.json").write_text('{"language": "zh"}', encoding="utf-8")   # 不受電腦語言影響
         (self.dir / "sites").mkdir()
         self.yaml = self.dir / "sites" / "fake.yaml"
         self.yaml.write_text("name: 假站\nurl_patterns: ['127']\nlist_item: a\ntitle_selector: h1\n", encoding="utf-8")

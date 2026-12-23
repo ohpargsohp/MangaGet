@@ -15,6 +15,8 @@ import os
 import time
 from pathlib import Path
 
+from .i18n import tr
+
 
 def _side(path: Path, suffix: str) -> Path:
     return path.with_name(path.name + suffix)
@@ -64,9 +66,9 @@ def load(path: Path, kind: type, log=None):
         pass
     data = _parse(_side(path, ".bak"), kind)
     if data is not None:
-        log(f"[警告] {path.name} 損壞，已從備份救回（壞檔留在 {path.name}.broken）")
+        log(tr("[警告] {file} 損壞，已從備份救回（壞檔留在 {file}.broken）", file=path.name))
         return data
-    log(f"[警告] {path.name} 損壞，也沒有可用的備份（壞檔留在 {path.name}.broken）")
+    log(tr("[警告] {file} 損壞，也沒有可用的備份（壞檔留在 {file}.broken）", file=path.name))
     return kind()
 
 

@@ -15,6 +15,8 @@ from pathlib import Path
 
 import yaml
 
+from .i18n import tr
+
 
 @dataclass
 class SiteConfig:
@@ -70,9 +72,10 @@ class SiteRegistry:
                 data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
                 cfg = SiteConfig.from_dict(path.stem, data)
                 self.sites[cfg.key] = cfg
-                self.log(f"載入站台設定: {cfg.key} ({cfg.name}) enabled={cfg.enabled}")
+                self.log(tr("載入站台設定: {key} ({name}) enabled={enabled}",
+                            key=cfg.key, name=cfg.name, enabled=cfg.enabled))
             except Exception as exc:  # noqa: BLE001
-                self.log(f"[警告] 站台設定 {path.name} 載入失敗: {exc}")
+                self.log(tr("[警告] 站台設定 {file} 載入失敗: {reason}", file=path.name, reason=exc))
 
     def resolve(self, url: str) -> SiteConfig | None:
         """URL → 站台設定。回傳第一個 enabled 且 pattern 命中的站台。"""
@@ -96,11 +99,11 @@ class SiteRegistry:
             yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
             encoding="utf-8",
         )
-        self.log(f"已寫出站台設定: {path}")
+        self.log(tr("已寫出站台設定: {path}", path=path))
 
     def delete(self, key: str) -> None:
         path = self.sites_dir / f"{key}.yaml"
         if path.exists():
             path.unlink()
         self.sites.pop(key, None)
-        self.log(f"已刪除站台設定: {key}")
+        self.log(tr("已刪除站台設定: {key}", key=key))

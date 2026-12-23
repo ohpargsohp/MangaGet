@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import safe_json
+from .i18n import tr
 
 
 class JsonListStore:
@@ -30,7 +31,7 @@ class JsonListStore:
         try:
             safe_json.save(self.path, self.items)
         except Exception as exc:  # noqa: BLE001
-            self.log(f"[警告] 寫入 {self.path.name} 失敗: {exc}")
+            self.log(tr("[警告] 寫入 {file} 失敗: {reason}", file=self.path.name, reason=exc))
 
     def add(self, record: dict, *, dedup_key: str | None = None, prepend: bool = True) -> None:
         """

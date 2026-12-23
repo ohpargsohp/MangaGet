@@ -21,6 +21,7 @@ from PySide6.QtCore import QThread, Signal
 
 from . import safe_json
 from .http_gateway import Cancelled, HttpGateway, HttpPolicy
+from .i18n import tr
 from .parser_engine import Chapter, parse_chapter_list
 
 CHECK_EVERY = 6 * 3600        # 自動檢查的間隔（秒）
@@ -46,7 +47,7 @@ class UpdateBook:
         try:
             safe_json.save(self.path, self._books)
         except Exception as exc:  # noqa: BLE001
-            self.log(f"[警告] 寫入 {self.path.name} 失敗: {exc}")
+            self.log(tr("[警告] 寫入 {file} 失敗: {reason}", file=self.path.name, reason=exc))
 
     def new(self, url: str) -> list[Chapter]:
         return [Chapter(t, u) for t, u in self._books.get(url, {}).get("new", [])]
@@ -109,7 +110,7 @@ class UpdateChecker(QThread):
             for i, (url, cfg) in enumerate(self.books, 1):
                 self.progress.emit(i, len(self.books))
                 if cfg is None:
-                    self.result.emit(url, None, "沒有對應的網站設定，或已停用")
+                    self.result.emit(url, None, tr("沒有對應的網站設定，或已停用"))
                     continue
                 if fails.get(cfg.key, 0) >= SITE_GIVE_UP:
                     continue               # 網站大概掛了，別再敲門；下一輪再試
@@ -130,7 +131,7 @@ class UpdateChecker(QThread):
     def _ask(self, cfg, url: str) -> tuple[list[Chapter], str]:
         try:
             chapters = parse_chapter_list(self.gw, cfg, url).chapters
-            return chapters, "" if chapters else "讀不到章節"
+            return chapters, "" if chapters else tr("讀不到章節")
         except Cancelled:
             raise
         except Exception as exc:  # noqa: BLE001  一部失敗不影響其他部

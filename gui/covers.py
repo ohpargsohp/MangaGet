@@ -18,6 +18,7 @@ from PySide6.QtCore import QObject, QRect, QRectF, QRunnable, QSize, Qt, QThread
 from PySide6.QtGui import QColor, QFont, QImage, QImageReader, QPainter, QPainterPath, QPixmap
 
 from core.http_gateway import HttpGateway
+from core.i18n import tr
 from core.parser_engine import find_cover_url
 
 _WIDTH = 400     # 快取圖寬度，夠最大的封面在高解析螢幕使用
@@ -44,7 +45,7 @@ class _Job(QRunnable):
             if not ok and not site.exists() and not local.exists() and self.local_dir:
                 ok = self._from_local(local)
         except Exception as exc:  # noqa: BLE001  封面失敗不影響任何功能
-            self.gw.log(f"封面取得失敗（不影響下載）: {exc}")
+            self.gw.log(tr("封面取得失敗（不影響下載）: {reason}", reason=exc))
         finally:
             self.gw.session.close()
             try:
@@ -58,7 +59,7 @@ class _Job(QRunnable):
             return False
         raw = dest.with_suffix(".download")
         try:
-            code = self.gw.download_to_file(img_url, raw, referer=self.url, description="封面")
+            code = self.gw.download_to_file(img_url, raw, referer=self.url, description=tr("封面"))
             return code == 200 and _shrink(raw, dest)
         finally:
             raw.unlink(missing_ok=True)

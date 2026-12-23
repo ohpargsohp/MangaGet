@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from urllib.parse import unquote
 
+from .i18n import tr
+
 
 class JsError(Exception):
     pass
@@ -63,7 +65,7 @@ def _tokenize(src: str) -> list[tuple]:
                 continue
         m = _TOKEN.match(src, i)
         if not m:
-            raise JsError(f"不認得的字元 {src[i:i + 20]!r}")
+            raise JsError(tr("不認得的字元 {text}", text=repr(src[i:i + 20])))
         i = m.end()
         kind, text = m.lastgroup, m.group()
         if kind == "ws":
@@ -100,12 +102,12 @@ class _Parser:
 
     def need(self, text: str) -> None:
         if not self.take(text):
-            raise JsError(f"語法錯誤：預期 {text!r}，遇到 {self.t[self.i][1]!r}")
+            raise JsError(tr("語法錯誤：預期 {want}，遇到 {got}", want=repr(text), got=repr(self.t[self.i][1])))
 
     def ident(self) -> str:
         k, v = self.t[self.i]
         if k != "id":
-            raise JsError(f"語法錯誤：預期名稱，遇到 {v!r}")
+            raise JsError(tr("語法錯誤：預期名稱，遇到 {got}", got=repr(v)))
         self.i += 1
         return v
 
@@ -119,7 +121,7 @@ class _Parser:
         body = []
         while not self.take("}"):
             if self.t[self.i][0] == "end":
-                raise JsError("語法錯誤：缺少 }")
+                raise JsError(tr("語法錯誤：缺少 }"))
             body.append(self.stmt())
         return body
 
@@ -204,7 +206,7 @@ class _Parser:
         for op in ("=", "+=", "-=", "*=", "/=", "%="):
             if self.take(op):
                 if left[0] not in ("name", "member"):
-                    raise JsError("語法錯誤：無法指派")
+                    raise JsError(tr("語法錯誤：無法指派"))
                 return ("assign", op[:-1], left, self.assign())
         return left
 
@@ -248,7 +250,7 @@ class _Parser:
             if self.take("."):
                 k, v = self.t[self.i]
                 if k not in ("id", "kw"):
-                    raise JsError("語法錯誤：屬性名稱")
+                    raise JsError(tr("語法錯誤：屬性名稱"))
                 self.i += 1
                 node = ("member", node, ("lit", v))
             elif self.take("["):
@@ -291,7 +293,7 @@ class _Parser:
                 items.append(self.assign())
                 self.take(",")
             return ("array", items)
-        raise JsError(f"不支援的語法：{v!r}")
+        raise JsError(tr("不支援的語法：{got}", got=repr(v)))
 
 
 # ---------- 執行 ----------
@@ -408,7 +410,7 @@ class Interpreter:
         except (_Break, _Continue, _Return):
             pass
         except RecursionError:
-            raise JsError("巢狀太深") from None
+            raise JsError(tr("巢狀太深")) from None
         return self.globals
 
     # --- 敘述 ---
@@ -422,7 +424,7 @@ class Interpreter:
     def _stmt(self, n, env) -> None:
         self.steps -= 1
         if self.steps < 0:
-            raise JsError("執行步數超過上限")
+            raise JsError(tr("執行步數超過上限"))
         kind = n[0]
         if kind == "expr":
             self._eval(n[1], env)
@@ -488,14 +490,14 @@ class Interpreter:
     def _eval(self, n, env):
         self.steps -= 1
         if self.steps < 0:
-            raise JsError("執行步數超過上限")
+            raise JsError(tr("執行步數超過上限"))
         kind = n[0]
         if kind == "lit":
             return n[1]
         if kind == "name":
             scope = env.find(n[1])
             if scope is None:
-                raise JsError(f"未定義的名稱：{n[1]}")
+                raise JsError(tr("未定義的名稱：{name}", name=n[1]))
             return scope[n[1]]
         if kind == "bin":
             return self._binary(n, env)
@@ -527,7 +529,7 @@ class Interpreter:
             return [self._eval(x, env) for x in n[1]]
         if kind == "lambda":
             return self._closure(n[1], n[2], env)
-        raise JsError(f"不支援的運算：{kind}")
+        raise JsError(tr("不支援的運算：{name}", name=kind))
 
     def _typeof(self, n, env) -> str:
         if n[0] == "name" and env.find(n[1]) is None:
@@ -548,7 +550,7 @@ class Interpreter:
         if isinstance(obj, list) and isinstance(key, int) and 0 <= key <= len(obj):
             obj[key:key + 1] = [value]
             return value
-        raise JsError("不支援的指派目標")
+        raise JsError(tr("不支援的指派目標"))
 
     def _binary(self, n, env):
         op = n[1]
@@ -597,7 +599,7 @@ class Interpreter:
             return self._method(obj, name, args)
         fn = self._eval(target, env)
         if not callable(fn):
-            raise JsError(f"不是函式：{target[1] if target[0] == 'name' else '?'}")
+            raise JsError(tr("不是函式：{name}", name=target[1] if target[0] == "name" else "?"))
         return fn(*args)
 
     @staticmethod
@@ -611,7 +613,7 @@ class Interpreter:
         if isinstance(obj, dict) and key in obj:
             return obj[key]
         if obj is None or obj is undefined:
-            raise JsError(f"無法讀取 {to_str(obj)} 的屬性 {key}")
+            raise JsError(tr("無法讀取 {owner} 的屬性 {name}", owner=to_str(obj), name=key))
         return undefined
 
     def _method(self, obj, name, args):
@@ -659,4 +661,4 @@ class Interpreter:
                 return [m.group(), *(undefined if g is None else g for g in m.groups())] if m else None
             if name == "replace" and isinstance(a, str) and isinstance(b, str):
                 return obj.replace(a, b, 1)
-        raise JsError(f"不支援的方法：{name}")
+        raise JsError(tr("不支援的方法：{name}", name=name))

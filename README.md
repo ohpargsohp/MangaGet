@@ -1,11 +1,11 @@
 # MangaKit
 
-[![Release: v16](https://img.shields.io/badge/Release-v16-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![Release: v17](https://img.shields.io/badge/Release-v17-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-![MangaKit screenshots](docs/preview.png)
+![MangaKit screenshots](docs/preview-en.png)
 
 > **Paste a manga page URL, pick the chapters you want, and get complete, verified downloads — in a portable Windows app you can carry on a USB stick.**
 
@@ -15,7 +15,7 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 >
 > 📖 Guides: **[繁體中文說明 (`README-TW.md`)](README-TW.md)** · **[Developer Guide (`docs/DEVELOPMENT-TW.md`, Traditional Chinese)](docs/DEVELOPMENT-TW.md)** · **[Site Template (`sites/_example.yaml`)](sites/_example.yaml)**
 
-*The app interface is in Traditional Chinese. Titles and covers in the screenshots are made-up test data.*
+*The app is available in English and Traditional Chinese. Titles and covers in the screenshots are made-up test data.*
 
 ---
 
@@ -26,6 +26,7 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 - **Know When a New Chapter Is Out**: MangaKit checks your bookmarks and marks the ones with new chapters. Open one and the new chapters are already selected.
 - **Pick Up Where You Left Off**: Close the app in the middle of a download and the unfinished tasks are still there next time, one click away.
 - **Keep Your Library Handy**: Cover shelf, bookmarks, download history, and light / dark themes.
+- **Use It in English or Chinese**: Switch on the **Settings** page. It changes right away, even in the middle of a download.
 - **Add Sites Without Rebuilding**: Drop a YAML file into `sites/`. Sites that hide their image URLs get a small Python plugin in `plugins/`.
 - **Stay Portable**: Settings, history, and downloads all live next to the app by default. Nothing is written to `AppData`.
 
@@ -108,23 +109,23 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 
 **Download your first manga**
 
-1. Paste a manga page URL and click **解析** (Parse).
+1. Paste a manga page URL and click **Parse**.
 2. Select chapters: `Shift` for a range, `Ctrl` to add, or drag across them.
-3. Click **下載** (Download) and follow progress on the **下載任務** (Tasks) page.
+3. Click **Download** and follow progress on the **Tasks** page.
 
 ### Following New Chapters
 
-1. Open a manga and click **加入書籤** (Add bookmark).
-2. MangaKit checks your bookmarks when it starts, then every 6 hours while it stays open. Click **檢查更新** (Check for updates) on the **書籤** (Bookmarks) page to check right away.
-3. Covers with new chapters get a **新 N 話** (N new) label. Double-click one, then click **下載** (Download).
+1. Open a manga and click **Add bookmark**.
+2. MangaKit checks your bookmarks when it starts, then every 6 hours while it stays open. Click **Check for updates** on the **Bookmarks** page to check right away.
+3. Covers with new chapters get an **N new** label. Double-click one, then click **Download**.
 
-Bookmarks are checked one at a time with a short pause, so sites are not flooded with requests. To turn off automatic checks, go to **設定** (Settings).
+Bookmarks are checked one at a time with a short pause, so sites are not flooded with requests. To turn off automatic checks, go to **Settings**.
 
 ### Adding a Site
 
 1. Copy `sites/_example.yaml` to `sites/mysite.yaml`.
 2. Fill in `url_patterns`, `list_container`, `list_item`, and `image_selector`.
-3. Restart the app, or click **重新載入** (Reload) on the **站台管理** (Sites) page.
+3. Restart the app, or click **Reload** on the **Sites** page.
 
 If the site hides its image URLs, write `plugins/mysite.py` with a `resolve(gw, cfg, chapter_url)` function and set `image_plugin: mysite`. The [Developer Guide](docs/DEVELOPMENT-TW.md) covers the plugin rules.
 
@@ -140,11 +141,12 @@ The tests use a fake site on your own computer and never connect to a real one.
 
 ## Good to Know
 
-- **If a task shows 部分完成 (Partially done)**: Some chapters could not be confirmed complete. Click **全部開始** (Start all) to fetch only what is missing.
+- **If a task shows Partially done**: Some chapters could not be confirmed complete. Click **Start all** to fetch only what is missing.
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangakit.log`.
 - **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
 - **If you report a problem**: Attach both `mangakit.log` and `mangakit_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
-- **If downloads start failing**: Lower that site's speed on the **設定** (Settings) page. High values can get you blocked temporarily.
+- **If the app is in the wrong language**: Go to **Settings** (設定), the last item on the left, and pick one under **語言 Language**. Chapter and site names always stay as the site writes them, so they keep matching your folders.
+- **If downloads start failing**: Lower that site's speed on the **Settings** page. High values can get you blocked temporarily.
 
 ---
 

@@ -1,6 +1,6 @@
 # MangaKit
 
-[![版本：v16](https://img.shields.io/badge/Release-v16-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![版本：v17](https://img.shields.io/badge/Release-v17-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![平台：Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#支援的網站與環境)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![授權：MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -26,6 +26,7 @@
 - **有新的一話會告訴你**：自動檢查書籤，有更新的會在封面標出來。點進去，新的話已經幫你選好。
 - **關掉也不怕**：下載到一半關掉程式，沒下載完的任務下次還在，按一下就能繼續。
 - **收藏好整理**：封面書架、書籤、下載歷史，還有深色和淺色介面。
+- **中文、英文都能用**：到**設定**切換，馬上生效，下載到一半也不會中斷。
 - **加網站不用重新打包**：把 YAML 丟進 `sites/` 就好。會把圖片網址藏起來的網站，再到 `plugins/` 加一支小程式。
 - **帶著走**：設定、歷史和下載的圖，預設都放在程式旁邊，不會寫進 `AppData`。
 
@@ -144,6 +145,7 @@ python -m unittest discover -s tests -t .
 - **圖片數突然變成 0**：多半是網站改版，外掛要跟著改。診斷資訊會寫在 `mangakit.log`。
 - **想找回刪掉的內建網站**：刪掉 `sites/_installed.json`，再重開程式。
 - **要回報問題**：請附上 `mangakit.log` 和 `mangakit_crash.log`。裡面有你下載過的漫畫名稱和網址，附上前先看一下。
+- **介面語言不對**：到**設定**（左邊最下面），在**語言 Language** 選中文或 English。話名和網站名會維持原樣，才對得上已經下載的資料夾。
 - **開始一直下載失敗**：到**設定**把那個網站的速度調低。設太高可能會被網站暫時封鎖。
 
 ---

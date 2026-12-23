@@ -22,6 +22,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 from .http_gateway import HttpGateway
+from .i18n import tr
 from .site_registry import SiteConfig
 
 # 外部 plugins 目錄（由 main.py 於啟動時設定為 exe 旁邊的 plugins/）。
@@ -93,7 +94,7 @@ def parse_chapter_list(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResul
             return plugin.list_chapters(gw, cfg, url)
 
     source_url = _apply_transform(url, cfg.list_url_transform)
-    resp = gw.get(source_url, overrides=cfg.http, referer=url, description=f"{cfg.name} 章節清單")
+    resp = gw.get(source_url, overrides=cfg.http, referer=url, description=tr("{site} 章節清單", site=cfg.name))
     debug = {"source_url": source_url, "status": resp.status_code, "body_len": len(resp.text)}
 
     if resp.status_code != 200:
@@ -230,7 +231,7 @@ def find_cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | No
         plugin = _load_plugin(cfg.image_plugin)
         if hasattr(plugin, "cover_url"):
             return plugin.cover_url(gw, cfg, comic_url)
-    resp = gw.get(comic_url, overrides=cfg.http, description=f"{cfg.name} 封面")
+    resp = gw.get(comic_url, overrides=cfg.http, description=tr("{site} 封面", site=cfg.name))
     if resp.status_code != 200:
         return None
     return pick_cover(resp.text, comic_url, (cfg.cover_selector,) if cfg.cover_selector else _COVER_GUESSES)
@@ -292,7 +293,7 @@ def resolve_images_with_meta(gw: HttpGateway, cfg: SiteConfig, chapter_url: str)
 
     # 通用模式：直接抓頁面裡的 <img>（僅適用無反爬的簡單站）
     resp = gw.get(chapter_url, overrides=cfg.http, referer=chapter_url,
-                  description=f"{cfg.name} 圖片頁")
+                  description=tr("{site} 圖片頁", site=cfg.name))
     soup = BeautifulSoup(resp.text, "html.parser")
     out = ImageList()
     for img in soup.select(cfg.image_selector):
