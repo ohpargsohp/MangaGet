@@ -29,13 +29,12 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 
 ## Supported Sites & Environments
 
-- ✅ **Verified**: downloads confirmed on the live site.
-- 🟡 **Partially tested**: checked against saved copies of real pages, not yet confirmed on the live site.
+✅ **Verified** means downloads have been confirmed on the live site.
 
 | Site | Status | Example URL | Notes |
 | :--- | :---: | :--- | :--- |
 | **DM5 動漫屋** | ✅ | `https://www.dm5.com/manhua-…/` | Verified 2026-10 |
-| **8comic 無限動漫** | 🟡 | `https://www.8comic.com/html/….html` | Checked against pages saved 2026-11; public reader only, the VIP reader is not supported |
+| **8comic 無限動漫** | ✅ | `https://www.8comic.com/html/….html` | Verified 2026-12; public reader only, the VIP reader is not supported |
 
 > **OS note**: MangaKit is built for **Windows**. The code has few Windows-specific parts, but **macOS** and **Linux** are not supported targets and there is no packaging for them.
 

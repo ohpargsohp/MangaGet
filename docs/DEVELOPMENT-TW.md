@@ -121,4 +121,4 @@ plugin 作者：`resolve()` 可回傳 `core.parser_engine.ImageList(urls, expect
 
 ## 已知限制
 
-`plugins/dm5.py` 已在實站驗證可下載（2026-10）；`plugins/eightcomic.py` 以網站 2026-11 的真實頁面存檔驗證。第 3 層本質脆弱，會隨站台改版失效，這是所有漫畫爬蟲的共同宿命，非本架構特有。圖片數變成 0 時，日誌會印出診斷資訊。
+`plugins/dm5.py`（2026-10）與 `plugins/eightcomic.py`（2026-12）都已在實站驗證可下載。第 3 層本質脆弱，會隨站台改版失效，這是所有漫畫爬蟲的共同宿命，非本架構特有。圖片數變成 0 時，日誌會印出診斷資訊。
