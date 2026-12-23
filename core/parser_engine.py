@@ -1,0 +1,302 @@
+"""
+parser_engine.py — 宣告式解析引擎
+
+把 parser 的三層解剖落實為程式：
+  第 1 層 URL 路由      → SiteRegistry.resolve（純資料）
+  第 2 層 章節清單解析  → 本檔的 parse_chapter_list（宣告式：rss / html selector）
+  第 3 層 圖片位址解析  → 通用 <img> 抽取，或委派 plugins/ 下的命令式外掛
+
+設計原則：能用設定檔（宣告式）解決的就不寫程式；只有第 3 層的反爬解密
+（如 DM5 的 chapterfun.ashx + 混淆 JS）才落到 plugin 的 Python 程式碼。
+"""
+
+from __future__ import annotations
+
+import importlib
+import importlib.util
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup
+
+from .http_gateway import HttpGateway
+from .site_registry import SiteConfig
+
+# 外部 plugins 目錄（由 main.py 於啟動時設定為 exe 旁邊的 plugins/）。
+# 設定後，image_plugin 優先從此目錄以檔案路徑載入，使用者新增外掛免重打包。
+_plugin_dir: Path | None = None
+
+
+def set_plugin_dir(path) -> None:
+    global _plugin_dir
+    _plugin_dir = Path(path) if path else None
+
+
+def _load_plugin(name: str):
+    """優先從外部 plugins 目錄以檔案路徑載入；失敗則退回打包內的模組匯入。"""
+    if _plugin_dir:
+        candidate = _plugin_dir / f"{name}.py"
+        if candidate.exists():
+            spec = importlib.util.spec_from_file_location(f"_ext_plugin_{name}", candidate)
+            if spec and spec.loader:
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                return module
+    return importlib.import_module(f"plugins.{name}")
+
+
+@dataclass
+class Chapter:
+    title: str
+    url: str
+
+
+@dataclass
+class ParseResult:
+    comic_title: str
+    chapters: list[Chapter]
+    debug: dict           # 抓不到章節時的診斷資訊（狀態碼、body 長度等）
+
+
+class ImageList(list):
+    """
+    plugin.resolve() 的回傳值，可多帶一個 expected（網站標示這章應有幾張）。
+    這樣核心才分得出「這章就是 9 張」和「有 30 張但查到第 9 張就斷了」。
+    用一般 list 回傳也可以，此時視為 expected 未知、以清單長度為準。
+    """
+
+    def __init__(self, items=(), expected: int | None = None):
+        super().__init__(items)
+        self.expected = expected
+
+
+_ILLEGAL = re.compile(r'[\\/:*?"<>|]')
+
+
+def _clean(text: str) -> str:
+    return _ILLEGAL.sub("_", text).strip()
+
+
+def _apply_transform(url: str, transform: dict | None) -> str:
+    if not transform:
+        return url
+    return re.sub(transform["pattern"], transform["replace"], url)
+
+
+def parse_chapter_list(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
+    # 若 plugin 提供 list_chapters（複雜站台的章節清單自行處理），優先使用
+    if cfg.image_plugin:
+        plugin = _load_plugin(cfg.image_plugin)
+        if hasattr(plugin, "list_chapters"):
+            return plugin.list_chapters(gw, cfg, url)
+
+    source_url = _apply_transform(url, cfg.list_url_transform)
+    resp = gw.get(source_url, overrides=cfg.http, referer=url, description=f"{cfg.name} 章節清單")
+    debug = {"source_url": source_url, "status": resp.status_code, "body_len": len(resp.text)}
+
+    if resp.status_code != 200:
+        return ParseResult("", [], debug)
+
+    if cfg.list_mode == "rss":
+        return _parse_rss(cfg, resp.text, debug)
+    return _parse_html_list(cfg, resp.text, url, debug)
+
+
+def get_chapter_downloader(cfg: SiteConfig):
+    """
+    若站台 plugin 提供 download_chapter（整話委派給外部下載器的通用機制），
+    回傳該函式；否則回傳 None（走 MangaKit 自己的逐圖下載）。
+    這是一個通用委派點，任何需要把整話交給外部後端處理的 plugin 都能用。
+    """
+    if cfg.image_plugin:
+        plugin = _load_plugin(cfg.image_plugin)
+        if hasattr(plugin, "download_chapter"):
+            return plugin.download_chapter
+    return None
+
+
+def needs_postprocess(cfg: SiteConfig) -> bool:
+    """
+    站台 plugin 是否定義 postprocess（需要完整圖片 bytes 才能處理，如切片重組）。
+    無後處理的站（如 DM5）可走串流下載，記憶體佔用極小。
+    """
+    if cfg.image_plugin:
+        plugin = _load_plugin(cfg.image_plugin)
+        return hasattr(plugin, "postprocess")
+    return False
+
+
+def postprocess_image(cfg: SiteConfig, meta: dict, raw_bytes: bytes) -> bytes:
+    """
+    下載後的圖片後處理 hook。若 plugin 定義 postprocess（如 JMComic 的切片重組），
+    傳入該圖的 meta（含 scramble_num）與原始 bytes，回傳處理後 bytes。第 3.5 層。
+    """
+    if cfg.image_plugin:
+        plugin = _load_plugin(cfg.image_plugin)
+        if hasattr(plugin, "postprocess"):
+            return plugin.postprocess(raw_bytes, meta or {})
+    return raw_bytes
+
+
+def _parse_rss(cfg: SiteConfig, xml: str, debug: dict) -> ParseResult:
+    """
+    以 Python 內建的 xml.etree.ElementTree 解析 RSS，不依賴 lxml。
+    （lxml 在部分較新的 Python 版本上缺少預編譯 wheel、安裝易失敗，
+    改用標準庫可讓工具在任何 Python 環境開箱即用。）
+    """
+    import xml.etree.ElementTree as ET
+
+    item_tag = cfg.list_item or "item"
+    title_tag = cfg.list_title or "title"
+    link_tag = cfg.list_link or "link"
+
+    def localname(tag: str) -> str:
+        # 去掉 namespace，例如 '{http://...}title' -> 'title'
+        return tag.rsplit("}", 1)[-1] if "}" in tag else tag
+
+    try:
+        root = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
+    except ET.ParseError as exc:
+        debug["xml_parse_error"] = str(exc)
+        return ParseResult("", [], debug)
+
+    # 作品標題：第一個非 item 底下的 <title>（通常在 channel 層）
+    comic_title = ""
+    for el in root.iter():
+        if localname(el.tag) == "title" and el.text:
+            comic_title = _clean(el.text)
+            break
+
+    chapters: list[Chapter] = []
+    for item in root.iter():
+        if localname(item.tag) != item_tag:
+            continue
+        title_text = None
+        link_text = None
+        for child in item:
+            ln = localname(child.tag)
+            if ln == title_tag and title_text is None:
+                title_text = child.text
+            elif ln == link_tag and link_text is None:
+                link_text = child.text
+        if not title_text or not link_text:
+            continue
+        chapters.append(Chapter(_clean(title_text), link_text.strip()))
+    return ParseResult(comic_title, chapters, debug)
+
+
+def _parse_html_list(cfg: SiteConfig, html: str, base: str, debug: dict) -> ParseResult:
+    soup = BeautifulSoup(html, "html.parser")
+    comic_title = ""
+    if cfg.title_selector:
+        el = soup.select_one(cfg.title_selector)
+        if el:
+            comic_title = _clean(el.get_text())
+    if not comic_title and soup.title:
+        comic_title = _clean(soup.title.get_text())
+
+    scope = soup
+    if cfg.list_container:
+        scope = soup.select_one(cfg.list_container) or soup
+
+    chapters: list[Chapter] = []
+    seen: set[str] = set()
+    selector = cfg.list_item or "a"
+    for a in scope.select(selector):
+        href = a.get("href", "")
+        if not href:
+            continue
+        full = urljoin(cfg.base_url or base, href)
+        if full in seen:
+            continue
+        seen.add(full)
+        title = a.get_text(strip=True) or a.get("title", "")
+        title = re.sub(r"[（(]\d+P[）)]", "", title).strip()
+        if not title:
+            continue
+        chapters.append(Chapter(_clean(title), full))
+    return ParseResult(comic_title, chapters, debug)
+
+
+# 沒有 plugin 也沒設定 cover_selector 時，依序嘗試這些常見寫法
+_COVER_GUESSES = ("meta[property='og:image']", "meta[name='og:image']", ".cover img", "img.cover", ".book-cover img")
+
+
+def find_cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
+    """漫畫主頁 → 封面圖網址；找不到回 None。plugin 可提供 cover_url(gw, cfg, url) 自行處理。"""
+    if cfg.image_plugin:
+        plugin = _load_plugin(cfg.image_plugin)
+        if hasattr(plugin, "cover_url"):
+            return plugin.cover_url(gw, cfg, comic_url)
+    resp = gw.get(comic_url, overrides=cfg.http, description=f"{cfg.name} 封面")
+    if resp.status_code != 200:
+        return None
+    return pick_cover(resp.text, comic_url, (cfg.cover_selector,) if cfg.cover_selector else _COVER_GUESSES)
+
+
+def pick_cover(html: str, base: str, selectors) -> str | None:
+    soup = BeautifulSoup(html, "html.parser")
+    for sel in selectors:
+        el = soup.select_one(sel)
+        src = el and (el.get("content") or el.get("data-src") or el.get("src"))
+        if src:
+            return urljoin(base, src.strip())
+    return None
+
+
+def has_parallel_lookup(cfg: SiteConfig) -> bool:
+    """這個站查圖片網址時能不能同時進行（plugin 宣告 PARALLEL_LOOKUP = True）；決定設定頁要不要顯示。"""
+    try:
+        return bool(cfg.image_plugin) and bool(getattr(_load_plugin(cfg.image_plugin), "PARALLEL_LOOKUP", False))
+    except Exception:  # noqa: BLE001  plugin 壞掉不該影響設定頁
+        return False
+
+
+def count_images(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> int | None:
+    """
+    用最少的請求問出「這章應有幾張圖」，供核對舊資料夾。
+    plugin 有 count_images 就用它；沒有就完整解析一次。不確定時回 None。
+    """
+    if cfg.image_plugin:
+        plugin = _load_plugin(cfg.image_plugin)
+        if hasattr(plugin, "count_images"):
+            return plugin.count_images(gw, cfg, chapter_url)
+    images = resolve_images_with_meta(gw, cfg, chapter_url)
+    return images.expected or len(images) or None
+
+
+def resolve_images(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
+    """回傳單一章節的所有圖片直鏈（純 URL 清單，向後相容）。第 3 層。"""
+    return [u for u, _meta in resolve_images_with_meta(gw, cfg, chapter_url)]
+
+
+def resolve_images_with_meta(gw: HttpGateway, cfg: SiteConfig, chapter_url: str):
+    """
+    回傳 [(image_url, meta_dict), ...]。
+    plugin.resolve 可回傳 list[str]（DM5：無後處理）或 list[dict]（JMComic：
+    含 scramble_num 等後處理所需 meta）。統一在此正規化為 (url, meta) 對，
+    讓下載端一致處理、並把 meta 交給 postprocess。
+    """
+    if cfg.image_plugin:
+        module = _load_plugin(cfg.image_plugin)
+        raw = module.resolve(gw, cfg, chapter_url)
+        out = ImageList(expected=getattr(raw, "expected", None))
+        for item in raw:
+            if isinstance(item, dict):
+                out.append((item.get("url", ""), item))
+            else:
+                out.append((item, {}))
+        return out
+
+    # 通用模式：直接抓頁面裡的 <img>（僅適用無反爬的簡單站）
+    resp = gw.get(chapter_url, overrides=cfg.http, referer=chapter_url,
+                  description=f"{cfg.name} 圖片頁")
+    soup = BeautifulSoup(resp.text, "html.parser")
+    out = ImageList()
+    for img in soup.select(cfg.image_selector):
+        src = img.get("src") or img.get("data-src") or ""
+        if src:
+            out.append((urljoin(chapter_url, src), {}))
+    return out

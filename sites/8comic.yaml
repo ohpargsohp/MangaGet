@@ -1,0 +1,8 @@
+name: 無限動漫 8comic
+enabled: true
+url_patterns:
+  - '(8comic|comicabc|comicbus)\.com/(html|view)/\d+'
+  - 'onemoreplace\.tw/online/new-\d+'
+
+# 章節清單、封面、圖片網址都由 plugin 處理（plugins/eightcomic.py）
+image_plugin: eightcomic

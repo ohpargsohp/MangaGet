@@ -1,0 +1,106 @@
+"""
+site_registry.py — 站台註冊表
+
+實現「站台設定外部化」：sites/ 目錄一站一檔（*.yaml），
+新增站台 = 加檔案；停用 = enabled: false；刪除 = 刪檔。
+啟動時掃描目錄載入所有設定，URL 路由改為對設定檔的 url_patterns 做正則比對，
+取代舊架構那個身分不明的 Site enum。
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+
+@dataclass
+class SiteConfig:
+    key: str                              # 檔名（不含副檔名），站台唯一識別
+    name: str                             # 顯示名稱
+    enabled: bool = True
+    url_patterns: list[str] = field(default_factory=list)  # 匹配此站的網址正則
+    http: dict = field(default_factory=dict)               # 站台級 HTTP 政策覆寫
+
+    # --- 第 2 層：章節清單解析（宣告式） ---
+    list_mode: str = "html"               # "rss" | "html"
+    list_url_transform: dict | None = None  # {pattern, replace} 主頁URL→清單來源URL
+    list_container: str | None = None      # HTML 模式：章節清單容器 CSS selector
+    list_item: str | None = None           # 章節連結項的 selector（html）或標籤名（rss）
+    list_title: str | None = None          # 標題 selector/tag
+    list_link: str | None = None           # 連結 selector/tag
+    title_selector: str | None = None      # 作品標題 selector（html）
+    base_url: str = ""                     # 相對連結補全用
+    cover_selector: str | None = None      # 封面圖 selector（選用；沒填會自動猜）
+
+    # --- 第 3 層：圖片解析（命令式，指向 plugin） ---
+    image_plugin: str | None = None        # plugins/ 下的模組名，None 表示用通用 <img> 抽取
+    image_selector: str = "img"            # 通用模式的圖片 selector
+
+    _compiled: list[re.Pattern] = field(default_factory=list, repr=False)
+
+    def matches(self, url: str) -> bool:
+        return any(p.search(url) for p in self._compiled)
+
+    @classmethod
+    def from_dict(cls, key: str, data: dict) -> "SiteConfig":
+        known = {f for f in cls.__dataclass_fields__ if not f.startswith("_")}
+        filtered = {k: v for k, v in data.items() if k in known}
+        cfg = cls(key=key, **filtered)
+        cfg._compiled = [re.compile(p) for p in cfg.url_patterns]
+        return cfg
+
+
+class SiteRegistry:
+    def __init__(self, sites_dir: Path, logger=None):
+        self.sites_dir = Path(sites_dir)
+        self.log = logger or (lambda m: None)
+        self.sites: dict[str, SiteConfig] = {}
+
+    def load(self) -> None:
+        self.sites.clear()
+        if not self.sites_dir.exists():
+            self.sites_dir.mkdir(parents=True, exist_ok=True)
+        for path in sorted(self.sites_dir.glob("*.yaml")):
+            if path.stem.startswith("_"):   # _example.yaml 之類的模板不載入
+                continue
+            try:
+                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+                cfg = SiteConfig.from_dict(path.stem, data)
+                self.sites[cfg.key] = cfg
+                self.log(f"載入站台設定: {cfg.key} ({cfg.name}) enabled={cfg.enabled}")
+            except Exception as exc:  # noqa: BLE001
+                self.log(f"[警告] 站台設定 {path.name} 載入失敗: {exc}")
+
+    def resolve(self, url: str) -> SiteConfig | None:
+        """URL → 站台設定。回傳第一個 enabled 且 pattern 命中的站台。"""
+        for cfg in self.sites.values():
+            if cfg.enabled and cfg.matches(url):
+                return cfg
+        return None
+
+    def all_sites(self) -> list[SiteConfig]:
+        return list(self.sites.values())
+
+    def save(self, cfg: SiteConfig) -> None:
+        """把一個站台設定寫回檔案（供 GUI 的新增/編輯使用）。"""
+        exclude = {"key", "_compiled"}
+        data = {
+            k: v for k, v in cfg.__dict__.items()
+            if k not in exclude and v not in (None, [], {}, "")
+        }
+        path = self.sites_dir / f"{cfg.key}.yaml"
+        path.write_text(
+            yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+            encoding="utf-8",
+        )
+        self.log(f"已寫出站台設定: {path}")
+
+    def delete(self, key: str) -> None:
+        path = self.sites_dir / f"{key}.yaml"
+        if path.exists():
+            path.unlink()
+        self.sites.pop(key, None)
+        self.log(f"已刪除站台設定: {key}")

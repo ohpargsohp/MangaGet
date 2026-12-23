@@ -1,0 +1,22 @@
+name: 動漫屋 DM5
+enabled: true
+url_patterns:
+  - 'dm5\.com/manhua-'
+  - 'dm5\.com/rss-'
+
+# 站台級 HTTP 政策覆寫（留空則用 HttpGateway 全域預設）
+http:
+  extra_headers:
+    Accept: 'application/rss+xml, text/xml, */*'
+
+# 第 2 層：章節清單走 RSS（把 /manhua-xxx/ 轉成 /rss-xxx/）
+list_mode: rss
+list_url_transform:
+  pattern: '\.com/manhua-'
+  replace: '.com/rss-'
+list_item: item
+list_title: title
+list_link: link
+
+# 第 3 層：圖片解析走 dm5 外掛（chapterfun.ashx + 混淆 JS 解包）
+image_plugin: dm5

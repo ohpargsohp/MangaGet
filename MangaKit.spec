@@ -1,0 +1,100 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""
+MangaKit.spec — 建置設定（Spec 驅動）
+
+動態 plugin 的 hiddenimports 在此於「建置期」掃描產生，
+main.py 不再需要任何 import 錨點（建置期關注點回歸建置設定檔）。
+
+設計要點：
+1. 所有路徑以 SPECPATH 錨定 —— glob 若用相對路徑，換個目錄執行
+   PyInstaller 就會無聲掃到 0 個 plugin，打出「看似成功、實則缺件」的包。
+2. 掃描結果印到建置 log —— 打包缺 plugin 相依是「使用者執行期才爆炸」
+   的延遲性錯誤，必須在建置期就看得見打進了什麼。
+3. 沿用 sites/ 的底線約定：_ 開頭的 .py（模板/暫存）不打包。
+"""
+
+from pathlib import Path
+
+# SPECPATH 是 PyInstaller 注入的全域變數：本 spec 檔所在目錄的絕對路徑。
+ROOT = Path(SPECPATH)  # noqa: F821 — PyInstaller 執行期注入
+
+plugin_dir = ROOT / "plugins"
+dynamic_plugins = sorted(
+    f"plugins.{p.stem}"
+    for p in plugin_dir.glob("*.py")
+    if not p.stem.startswith("_")          # 底線開頭不打包（同 sites/ 約定）
+)
+
+# core.* 其實都被 main.py / gui 靜態 import 覆蓋，此清單技術上冗餘。
+# 保留是「契約宣告」：外部熱插 plugin 依賴 `from core.xxx import ...`，
+# 這裡明文保證 core 全模組一定在包內，不受未來 gui 端 import 重構影響。
+core_imports = [
+    "core.applog",
+    "core.chapter_store",
+    "core.download_manager",
+    "core.http_gateway",
+    "core.json_store",
+    "core.minijs",
+    "core.parser_engine",
+    "core.site_registry",
+]
+
+all_hidden_imports = core_imports + dynamic_plugins
+
+print("=" * 60)
+print(f"[MangaKit.spec] 掃描到 {len(dynamic_plugins)} 個 plugin: {dynamic_plugins}")
+print("=" * 60)
+if not dynamic_plugins:
+    # fail-loud：plugins/ 空掃通常代表路徑錨定壞了，而不是真的沒有 plugin。
+    raise SystemExit(
+        f"[MangaKit.spec] 錯誤：{plugin_dir} 下掃不到任何 plugin。"
+        "若這不是預期行為，請檢查 spec 是否被移動或目錄結構是否變更。"
+    )
+
+a = Analysis(
+    [str(ROOT / "main.py")],
+    pathex=[str(ROOT)],
+    binaries=[],
+    # datas 是「攤在 exe 旁、供使用者編輯」的種子副本（見 main.seed_portable_data）；
+    # hiddenimports 則把同一批 .py 編進 PYZ 供 fallback import。兩者用途不同、並存。
+    datas=[
+        (str(ROOT / "sites"), "sites"),
+        (str(ROOT / "plugins"), "plugins"),
+    ],
+    hiddenimports=all_hidden_imports,
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=[],
+    noarchive=False,
+    optimize=0,
+)
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="MangaKit",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,   # 不用 UPX：加殼是防毒啟發式誤判的高風險特徵，且 --onedir 沒有體積壓力
+    console=False,   # 等同 --windowed
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+    icon=str(ROOT / "assets" / "icon.ico"),
+)
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    name="MangaKit",
+)

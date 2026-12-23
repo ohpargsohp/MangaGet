@@ -1,0 +1,41 @@
+# ============================================================
+# 站台設定模板 — 複製本檔、改名為 <站台代號>.yaml 即可新增站台
+# 檔名開頭是底線的檔案不會被載入（本模板即是）
+# ============================================================
+
+name: 範例漫畫站
+enabled: true
+
+# URL 路由：命中任一正則即由本站處理（第 1 層）
+url_patterns:
+  - 'example\.com/comic/'
+
+# 站台級 HTTP 政策覆寫（可選；留空用全域預設）
+http:
+  user_agent: ''          # 覆寫 UA
+  accept_language: ''     # 覆寫語言
+  timeout: 30
+  max_retry: 3
+  extra_headers: {}
+
+# ---- 第 2 層：章節清單解析 ----
+# 模式 A：RSS
+# list_mode: rss
+# list_url_transform: { pattern: '/comic/', replace: '/rss/' }
+# list_item: item
+# list_title: title
+# list_link: link
+
+# 模式 B：HTML selector
+list_mode: html
+list_container: '#chapter-list'    # 章節清單容器（收斂範圍，避免抓到推薦區）
+list_item: 'a.chapter'             # 章節連結 selector
+title_selector: 'h1.comic-title'   # 作品標題 selector
+base_url: 'https://example.com'    # 相對連結補全
+cover_selector: 'div.info img'     # 封面圖 selector（選用；沒填會自動猜常見寫法）
+
+# ---- 第 3 層：圖片解析 ----
+# 簡單站（圖片直接在 <img>）：用通用抽取
+image_selector: 'div.reader img'
+# 有反爬的站：指向 plugins/<name>.py
+# image_plugin: example

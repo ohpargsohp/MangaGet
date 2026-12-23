@@ -1,0 +1,110 @@
+"""
+main.py — MangaKit 進入點
+
+免安裝設計：所有可寫資料（sites/ 設定、下載檔）都放在 exe 同目錄，
+不寫入使用者 AppData，符合「一包帶著走」的 portable 需求。
+
+PyInstaller --onedir 佈局說明：打包進來的資料位於 sys._MEIPASS
+（即 _internal/），但我們希望 sites/ 與 plugins/ 攤在 exe 旁邊供使用者編輯，
+因此首次啟動時把打包內的預設「種」到 exe 目錄，之後從那裡讀寫。
+"""
+
+from __future__ import annotations
+
+import shutil
+import sys
+from pathlib import Path
+
+# 註：PyInstaller 的動態 plugin 相依已移交 MangaKit.spec 於建置期掃描注入
+# （hiddenimports），本檔不再需要任何 import 錨點。建置期關注點歸建置設定檔。
+
+
+def get_base_dir() -> Path:
+    """可寫的基準目錄。frozen 時為 exe 所在目錄，開發時為原始碼目錄。"""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent
+    return Path(__file__).parent
+
+
+def get_resource_dir() -> Path:
+    """打包內唯讀資源目錄。frozen 時為 sys._MEIPASS（_internal/），開發時同 base。"""
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", get_base_dir()))
+    return Path(__file__).parent
+
+
+# 舊版內建、且使用者沒動過的檔案（SHA-256）。直接把新版蓋到舊資料夾時，這些可以安全換新；
+# 雜湊對不上代表使用者改過，一律保留。日後改內建 plugin 時，把舊檔雜湊加進來。
+_OLD_BUILTIN = {
+    "dm5.py": {"4a26d3af96fe5ddfcff499caecba6a16dce79050b6cd1eaf0850f3a779c674c0",   # v6-v8
+               "4b7ecefddaebc0f47a1169ecdc5743563edd9f01783fe280527924513c5dfa22",   # v9
+               "7e05311d0aab434725ae68245dd3ec4e439ec0693d6be1a21f751f1b6b4e5abb"},  # v10-v13
+}
+
+
+def _is_old_builtin(path: Path) -> bool:
+    import hashlib
+    known = _OLD_BUILTIN.get(path.name)
+    return bool(known) and hashlib.sha256(path.read_bytes()).hexdigest() in known
+
+
+def seed_portable_data(base_dir: Path, resource_dir: Path) -> None:
+    """
+    首次啟動時把打包內的 sites/ 與 plugins/ 複製到 exe 旁邊（若尚未存在）。
+    已存在的檔案不覆寫，保留使用者的編輯（例外：沒改過的舊版內建 plugin 會換新）。開發環境下 source==target，自動略過。
+    """
+    if base_dir.resolve() == resource_dir.resolve():
+        return  # 開發環境，無需 seeding
+    for sub in ("sites", "plugins"):
+        source = resource_dir / sub
+        target = base_dir / sub
+        if not source.exists():
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        for item in source.iterdir():
+            dest = target / item.name
+            if item.is_file() and (not dest.exists() or _is_old_builtin(dest)):
+                shutil.copy2(item, dest)
+
+
+def main() -> int:
+    base_dir = get_base_dir()
+    resource_dir = get_resource_dir()
+    sys.path.insert(0, str(base_dir))
+
+    # 最先初始化檔案日誌與全域例外攔截，確保之後任何錯誤都留得下證據
+    from core.applog import init_logging, install_qt_message_handler
+    logger = init_logging(base_dir)
+    install_qt_message_handler()   # Qt 自己的警告也寫進 log（windowed 模式沒有主控台）
+
+    # 首次啟動：把打包內的預設設定種到 exe 旁邊（可編輯、可持久）
+    seed_portable_data(base_dir, resource_dir)
+
+    # 讓解析引擎優先從 exe 旁邊的 plugins/ 載入外掛（使用者可自行新增，免重打包）
+    from core import parser_engine
+    parser_engine.set_plugin_dir(base_dir / "plugins")
+
+    from PySide6.QtWidgets import QApplication
+    from gui.main_window import MainWindow
+    from gui import theme
+
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")          # 各版 Windows 外觀一致，樣式表才不會被系統主題干擾
+    app.setWindowIcon(theme.app_icon())
+    if sys.platform == "win32":     # 讓工作列用我們的圖示，而不是 Python 的
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MangaKit.App")
+        except Exception:  # noqa: BLE001
+            pass
+    window = MainWindow(base_dir)
+    window.show()
+    try:
+        return app.exec()
+    except Exception:  # noqa: BLE001
+        logger.critical("app.exec() 崩潰", exc_info=True)
+        raise
+
+
+if __name__ == "__main__":
+    sys.exit(main())

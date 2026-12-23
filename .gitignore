@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 打包產物
+build/
+dist/
+
+# 執行時產生的個人資料，不要上傳
+settings.json
+history.json
+bookmarks.json
+cache/
+Comic/
+*.log

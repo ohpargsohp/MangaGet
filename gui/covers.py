@@ -1,0 +1,201 @@
+"""
+gui/covers.py — 漫畫封面：背景抓取、本機快取、沒有圖時的替代封面
+
+來源優先順序：網站封面 → 已下載章節的第一頁 → 自己畫的網點封面。
+抓不到封面絕不影響下載，也不會跳錯誤視窗，只會留一行日誌。
+
+執行緒規則（同 v8 起的鐵律）：背景只碰檔案與 QImage；QPixmap 與畫面元件只在主執行緒用。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import replace
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QRect, QRectF, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtGui import QColor, QFont, QImage, QImageReader, QPainter, QPainterPath, QPixmap
+
+from core.http_gateway import HttpGateway
+from core.parser_engine import find_cover_url
+
+_WIDTH = 400     # 快取圖寬度，夠最大的封面在高解析螢幕使用
+
+
+class _Bridge(QObject):
+    done = Signal(str, bool)
+
+
+class _Job(QRunnable):
+    def __init__(self, store: "CoverStore", url: str, cfg, local_dir: Path | None):
+        super().__init__()
+        # 獨立 gateway（requests.Session 不能跨執行緒共用）；封面是裝飾，失敗不重試
+        self.gw = HttpGateway(replace(store.gw.policy, timeout=10.0, max_retry=1), logger=store.gw.log)
+        self.store, self.url, self.cfg, self.local_dir = store, url, cfg, local_dir
+
+    def run(self) -> None:
+        site, local = self.store.files(self.url)
+        ok = False
+        try:
+            if self.cfg is not None and not site.exists():
+                ok = self._from_site(site)
+            if not ok and not site.exists() and not local.exists() and self.local_dir:
+                ok = self._from_local(local)
+        except Exception as exc:  # noqa: BLE001  封面失敗不影響任何功能
+            self.gw.log(f"封面取得失敗（不影響下載）: {exc}")
+        finally:
+            self.gw.session.close()
+            try:
+                self.store.bridge.done.emit(self.url, ok)
+            except RuntimeError:   # 視窗已關閉
+                pass
+
+    def _from_site(self, dest: Path) -> bool:
+        img_url = find_cover_url(self.gw, self.cfg, self.url)
+        if not img_url:
+            return False
+        raw = dest.with_suffix(".download")
+        try:
+            code = self.gw.download_to_file(img_url, raw, referer=self.url, description="封面")
+            return code == 200 and _shrink(raw, dest)
+        finally:
+            raw.unlink(missing_ok=True)
+
+    def _from_local(self, dest: Path) -> bool:
+        def number(p: Path):
+            m = re.search(r"\d+(?:\.\d+)?", p.name)
+            return float(m.group()) if m else float("inf")
+        if not self.local_dir.is_dir():
+            return False
+        for chapter in sorted((d for d in self.local_dir.iterdir() if d.is_dir()), key=number):
+            first = next((p for p in sorted(chapter.glob("001.*")) if p.suffix != ".part"), None)
+            if first and _shrink(first, dest):
+                return True
+        return False
+
+
+def _shrink(src: Path, dest: Path) -> bool:
+    reader = QImageReader(str(src))
+    reader.setDecideFormatFromContent(True)
+    size = reader.size()
+    if size.isValid() and size.width() > _WIDTH:
+        reader.setScaledSize(size.scaled(_WIDTH, size.height(), Qt.KeepAspectRatio))
+    img: QImage = reader.read()
+    if img.isNull():
+        return False
+    tmp = dest.with_suffix(".tmp")
+    if not img.save(str(tmp), "PNG"):
+        return False
+    tmp.replace(dest)
+    return True
+
+
+class CoverStore(QObject):
+    """主執行緒用的封面倉庫。ready 發出時，重畫用到該網址的地方即可。"""
+    ready = Signal(str)
+
+    def __init__(self, cache_dir: Path, gw: HttpGateway, registry, parent=None):
+        super().__init__(parent)
+        self.dir, self.gw, self.registry = Path(cache_dir), gw, registry
+        self.bridge = _Bridge(self)
+        self.bridge.done.connect(self._on_done, Qt.QueuedConnection)
+        self.pool = QThreadPool()
+        self.pool.setMaxThreadCount(1)          # 一次只抓一張，不跟下載搶、也不惹網站反爬
+        self._busy: set[str] = set()
+        self._tried: set[str] = set()
+        self._raw: dict[str, QPixmap] = {}
+        self._sized: dict[tuple, QPixmap] = {}
+
+    def files(self, url: str) -> tuple[Path, Path]:
+        key = hashlib.sha1(url.strip().rstrip("/").encode()).hexdigest()[:20]
+        return self.dir / f"{key}.png", self.dir / f"{key}.local.png"
+
+    def request(self, url: str, local_dir: Path | None = None, *, again: bool = False) -> None:
+        """需要的話在背景抓封面。同一次執行每個網址只試一次，again=True 可再試。"""
+        if not url or url in self._busy or (url in self._tried and not again):
+            return
+        if self.files(url)[0].exists():
+            return
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return
+        self._busy.add(url)
+        self.pool.start(_Job(self, url, self.registry.resolve(url), local_dir))
+
+    def _on_done(self, url: str, ok: bool) -> None:
+        self._busy.discard(url)
+        self._tried.add(url)
+        if ok:
+            self._raw.pop(url, None)
+            self._sized = {k: v for k, v in self._sized.items() if k[0] != url}
+            self.ready.emit(url)
+
+    def shutdown(self) -> None:
+        self.pool.clear()
+        self.pool.waitForDone(2000)
+
+    def pixmap(self, url: str, title: str, size: QSize, dpr: float = 1.0) -> QPixmap:
+        """一定會回傳一張圖：有封面給封面，沒有就給網點替代圖。"""
+        key = (url, title, size.width(), size.height(), dpr)
+        if key in self._sized:
+            return self._sized[key]
+        raw = self._raw.get(url)
+        if raw is None:
+            raw = QPixmap()
+            for f in self.files(url):
+                if url and f.exists() and raw.load(str(f)):
+                    break
+            self._raw[url] = raw
+        pm = QPixmap(size * dpr)
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0, 0, size.width(), size.height()), 6, 6)
+        p.setClipPath(path)
+        if raw.isNull():
+            _paint_placeholder(p, title, size)
+        else:
+            want = raw.size().scaled(size, Qt.KeepAspectRatioByExpanding)
+            x = (size.width() - want.width()) // 2
+            y = (size.height() - want.height()) // 4      # 封面重點多半偏上，裁切時留上面
+            p.drawPixmap(QRect(x, y, want.width(), want.height()), raw)
+        p.end()
+        self._sized[key] = pm
+        return pm
+
+
+_HUES = ("#2f6f9f", "#8a4b6b", "#4c7a5a", "#a0603a", "#5a5f9c", "#3d7d80")
+
+
+def _paint_placeholder(p: QPainter, title: str, size: QSize) -> None:
+    """漫畫網點紙風格的替代封面：同一部漫畫永遠同一個顏色。"""
+    w, h = size.width(), size.height()
+    base = QColor(_HUES[int(hashlib.sha1(title.encode()).hexdigest(), 16) % len(_HUES)])
+    p.fillRect(0, 0, w, h, base)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(255, 255, 255, 60))
+    step = max(4.0, w / 18)
+    row, y = 0, 0.0
+    while y < h + step:
+        r = step * 0.5 * (y / h) ** 1.1            # 由上到下網點漸大
+        x = step / 2 if row % 2 else 0.0
+        while r > 0.3 and x < w + step:
+            p.drawEllipse(QRectF(x - r, y - r, 2 * r, 2 * r))
+            x += step
+        y += step * 0.86
+        row += 1
+    text = re.sub(r"[\W_]+", "", title)[:4] or "漫畫"
+    lines = [text[:2], text[2:]] if len(text) > 2 else [text]
+    font = QFont(p.font())
+    font.setPixelSize(int(w * 0.34))
+    font.setBold(True)
+    p.setFont(font)
+    p.setPen(QColor("#ffffff"))
+    lh = w * 0.42
+    top = (h - lh * len(lines)) / 2
+    for i, line in enumerate(lines):
+        p.drawText(QRectF(0, top + i * lh, w, lh), Qt.AlignCenter, line)
