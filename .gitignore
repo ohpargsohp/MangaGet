@@ -13,6 +13,7 @@ history.json*
 bookmarks.json*
 tasks.json*
 shelf.json*
+intros.json*
 .lock
 updates.json*
 _installed.json

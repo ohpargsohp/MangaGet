@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QImageReader, QPainter, QPainte
 
 from core.http_gateway import HttpGateway
 from core.i18n import tr
-from core.parser_engine import find_cover_url
+from core.parser_engine import about_comic
 from gui.theme import soften
 
 _WIDTH = 400     # 快取圖寬度，夠最大的封面在高解析螢幕使用
@@ -28,6 +28,7 @@ _WIDTH = 400     # 快取圖寬度，夠最大的封面在高解析螢幕使用
 
 class _Bridge(QObject):
     done = Signal(str, bool)
+    intro = Signal(str, str)
 
 
 class _Job(QRunnable):
@@ -57,7 +58,12 @@ class _Job(QRunnable):
                 pass
 
     def _from_site(self, dest: Path) -> bool:
-        img_url = self.image or find_cover_url(self.gw, self.cfg, self.url)
+        img_url = self.image
+        if not img_url:                         # 讀漫畫主頁找封面，頁面上的說明也順便帶回來
+            about = about_comic(self.gw, self.cfg, self.url)
+            img_url = about.cover
+            if about.intro:
+                self._tell_intro(about.intro)
         if not img_url:
             return False
         raw = dest.with_suffix(".download")
@@ -66,6 +72,12 @@ class _Job(QRunnable):
             return code == 200 and _shrink(raw, dest)
         finally:
             raw.unlink(missing_ok=True)
+
+    def _tell_intro(self, text: str) -> None:
+        try:
+            self.store.bridge.intro.emit(self.url, text)
+        except RuntimeError:                    # 視窗已關閉
+            pass
 
     def _from_local(self, dest: Path) -> bool:
         def number(p: Path):
@@ -99,6 +111,7 @@ def _shrink(src: Path, dest: Path) -> bool:
 class CoverStore(QObject):
     """主執行緒用的封面倉庫。ready 發出時，重畫用到該網址的地方即可。"""
     ready = Signal(str)
+    intro = Signal(str, str)                    # 漫畫主頁, 說明
 
     def __init__(self, cache_dir: Path, gw: HttpGateway, registry, parent=None, gate_of=None):
         super().__init__(parent)
@@ -106,6 +119,7 @@ class CoverStore(QObject):
         self.dir, self.gw, self.registry = Path(cache_dir), gw, registry
         self.bridge = _Bridge(self)
         self.bridge.done.connect(self._on_done, Qt.QueuedConnection)
+        self.bridge.intro.connect(self.intro, Qt.QueuedConnection)
         self.pool = QThreadPool()
         self.pool.setMaxThreadCount(1)          # 一次只抓一張，不跟下載搶、也不惹網站反爬
         self._busy: set[str] = set()
@@ -117,8 +131,8 @@ class CoverStore(QObject):
         key = hashlib.sha1(url.strip().rstrip("/").encode()).hexdigest()[:20]
         return self.dir / f"{key}.png", self.dir / f"{key}.local.png"
 
-    def request(self, url: str, local_dir: Path | None = None, *, again: bool = False) -> None:
-        """需要的話在背景抓封面。同一次執行每個網址只試一次，again=True 可再試。"""
+    def request(self, url: str, local_dir: Path | None = None, *, again: bool = False, image: str = "") -> None:
+        """需要的話在背景抓封面。同一次執行每個網址只試一次，again=True 可再試。已經知道圖的網址就給 image，不必再讀漫畫主頁。"""
         if not url or url in self._busy or (url in self._tried and not again):
             return
         if self.files(url)[0].exists():
@@ -128,7 +142,7 @@ class CoverStore(QObject):
         except OSError:
             return
         self._busy.add(url)
-        self.pool.start(_Job(self, url, self.registry.resolve(url), local_dir))
+        self.pool.start(_Job(self, url, self.registry.resolve(url), local_dir, image))
 
     def request_image(self, url: str, image: str) -> None:
         """已經知道封面圖網址時用（搜尋結果），不必再讀一次漫畫主頁。"""

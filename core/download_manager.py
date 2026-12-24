@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import gc
 import itertools
+import math
 import queue
+import math
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -268,7 +270,7 @@ class _TaskRunner(QRunnable):
     # ---------- 對網站溫和 ----------
     def _rest(self, chapter) -> None:
         """話與話之間休息。秒數每次重讀，下載途中改設定也算數。"""
-        seconds = self._speed().rest
+        seconds = max(self._speed().rest, math.ceil(self.gate.page_wait()))     # 網站規定要隔更久的，照網站的
         if seconds <= 0:
             return
         t = self.task
@@ -577,6 +579,7 @@ class DownloadManager(QObject):
         self.default_speed = SiteSpeed()                # 沒有個別設定的站用這個
         self.site_speed: dict[str, SiteSpeed] = {}      # 站台代號 → 個別設定
         self._gates: dict[str, SiteGate] = {}           # 站台代號 → 這個網站共用的閘門
+        self.page_interval = lambda site_key: 0.0       # 網站規定每頁至少隔幾秒，由主視窗接到站台設定
 
     def speed_of(self, site_key: str) -> SiteSpeed:
         return self.site_speed.get(site_key, self.default_speed)
@@ -587,7 +590,7 @@ class DownloadManager(QObject):
             def limit(kind: str) -> int:
                 speed = self.speed_of(site_key)
                 return speed.images if kind == "image" else speed.lookups
-            self._gates.setdefault(site_key, SiteGate(limit))
+            self._gates.setdefault(site_key, SiteGate(limit, lambda: self.page_interval(site_key)))
         return self._gates[site_key]
 
     def set_max_concurrent(self, n: int) -> None:

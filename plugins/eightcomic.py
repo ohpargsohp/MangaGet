@@ -21,7 +21,7 @@ from bs4 import BeautifulSoup
 from core.http_gateway import HttpGateway
 from core.i18n import tr
 from core.minijs import Interpreter, JsError, js_unescape
-from core.parser_engine import Chapter, ImageList, ParseResult, SearchHit, pick_cover
+from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
 HOME = "https://www.8comic.com/"
@@ -56,7 +56,7 @@ def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     page = _comic_page(url)
     html = _fetch(gw, cfg, page, tr("漫畫頁"))
     title, chapters = parse_comic(html)
-    return ParseResult(title, chapters, {"source_url": page, "body_len": len(html)})
+    return ParseResult(title, chapters, {"source_url": page, "body_len": len(html)}, _about(html, page))
 
 
 def parse_comic(html: str) -> tuple[str, list[Chapter]]:
@@ -81,9 +81,13 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', "_", text)).strip()
 
 
-def cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
+def about(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
     page = _comic_page(comic_url)
-    return pick_cover(_fetch(gw, cfg, page, tr("封面")), page, (".item-cover img",))
+    return _about(_fetch(gw, cfg, page, tr("漫畫頁")), page)
+
+
+def _about(html: str, page: str) -> About:
+    return About(pick_intro(html, (".item_info_detail",)), pick_cover(html, page, (".item-cover img",)) or "")
 
 
 def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:

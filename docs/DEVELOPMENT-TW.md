@@ -39,6 +39,7 @@ python -m unittest discover -s tests -t .
 | `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
 | `tests/test_search.py` | 名稱搜尋：簡繁轉換、兩種寫法都問、排序、搜尋頁解析、畫面 |
 | `tests/test_manage.py` | 書架管理、換網站、整話換一站抓、只能開一個 |
+| `tests/test_sites.py` | Mangabz、拷貝漫畫、每頁間隔、漫畫說明 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
 
@@ -246,6 +247,7 @@ GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看�
 | `gui/shelf_page.py` | 書架頁：篩選、管理、從硬碟加入、換網站之後要改哪些資料 |
 | `gui/source_dialog.py` | 換網站的視窗：搜尋、選一部、對照章節 |
 | `gui/saved.py` | 背景數「硬碟上有幾話」（看 `.done` 標記），書架用 |
+| `gui/intro.py` | 漫畫說明：橫幅上的一兩行、看全部的視窗、封面的提示 |
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定與站台管理兩頁 |
 | `gui/main_window.py` | 其他四個分頁與整體操作 |
@@ -260,7 +262,7 @@ GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看�
 - 使用者的螢幕可能很矮（1920×1080 放大 150% 只剩 1280×720），新增畫面時請用 860×560 檢查。
 
 封面來源依序是：網站封面 → 已下載的第一頁 → 自動畫的網點封面。新站台不必設定就會自動猜；
-猜不到時在 yaml 填 `cover_selector`，或在 plugin 提供 `cover_url(gw, cfg, comic_url)`。
+猜不到時在 yaml 填 `cover_selector`，或在 plugin 提供 `about(gw, cfg, comic_url)`，回傳 `About(說明, 封面網址)`。v22 以前的 `cover_url()` 仍然可用，只是沒有說明。
 
 ## DM5（動漫屋）
 
@@ -271,6 +273,32 @@ GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看�
 3. **`chapterfun.ashx`**：老方法，每兩頁問一次；只缺幾頁時只問那幾頁。
 
 手機版沒寫總頁數，所以每個任務的第一話、張數突然少一半以上的話、以及檔名不是從 1 開始的話，會多讀一次一般版來核對；對不上就整個任務不用手機版。
+
+## Mangabz（v23 起）
+
+跟 DM5 同一套系統，漫畫頁一頁就有章節、封面和說明；沒有「一次給整話」的手機版，要問 `chapterimage.ashx`，每次給兩張，隔頁問就好。打包的 JS 由 `core/packed.py` 還原，DM5 也用同一份。
+
+## 拷貝漫畫（v23 起）
+
+- **頁序看清單，不要看檔名**。檔名最後三位像頁碼，但新的章節是打亂的（逐頁看圖確認過），照它排會變成亂頁。
+- 章節清單和圖片清單是 AES-CBC 加密的 JSON，鑰匙在同一頁，前 16 個字是起始值。`core/aes.py` 是純 Python，只有解密。
+- `robots.txt` 規定 `Crawl-delay: 10`，寫在 yaml 的 `page_interval`，由 `SiteGate` 執行：`kind="page"` 之間要隔，圖片不用；`kind="part"` 是跟剛才那一頁一起的（章節清單），也不用。
+- 每年換網址。plugin 一律把網址換成 `base_url` 的，標記檔只比對路徑，所以換網址後不用重抓。
+
+## 漫畫說明（v23 起）
+
+`core/intros.py`，存在 `intros.json`，用書架代號當鑰匙。
+
+| 什麼時候 | 從哪裡來 | 多連幾次網站 |
+|----------|----------|--------------|
+| 打開漫畫，章節清單就在漫畫頁上（8comic、Mangabz、拷貝漫畫） | `ParseResult.about` | 0 |
+| 第一次抓封面 | `CoverStore.intro` | 0 |
+| 書架上還缺的 | `IntroFinder`，一部一部來 | 1 |
+| 不知道是哪個網站的 | `IntroFinder` 用名稱去各站找，完全一樣才採用 | 看幾站找得到 |
+
+- 網站沒回應不能記成「沒有說明」，不然之後就不會再問。
+- 照名稱找到的只借說明，不會自己幫漫畫換網站；使用者按「拿掉」後不會再自動抓。
+- DM5 和 Mangabz 折疊的長說明，接起來時會重複一個字，由 `_intro_text()` 處理。
 
 ## 8comic（無限動漫）
 

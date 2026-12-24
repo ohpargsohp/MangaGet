@@ -5,12 +5,13 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QHBoxLayout, QLabel, QListWidgetItem, QMenu, QProgressBar, QStyle, QVBoxLayout, QWidget,
+    QAbstractItemView, QHBoxLayout, QLabel, QListWidgetItem, QMenu, QProgressBar, QStyle, QToolTip, QVBoxLayout, QWidget,
 )
 
 from core.i18n import tr
 from core.shelf import record_id
 from gui import theme
+from gui.intro import IntroLine
 from gui.widgets import _CellDelegate, _Grid, ElidedLabel, button, label, put
 
 SUB_ROLE = Qt.UserRole + 2        # 標題下方的小字
@@ -33,6 +34,7 @@ class CoverWall(_Grid):
         self.covers = covers
         self._menu, self._folder = menu, folder
         self.open_text = "看章節"
+        self.tip = lambda rec: rec.get("title", "")     # 滑鼠停在封面上時顯示什麼
         self._picking = False
         self._hot: tuple[int, str] = (-1, "")        # 滑鼠底下是第幾本、哪個按鈕
         self._cover = QSize(150, 200)
@@ -63,7 +65,6 @@ class CoverWall(_Grid):
         for rec in records:
             item = QListWidgetItem(rec.get("title", ""))
             item.setData(Qt.UserRole, rec)
-            item.setToolTip(rec.get("title", ""))
             self.addItem(item)
             if record_id(rec) in picked:
                 item.setSelected(True)
@@ -135,6 +136,11 @@ class CoverWall(_Grid):
     def viewportEvent(self, e):
         if e.type() == QEvent.Leave:
             self._set_hot((-1, ""))
+        if e.type() == QEvent.ToolTip:              # 說明是背景慢慢補的，要顯示時才問
+            index = self.indexAt(e.pos())
+            text = self.tip(index.data(Qt.UserRole)) if index.isValid() else ""
+            QToolTip.showText(e.globalPos(), text, self.viewport(), self.visualRect(index)) if text else QToolTip.hideText()
+            return True
         return super().viewportEvent(e)
 
     def mouseMoveEvent(self, e):
@@ -279,7 +285,7 @@ class _CoverDelegate(_CellDelegate):
 class Hero(QWidget):
     """漫畫頁最上面：背景是模糊放大的封面，所以每部漫畫的顏色都不一樣。文字一律用白色，不分深淺。"""
 
-    def __init__(self, covers, bookmark, folder, close, switch=None):
+    def __init__(self, covers, bookmark, folder, close, switch=None, intro=None):
         super().__init__()
         self.setObjectName("hero")
         self.covers = covers
@@ -291,6 +297,9 @@ class Hero(QWidget):
         self.title.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.info = label("")
         self.info.setWordWrap(True)
+        self.intro = IntroLine()
+        if intro:
+            self.intro.clicked.connect(intro)
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.bar.setTextVisible(False)
@@ -317,6 +326,7 @@ class Hero(QWidget):
         text.addStretch()
         text.addWidget(self.title)
         text.addWidget(self.info)
+        text.addWidget(self.intro)
         text.addLayout(prog)
         text.addSpacing(5)
         text.addLayout(acts)
@@ -337,6 +347,7 @@ class Hero(QWidget):
             big = size.width() > 150
             self.cover.setFixedSize(size)
             self.bar.setFixedWidth(240 if big else 150)
+            self.intro.set_lines(2 if big else 1)
             self._row.setContentsMargins(32, 26 if big else 18, 26, 26 if big else 18)
             self._restyle()
             self.show_cover()

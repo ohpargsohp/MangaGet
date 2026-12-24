@@ -44,10 +44,12 @@ _OLD_BUILTIN = {
                "4c6cf5cb40fbea66a429e91aba703b1987cdc847490c5f8c59dab2eef27f6991",   # v14-v16
                "b3d3bad2f022608f8d74e4417e7cf795a21be9d6e88197e042b15f57ee92aab7",   # v17
                "c6c07913adcac492ed8a94ca33b59db77a610ec833567bad47012eac0a328d39",   # v18-v20
-               "917c091f1824613be440d439adf83b295835146e05d0ce450e132bafc52ca1be"},  # v21
+               "917c091f1824613be440d439adf83b295835146e05d0ce450e132bafc52ca1be",   # v21
+               "4346f8e39ed226a805e04e864d8db2431caa4688944dd3e67dc136874fde0fca"},  # v22
     "eightcomic.py": {"16914f9213abf888b72a0b1120f588cdb6a1dd0f91c803dc77e10865beef88e9",   # v14-v16
                       "58f9ce207f0a40a6827a204d6d2c564259cf36378ec26b59cd3a0a371556184c",   # v17-v20
-                      "046f7582ec7bd41a47224ba725f5ad3af6f98ce0cf27a16fd1910588343f943e"},  # v21
+                      "046f7582ec7bd41a47224ba725f5ad3af6f98ce0cf27a16fd1910588343f943e",   # v21
+                      "6c9ef552744995e39a7ddea96de09d7eb641f367de43d0f1704198717a253261"},  # v22
 }
 
 

@@ -10,7 +10,7 @@ plugins/dm5.py — DM5 圖片位址解析（第 3 層，命令式）
 手機版沒寫總頁數，所以任務的第一話、張數突然少很多的話、以及檔名不是從 1 開始的話
 （網站把一話拆成上下兩半時，下半的檔名會接著編），會多讀一次一般版章節頁核對；對不上就整個任務改用後面兩種，寧可多問也不能把半話當成整話。
 
-手機版與 chapterfun 的回應都是 Dean-Edwards packer 打包的 JS，由 _unpack_packed_js 還原。
+手機版與 chapterfun 的回應都是 Dean-Edwards packer 打包的 JS，由 core.packed 還原。
 第 3 層是反爬主戰場，這段邏輯脆弱且會隨站台改版失效——
 這正是我們保留 plugin 機制、不強行塞進 YAML 的原因。
 
@@ -27,11 +27,13 @@ from bs4 import BeautifulSoup
 
 from core.http_gateway import Cancelled, HttpGateway, SiteBusy
 from core.i18n import tr
-from core.parser_engine import ImageList, SearchHit, pick_cover
+from core.packed import unpack
+from core.parser_engine import About, ImageList, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
 
 PARALLEL_LOOKUP = True      # 查圖片網址支援同時進行（設定頁會出現對應選項）
+SIMPLIFIED = True           # 文字是簡體：照名稱找說明時，先問繁體的網站
 
 HOME = "https://www.dm5.com/"
 SEARCH = HOME + "search?title={text}&language=1"
@@ -62,39 +64,6 @@ def _extract_var(html: str, name: str) -> str | None:
     return m.group(1) if m else None
 
 
-def _unpack_packed_js(packed: str) -> str:
-    """
-    還原 Dean-Edwards packer：eval(function(p,a,c,k,e,d){...}('payload',radix,count,'w0|w1|...'.split('|')))
-    以 base-N 解碼 token，用 k 陣列做字典替換。純 Python 實作，免 JS 引擎。
-    """
-    m = re.search(
-        r"}\('(.*)',\s*(\d+),\s*(\d+),\s*'(.*?)'\.split\('\|'\)",
-        packed, re.DOTALL,
-    )
-    if not m:
-        return packed
-    payload, radix, count, words_raw = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
-    words = words_raw.split("|")
-    payload = payload.encode().decode("unicode_escape")
-
-    def base_n(num: int, base: int) -> str:
-        digits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        if num == 0:
-            return "0"
-        out = ""
-        while num:
-            out = digits[num % base] + out
-            num //= base
-        return out
-
-    mapping = {}
-    for i in range(count):
-        key = base_n(i, radix)
-        mapping[key] = words[i] if i < len(words) and words[i] else key
-
-    return re.sub(r"\b\w+\b", lambda mo: mapping.get(mo.group(0), mo.group(0)), payload)
-
-
 def _fetch_chapter_page(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
     resp = gw.get(chapter_url, overrides=cfg.http, referer=chapter_url,
                   description=tr("DM5 章節頁"), cookies={"isAdult": "1"})
@@ -110,13 +79,14 @@ def _page_total(html: str) -> int | None:
     return n if n > 0 else None
 
 
-def cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
-    """漫畫主頁的封面圖網址。"""
+def about(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
+    """漫畫主頁上的封面和內容簡介。"""
     page = comic_url.replace(".com/rss-", ".com/manhua-")
-    resp = gw.get(page, overrides=cfg.http, description=tr("DM5 封面"), cookies={"isAdult": "1"})
+    resp = gw.get(page, overrides=cfg.http, description=tr("DM5 漫畫頁"), cookies={"isAdult": "1"})
     if resp.status_code != 200:
-        return None
-    return pick_cover(resp.text, page, ("div.banner_detail_form .cover img", "div.banner_detail_form img"))
+        return About()
+    return About(pick_intro(resp.text, (".banner_detail_form .info .content",)),
+                 pick_cover(resp.text, page, ("div.banner_detail_form .cover img", "div.banner_detail_form img")) or "")
 
 
 def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
@@ -133,6 +103,9 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     page = SEARCH.format(text=quote(text))
     resp = gw.get(page, overrides=cfg.http, referer=HOME, description=tr("搜尋"), cookies={"isAdult": "1"})
+    if resp.status_code == 404:                 # 有些名稱（例如「東京食屍鬼」）它直接說沒有這一頁，不是網站壞掉
+        gw.log(tr("DM5: 沒有「{text}」的搜尋頁", text=text))
+        return []
     if resp.status_code != 200:
         raise OSError(f"HTTP {resp.status_code}")
     return parse_search(resp.text)
@@ -235,7 +208,7 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str, have=frozenset()
             gw.log(tr("DM5: chapterfun 第{page}頁回應異常 status={status}", page=page, status=r.status_code))
             _dump_chapterfun(gw, fun_url, r)
             return []
-        unpacked = _unpack_packed_js(r.text)
+        unpacked = unpack(r.text)
         urls = _extract_image_urls(unpacked)
         if not urls:
             gw.log(tr("DM5: 第{page}頁解包後未取得圖片 URL", page=page))
@@ -306,7 +279,7 @@ def _mobile_images(html: str, cid: str) -> list[str]:
     for script in re.findall(r"<script[^>]*>([\s\S]*?)</script>", html):
         if "newImgs" not in script:
             continue
-        found = re.search(r"newImgs\s*=\s*\[([^\]]*)\]", _unpack_packed_js(script))
+        found = re.search(r"newImgs\s*=\s*\[([^\]]*)\]", unpack(script))
         urls = re.findall(r"""['"](https?://[^'"]+)['"]""", found.group(1)) if found else []
         first = _page_no(urls[0]) if urls else None
         if first and all(f"/{cid}/" in u and _page_no(u) == i for i, u in enumerate(urls, first)):

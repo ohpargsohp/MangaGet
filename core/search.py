@@ -20,7 +20,7 @@ from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
 from .hanzi import fold, spellings
 from .http_gateway import Cancelled, HttpGateway, HttpPolicy
 from .i18n import tr
-from .parser_engine import SearchHit, can_search, search_site
+from .parser_engine import SearchHit, can_search, knows_both_scripts, search_site
 from .site_registry import SiteConfig
 
 NOT_ALIKE = 6           # 到這一級就是「不太像」，平常先收起來
@@ -68,7 +68,7 @@ def ask_site(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     found: dict[str, SearchHit] = {}
     error: Exception | None = None
     answered = False
-    for spelling in spellings(text):
+    for spelling in [text] if knows_both_scripts(cfg) else spellings(text):
         try:
             for hit in search_site(gw, cfg, spelling):
                 found.setdefault(hit.url, hit)

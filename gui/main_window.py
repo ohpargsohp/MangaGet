@@ -86,6 +86,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self.registry.load()
         self.gw = HttpGateway(HttpPolicy(), logger=self._log)
         self.dl = DownloadManager(self.gw)
+        self.dl.page_interval = lambda key: float(getattr(self.registry.sites.get(key), "page_interval", 0) or 0)
         # 顯式用 QueuedConnection：下載 worker 在背景執行緒 emit 這些 signal，
         # 佇列連接強制槽函式一定在「主執行緒的事件迴圈」執行。這是 PySide6 的鐵律——
         # 若讓槽在 worker 執行緒碰 UI，會直接 C 層 segfault、視窗瞬間消失且沒有任何
@@ -110,6 +111,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self.download_root = Path(self._settings.get("download_root") or (base_dir / "Comic"))
         if self.shelf.first_time:                   # v21 以前書架是借用歷史，第一次用 v22 時搬過來
             self.shelf.move_in(self.history.all(), self.bookmarks.all(), self._folder_of)
+        self._setup_intros()
         self._concurrent = max(1, min(8, int(self._settings.get("max_concurrent", 2))))
         self.dl.set_max_concurrent(self._concurrent)
         # v12-v13 只有一個全域張數：當作各站的起始值，之後各站分開調整
@@ -315,8 +317,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
     def _count_saved(self) -> None:
         self.saved.count(self._folder_of(r) for r in self.shelf.all())
 
-    def _want_cover(self, url: str, title: str, path: str | None = None, *, again: bool = False) -> None:
-        self.covers.request(url, self._folder_of({"path": path, "title": title, "url": url}), again=again)
+    def _want_cover(self, url: str, title: str, path: str | None = None, *, again: bool = False, image: str = "") -> None:
+        self.covers.request(url, self._folder_of({"path": path, "title": title, "url": url}), again=again, image=image)
 
     def _on_cover_ready(self, url: str) -> None:
         if url == self._current_url:
@@ -377,7 +379,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         v.setSpacing(0)
         self.hero = Hero(self.covers, self._on_add_bookmark,
                          lambda: self._open_folder(self._current_folder()), self._close_comic,
-                         lambda: self._switch_source({"title": self._current_title, "url": self._current_url}))
+                         lambda: self._switch_source({"title": self._current_title, "url": self._current_url}),
+                         lambda: self._show_intro({"title": self._current_title, "url": self._current_url}))
         self.title_label, self.info_label, self.bookmark_btn = self.hero.title, self.hero.info, self.hero.bookmark_btn
         v.addWidget(self.hero)
 
@@ -469,6 +472,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self.parse_btn.setEnabled(False)
         put(self.parse_btn, "解析中…")
         t.start()
+        cfg = self.registry.resolve(url)
+        if cfg and (wait := self.dl.gate_of(cfg.key).page_wait()) > 2:
+            self.toast.say("{site} 規定讀網頁要隔 {gap} 秒，大約再等 {n} 秒", site=cfg.name, gap=round(cfg.page_interval or 0), n=round(wait))
 
     def _on_parse_failed(self, msg: str):
         self._log(tr("[解析失敗] {reason}", reason=msg))
@@ -498,7 +504,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self._mark_downloaded()
         self._show_fresh(result.chapters)
         self._refresh_bookmark_btn()
-        self._want_cover(self._current_url, self._current_title)
+        about = result.about
+        self._want_cover(self._current_url, self._current_title, image=about.cover if about else "")
+        self._intro_opened(cfg, about.intro if about else "")
         self.download_stack.setCurrentIndex(1)
         if self.pages.currentIndex() == PAGE_DOWNLOAD:
             self.chapter_grid.setFocus()
@@ -877,6 +885,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self._refresh_history()
         self._refresh_bookmarks()
         self._fill_shelf()
+        self._intro_timer.start()                   # 新上架的，等一下去找說明
         if self._current_cfg is not None:
             self._refresh_bookmark_btn()
             self._show_root()
@@ -1133,6 +1142,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
                 self._version_checker.wait(300)
             if self._finder is not None:
                 self._finder.wait(300)
+            if self._intro_finder is not None:
+                self._intro_finder.cancel.set()
+                self._intro_finder.wait(300)
             self.saved.pool.waitForDone(300)
         except Exception:  # noqa: BLE001
             pass
@@ -1143,4 +1155,5 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         return (any(p.activeThreadCount() > 0 for p in (
                     self.dl.pool, self.covers.pool, self.saved.pool, self.search_covers.pool, self.searcher.pool))
                 or any(th is not None and th.isRunning()
-                       for th in (self._parse_thread, self._checker, self._version_checker, self._finder, *self._leftovers)))
+                       for th in (self._parse_thread, self._checker, self._version_checker, self._finder, self._intro_finder,
+                                  *self._leftovers)))

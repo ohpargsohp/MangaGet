@@ -13,6 +13,9 @@ import main
 from core.site_registry import SiteRegistry
 
 
+BUILTIN = {p.stem for p in (ROOT / "sites").glob("[!_]*.yaml")}
+
+
 class SeedTest(Case):
     def setUp(self):
         super().setUp()
@@ -29,14 +32,14 @@ class SeedTest(Case):
 
     def test_deleted_site_stays_deleted(self):
         self.sites().delete("8comic")
-        self.assertEqual(list(self.sites().sites), ["dm5"])
+        self.assertNotIn("8comic", self.sites().sites)
         (self.base / "sites" / "dm5.yaml").unlink()     # 在檔案總管直接刪也一樣
-        self.assertEqual(list(self.sites().sites), [])
+        self.assertEqual(set(self.sites().sites), BUILTIN - {"8comic", "dm5"})
 
     def test_new_builtin_is_added_later(self):
         self.sites().delete("8comic")
         (self.res / "sites" / "new.yaml").write_text("name: 新站\nurl_patterns: ['x']\n", encoding="utf-8")
-        self.assertEqual(sorted(self.sites().sites), ["dm5", "new"])
+        self.assertEqual(set(self.sites().sites), BUILTIN - {"8comic"} | {"new"})
 
     def test_edited_file_is_kept_and_v14_folder_upgrades(self):
         (self.base / "sites").mkdir()

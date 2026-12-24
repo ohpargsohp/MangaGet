@@ -57,10 +57,18 @@ class Chapter:
 
 
 @dataclass
+class About:
+    """漫畫主頁上的介紹。"""
+    intro: str = ""       # 內容簡介
+    cover: str = ""       # 封面圖網址
+
+
+@dataclass
 class ParseResult:
     comic_title: str
     chapters: list[Chapter]
     debug: dict           # 抓不到章節時的診斷資訊（狀態碼、body 長度等）
+    about: About | None = None      # 讀章節時本來就讀了漫畫主頁的話，順便帶回來，不用再讀一次
 
 
 @dataclass
@@ -143,6 +151,15 @@ def can_search(cfg: SiteConfig) -> bool:
         return bool(cfg.image_plugin) and hasattr(_load_plugin(cfg.image_plugin), "search")
     except Exception:  # noqa: BLE001  plugin 壞掉不該讓別的網站也不能搜
         return False
+
+
+def knows_both_scripts(cfg: SiteConfig) -> bool:
+    """網站自己認得簡體和繁體（plugin 宣告 BOTH_SCRIPTS = True），問一種寫法就夠。"""
+    return bool(getattr(_load_plugin(cfg.image_plugin), "BOTH_SCRIPTS", False))
+
+
+def is_simplified(cfg: SiteConfig) -> bool:
+    return bool(cfg.image_plugin) and bool(getattr(_load_plugin(cfg.image_plugin), "SIMPLIFIED", False))
 
 
 def search_site(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
@@ -270,16 +287,22 @@ def _parse_html_list(cfg: SiteConfig, html: str, base: str, debug: dict) -> Pars
 _COVER_GUESSES = ("meta[property='og:image']", "meta[name='og:image']", ".cover img", "img.cover", ".book-cover img")
 
 
-def find_cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
-    """漫畫主頁 → 封面圖網址；找不到回 None。plugin 可提供 cover_url(gw, cfg, url) 自行處理。"""
+_INTRO_GUESSES = (".intro", ".introduction", ".summary", "meta[property='og:description']", "meta[name='description']")
+
+
+def about_comic(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
+    """讀一次漫畫主頁，封面和說明一起拿。plugin 可提供 about(gw, cfg, url) 自行處理；較舊的只有 cover_url()。"""
     if cfg.image_plugin:
         plugin = _load_plugin(cfg.image_plugin)
+        if hasattr(plugin, "about"):
+            return plugin.about(gw, cfg, comic_url)
         if hasattr(plugin, "cover_url"):
-            return plugin.cover_url(gw, cfg, comic_url)
-    resp = gw.get(comic_url, overrides=cfg.http, description=tr("{site} 封面", site=cfg.name))
+            return About(cover=plugin.cover_url(gw, cfg, comic_url) or "")
+    resp = gw.get(comic_url, overrides=cfg.http, description=tr("{site} 漫畫頁", site=cfg.name))
     if resp.status_code != 200:
-        return None
-    return pick_cover(resp.text, comic_url, (cfg.cover_selector,) if cfg.cover_selector else _COVER_GUESSES)
+        return About()
+    return About(pick_intro(resp.text, (cfg.intro_selector,) if cfg.intro_selector else _INTRO_GUESSES),
+                 pick_cover(resp.text, comic_url, (cfg.cover_selector,) if cfg.cover_selector else _COVER_GUESSES) or "")
 
 
 def pick_cover(html: str, base: str, selectors) -> str | None:
@@ -290,6 +313,43 @@ def pick_cover(html: str, base: str, selectors) -> str | None:
         if src:
             return urljoin(base, src.strip())
     return None
+
+
+_WELCOME = re.compile(r"^(欢迎观看|歡迎觀看)[^，。：:！!？?\n]{0,60}([：:，]\s*|$)")      # 「欢迎观看漫画《某某》」：DM5 沒有說明時的客套話
+_NO_INTRO = re.compile(r"(暂无|暫無|没有|沒有|無|无)?(內容|内容)?(簡介|简介|介紹|介绍|說明|说明)?[。.…]*")      # 「暫無簡介」
+
+
+def pick_intro(html: str, selectors) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    for sel in selectors:
+        el = soup.select_one(sel)
+        if el and (text := _intro_text(el)):
+            return text
+    return ""
+
+
+def _intro_text(el) -> str:
+    """
+    DM5 和 Mangabz 會把長的說明折起來：「…小孩莫奇[+展开]奇。D.路飞…[-折叠]」，
+    兩個按鈕不要，藏起來的那段開頭又會重複前一個字，也要拿掉。
+    """
+    if el.name == "meta":
+        text = el.get("content", "")
+    else:
+        fold = el.select_one(".fold_open")
+        rest = fold.find_next_sibling() if fold else None
+        for a in el.select(".fold_open, .fold_close"):
+            a.extract()
+        if rest is not None:
+            hidden = rest.get_text()
+            rest.extract()
+            shown = el.get_text()
+            text = shown + (hidden[1:] if shown and hidden[:1] == shown[-1] else hidden)
+        else:
+            text = el.get_text()
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    text = _WELCOME.sub("", "\n".join(line for line in lines if line))
+    return "" if _NO_INTRO.fullmatch(text) else text
 
 
 def has_parallel_lookup(cfg: SiteConfig) -> bool:

@@ -243,14 +243,16 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
         "{what}: attempt {attempt} failed ({reason}). Retrying in {seconds}s.",
     "{what} 已重試 {attempts} 次仍失敗": "{what}: still failing after {attempts} attempts",
     "{site} 章節清單": "{site} chapter list",
-    "{site} 封面": "{site} cover",
+    "{site} 漫畫頁": "{site} manga page",
+    "抓說明失敗（不影響下載）: {reason}": "Couldn't get the summary (downloads are not affected): {reason}",
     "{site} 圖片頁": "{site} image page",
     "封面": "cover",
     "封面取得失敗（不影響下載）: {reason}": "Couldn't get the cover (downloads are not affected): {reason}",
 
     # ---------- 日誌：DM5 ----------
     "DM5 章節頁": "DM5 chapter page",
-    "DM5 封面": "DM5 cover",
+    "DM5 漫畫頁": "DM5 manga page",
+    "DM5: 沒有「{text}」的搜尋頁": "DM5: no search page for \"{text}\"",
     "DM5 手機版": "DM5 mobile page",
     "DM5: 手機版給 {got} 張、一般版標示 {total} 張，這個任務改用一般版":
         "DM5: the mobile page gave {got} images but the site says {total}. Using the regular pages for this task.",
@@ -430,6 +432,41 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "頁面裡沒有圖片腳本": "no image script on the page",
     "腳本沒有產生圖片清單": "the script didn't produce an image list",
     "算出來的圖片不屬於第 {chapter} 話": "the images don't belong to chapter {chapter}",
+
+    # ---------- 日誌：Mangabz、拷貝漫畫 ----------
+    "Mangabz: 章節頁讀不到總頁數或簽章，網站可能改版了":
+        "Mangabz: no page count or signature on the chapter page. The site may have changed",
+    "Mangabz: 圖片編號對不上，這一話先不下載": "Mangabz: the image numbers don't match, so this chapter is skipped",
+    "Mangabz: 共解析出 {got} 張圖片（網站標示 {total} 張）": "Mangabz: found {got} images (the site says {total})",
+    "拷貝漫畫 {what}": "CopyManga {what}",
+    "拷貝漫畫: {what} HTTP {code} {url}": "CopyManga: {what} HTTP {code} {url}",
+    "拷貝漫畫: 圖片清單讀不出來：{reason}": "CopyManga: couldn't read the image list: {reason}",
+    "拷貝漫畫: 共解析出 {n} 張圖片": ("CopyManga: found {n} image", "CopyManga: found {n} images"),
+    "章節清單": "chapter list",
+    "頁面裡沒有圖片清單": "no image list on the page",
+    "資料解不開，網站可能改版了": "couldn't decode the data. The site may have changed",
+
+    # ---------- 漫畫說明 ----------
+    "漫畫說明": "Summary",
+    "看說明": "Summary",
+    "抓說明": "Get summary",
+    "看全部說明": "Read the full summary",
+    "重新抓": "Get again",
+    "拿掉": "Remove",
+    "拿掉這段說明，以後也不會自動再抓": "Remove this summary and don't get it automatically again",
+    "來自 {site}": "From {site}",
+    "這段是照名稱在 {site} 找到的。如果不是同一部，請按「拿掉」。":
+        "Found on {site} by title. If it is a different manga, click Remove.",
+    "正在找《{title}》的說明…": "Looking for the summary of \"{title}\"…",
+    "說明抓好了": "Summary added",
+    "各個網站都找不到這部的說明": "No site has a summary for this manga",
+    "網站沒有回應，晚點再試": "The site didn't respond. Try again later",
+
+    # ---------- 網站規定的間隔 ----------
+    "{site} 規定讀網頁要隔 {gap} 秒，大約再等 {n} 秒":
+        "{site} asks for {gap} seconds between pages. About {n} more seconds",
+    "這個網站規定讀網頁至少隔 {n} 秒，所以每話之間最少也會隔這麼久。":
+        "This site asks for at least {n} seconds between pages, so chapters are at least that far apart.",
 
     # ---------- 迷你 JS 直譯器 ----------
     "不認得的字元 {text}": "unknown character {text}",

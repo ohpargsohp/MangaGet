@@ -1,6 +1,6 @@
 # MangaKit
 
-[![Release: v22](https://img.shields.io/badge/Release-v22-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![Release: v23](https://img.shields.io/badge/Release-v23-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -21,9 +21,11 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 
 ## What It Can Do
 
-- **Find Manga by Title**: Type a title to search DM5 and 8comic together. **Simplified and Traditional Chinese give the same results**, and manga already on your shelf is marked.
+- **Find Manga by Title**: Type a title to search all four sites together. **Simplified and Traditional Chinese give the same results**, and manga already on your shelf is marked.
 - **Verify Every Page**: A chapter is marked complete only after every image is on disk and checked for a proper beginning and end. Interrupted downloads resume by fetching **only the missing or damaged pages**.
 - **Go Easy on Sites, at Your Own Pace**: For each site, set how many images to download at once and how long to rest between chapters. If a site says it is busy, MangaKit waits as long as it asks, and stops if chapters keep failing.
+- **Four Sites**: DM5, 8comic, Mangabz, and CopyManga (拷貝漫畫), all searched at once.
+- **A Summary for Every Manga**: Summaries are added to everything on your shelf. Hover over a cover to read one.
 - **Manage Your Shelf**: Add manga you already have on disk, filter, sort, and remove several at once. Removing can be undone, and deleted files only ever go to the Recycle Bin.
 - **Keep Going When a Site Goes Down**: Move a manga to another site without downloading everything again, or replace just one bad chapter.
 - **Know When a New Chapter Is Out**: MangaKit checks your bookmarks and marks the ones with new chapters. Open one and the new chapters are already selected.
@@ -43,6 +45,8 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 | :--- | :---: | :--- | :--- |
 | **DM5 動漫屋** | ✅ | `https://www.dm5.com/manhua-…/` | Verified 2026-12 |
 | **8comic 無限動漫** | ✅ | `https://www.8comic.com/html/….html` | Verified 2026-12; public reader only, the VIP reader is not supported |
+| **Mangabz** | ✅ | `https://mangabz.com/…bz/` | Verified 2026-12; Traditional Chinese |
+| **CopyManga 拷貝漫畫** | ✅ | `https://www.2026copy.com/comic/…` | Verified 2026-12; the site asks for 10 seconds between pages, so chapters are at least that far apart. If it moves to a new address, change `base_url` in `sites/copymanga.yaml` |
 
 > **OS note**: MangaKit is built for **Windows**. The code has few Windows-specific parts, but **macOS** and **Linux** are not supported targets and there is no packaging for them.
 
@@ -141,6 +145,13 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 - **Delete files**: Moves the whole folder to the **Recycle Bin**, after asking. If it does not fit there, nothing is deleted.
 - **Several at once**: Click **Manage**, pick covers, then choose what to do.
 
+### Reading Summaries
+
+- **Automatic**: Manga on your shelf get their summaries one by one in the background.
+- **Where to read them**: Hover over a cover on the shelf, or look at the top of the manga page. Click it to read everything.
+- **Manga whose site is unknown**: MangaKit looks up the title on each site and only accepts an exact match, in either Chinese script. The window says when a summary was found by title. If it is a different manga, click **Remove**.
+- **To refresh one**: Open the summary and click **Get again**.
+
 ### Changing Sites
 
 - **The whole manga**: Right-click a cover and choose **Follow on another site**, or click **Change site** on the manga page. MangaKit first shows how many of your chapters match, and nothing changes until you click **Switch**. Matching chapters are not downloaded again, and the bookmark moves too.
@@ -195,7 +206,7 @@ The tests use a fake site on your own computer and never connect to a real one.
 
 | Data | Where It Stays |
 | :--- | :--- |
-| **Settings, shelf, history, bookmarks, unfinished tasks** | JSON files next to the app |
+| **Settings, shelf, summaries, history, bookmarks, unfinished tasks** | JSON files next to the app |
 | **Cover cache and logs** | `cache/` and `*.log` next to the app |
 | **Downloaded images** | `Comic/` next to the app, or a folder you choose |
 

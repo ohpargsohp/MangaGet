@@ -1,0 +1,8 @@
+name: Mangabz
+enabled: true
+url_patterns:
+  - 'mangabz\.com/\d+bz'
+  - 'mangabz\.com/m\d+'
+
+# 章節清單、說明、圖片網址都由 plugin 處理（plugins/mangabz.py）
+image_plugin: mangabz

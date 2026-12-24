@@ -72,13 +72,15 @@ class SiteGate:
     一個網站共用一個閘門：不管同時下載幾部漫畫，請求都從這裡過。
 
     limit(kind)   這個網站同時最多幾個請求；kind 是 "page"（網頁、查網址）或 "image"。每次都重問，改設定馬上生效
+    interval()    兩次讀網頁至少隔幾秒，有的網站會在 robots.txt 規定；圖片和 "part" 不算
     hold(秒)      整個網站暫停；已經送出的讓它跑完，新的一律等到時間到
     trouble()     記一次「網站有狀況」（一直失敗、403、429、5xx），下載管理器用來判斷要不要停
     streak        連續幾話因為網站有狀況而失敗，同一個網站的任務共用
     """
 
-    def __init__(self, limit: Callable[[str], int]):
-        self._limit = limit
+    def __init__(self, limit: Callable[[str], int], interval: Callable[[], float] = lambda: 0.0):
+        self._limit, self._interval = limit, interval
+        self._next_page = 0.0       # 什麼時候可以再讀一頁
         self._cv = threading.Condition()
         self._busy = {"page": 0, "image": 0}
         self._until = 0.0           # 暫停到什麼時候
@@ -88,6 +90,8 @@ class SiteGate:
 
     @contextmanager
     def slot(self, kind: str, cancel: threading.Event):
+        """kind："page"、"image"，或 "part"：跟剛才那一頁是一起的（瀏覽器打開那頁時也會自己去拿），不用再隔。"""
+        count = "image" if kind == "image" else "page"
         with self._cv:
             while True:
                 if cancel.is_set():
@@ -95,15 +99,19 @@ class SiteGate:
                 left = self._until - time.monotonic()
                 if left > MAX_HOLD:
                     raise SiteBusy(tr("網站要求等 {n} 分鐘", n=int(left // 60) + 1))
-                if left <= 0 and self._busy[kind] < max(1, self._limit(kind)):
+                if kind == "page":
+                    left = max(left, self._next_page - time.monotonic())
+                if left <= 0 and self._busy[count] < max(1, self._limit(count)):
                     break
                 self._cv.wait(min(0.2, left) if left > 0 else 0.2)     # 短短醒來一次，按停止才會馬上停
-            self._busy[kind] += 1
+            self._busy[count] += 1
+            if kind == "page":
+                self._next_page = time.monotonic() + self._interval()
         try:
             yield
         finally:
             with self._cv:
-                self._busy[kind] -= 1
+                self._busy[count] -= 1
                 self._cv.notify_all()
 
     def hold(self, seconds: float, told: bool = False) -> bool:
@@ -121,6 +129,10 @@ class SiteGate:
 
     def hold_left(self) -> float:
         return max(0.0, self._until - time.monotonic())
+
+    def page_wait(self) -> float:
+        """要再等幾秒才能讀下一頁（網站規定的間隔）。"""
+        return max(0.0, self._next_page - time.monotonic())
 
     def refuse_if_busy(self) -> None:
         """使用者正盯著畫面等的動作（讀章節、搜尋）先問這個：要等很久就丟 SiteBusy，不要讓人乾等。"""
@@ -249,7 +261,7 @@ class HttpGateway:
         description: str = "",
         kind: str = "page",
     ) -> requests.Response:
-        """帶重試與指數退避的 GET。回傳 Response（呼叫端自行判斷 status_code）。抓圖片時 kind 填 "image"。"""
+        """帶重試與指數退避的 GET。回傳 Response（呼叫端自行判斷 status_code）。抓圖片時 kind 填 "image"，見 SiteGate.slot。"""
         policy = self.policy.merged(overrides)
         desc = description or url
 

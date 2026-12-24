@@ -25,6 +25,7 @@ class SiteConfig:
     enabled: bool = True
     url_patterns: list[str] = field(default_factory=list)  # 匹配此站的網址正則
     http: dict = field(default_factory=dict)               # 站台級 HTTP 政策覆寫
+    page_interval: float | None = None    # 網站規定讀網頁至少要隔幾秒（robots.txt 的 Crawl-delay）
 
     # --- 第 2 層：章節清單解析（宣告式） ---
     list_mode: str = "html"               # "rss" | "html"
@@ -36,6 +37,7 @@ class SiteConfig:
     title_selector: str | None = None      # 作品標題 selector（html）
     base_url: str = ""                     # 相對連結補全用
     cover_selector: str | None = None      # 封面圖 selector（選用；沒填會自動猜）
+    intro_selector: str | None = None      # 內容簡介 selector（選用；沒填會自動猜）
 
     # --- 第 3 層：圖片解析（命令式，指向 plugin） ---
     image_plugin: str | None = None        # plugins/ 下的模組名，None 表示用通用 <img> 抽取

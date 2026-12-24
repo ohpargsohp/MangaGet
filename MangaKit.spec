@@ -29,6 +29,7 @@ dynamic_plugins = sorted(
 # 保留是「契約宣告」：外部熱插 plugin 依賴 `from core.xxx import ...`，
 # 這裡明文保證 core 全模組一定在包內，不受未來 gui 端 import 重構影響。
 core_imports = [
+    "core.aes",
     "core.applog",
     "core.chapter_store",
     "core.chapters",
@@ -38,10 +39,12 @@ core_imports = [
     "core.http_gateway",
     "core.i18n",
     "core.image_check",
+    "core.intros",
     "core.json_store",
     "core.lang_en",
     "core.minijs",
     "core.one_copy",
+    "core.packed",
     "core.parser_engine",
     "core.safe_json",
     "core.search",

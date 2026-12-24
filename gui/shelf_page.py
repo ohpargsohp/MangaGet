@@ -21,14 +21,17 @@ from core.download_manager import TaskState
 from core.hanzi import fold
 from core.http_gateway import HttpGateway
 from core.i18n import tr
+from core.intros import IntroBook, IntroFinder
 from core.parser_engine import Chapter, comic_of
 from core.shelf import record_id
 from core.trash import to_trash, why_not
 from gui import lang
+from gui.intro import IntroDialog, tip
 from gui.source_dialog import SourceDialog
 from gui.widgets import EDGE, ElidedLabel, Toast, button, choices, label, put
 
 LOOKUP_PAUSE = 1.5          # 從硬碟加入後找網址：兩部之間隔幾秒
+INTRO_DELAY = 4000          # 書架有變動後隔幾毫秒才去找說明；畫面先出來，也讓連續的變動一次處理
 
 
 class _FindComics(QThread):
@@ -228,6 +231,7 @@ class ShelfPage:
         v.addWidget(self.shelf_tools)
         v.addSpacing(4)
         self.shelf_wall = self._wall("", self._shelf_menu)
+        self.shelf_wall.tip = lambda rec: tip(rec.get("title", ""), self.intros.text(record_id(rec)))
         self.shelf_wall.itemSelectionChanged.connect(self._refresh_manage)
         self._shelf_covers = QTimer(self, singleShot=True, interval=200)
         self._shelf_covers.timeout.connect(self._want_shelf_covers)
@@ -319,7 +323,8 @@ class ShelfPage:
         url = rec.get("url", "")
         marked = self._bookmarked(url)
         follow = [("移除書籤" if marked else "加入書籤", lambda: self._set_followed(rec, not marked))] if url else []
-        return [*follow, ("換網站追…" if url else "找出是哪個網站的…", lambda: self._switch_source(rec)), ("", None),
+        intro = ("看說明" if self.intros.text(record_id(rec)) else "抓說明", lambda: self._show_intro(rec))
+        return [intro, *follow, ("換網站追…" if url else "找出是哪個網站的…", lambda: self._switch_source(rec)), ("", None),
                 ("從書架移除", lambda: self._unshelve([rec])), ("刪除檔案…", lambda: self._trash([rec]))]
 
     def _toggle_manage(self) -> None:
@@ -470,11 +475,114 @@ class ShelfPage:
     def _on_comic_found(self, rid: str, url: str) -> None:
         if self.shelf.get(rid) and not self.shelf.get(url):     # 找的途中可能已經被移除或自己配對好了
             self.shelf.change(rid, **self._site_of(url))
+            self.intros.copy(rid, url)
             self._fill_shelf()
 
     def _on_finder_done(self) -> None:
         self._finder.wait()
         self._finder = None
+        self._intro_timer.start()                   # 剛找到網站的，可以去拿說明了
+
+    # ---------- 說明 ----------
+    def _setup_intros(self) -> None:
+        self.intros = IntroBook(self.base_dir / "intros.json", logger=self._log)
+        self.intros.keep_only({record_id(r) for r in self.shelf.all()})
+        self.covers.intro.connect(self._on_page_intro)
+        self._intro_finder: IntroFinder | None = None
+        self._intro_asked = ""                      # 使用者按「抓說明」在等的那一部
+        self._intro_seen: set[str] = set()          # 這次打開程式已經找過的，網站沒回應也不要一直重找
+        self._intro_timer = QTimer(self, singleShot=True, interval=INTRO_DELAY)
+        self._intro_timer.timeout.connect(self._find_intros)
+
+    def _intro_job(self, rec: dict) -> tuple:
+        url = rec.get("url", "")
+        return record_id(rec), rec.get("title", ""), url, self.registry.resolve(url) if url else None
+
+    def _find_intros(self, first: dict | None = None) -> None:
+        """書架上缺說明的，在背景一部一部找。first 是使用者正在等的，插到最前面。"""
+        if self._closing:
+            return
+        if self._intro_finder is not None:
+            if first:
+                self._intro_finder.push(self._intro_job(first))
+            return                                  # 找完這一輪會再看一次
+        jobs = [] if self._finder is not None else [        # 還在找是哪個網站的，等它找完再說
+            self._intro_job(r) for r in sorted(self.shelf.all(), key=lambda r: r.get("time", ""), reverse=True)
+            if self.intros.wants(record_id(r)) and record_id(r) not in self._intro_seen]
+        if first:
+            jobs = [self._intro_job(first), *(j for j in jobs if j[0] != record_id(first))]
+        if not jobs:
+            return
+        self._intro_seen |= {j[0] for j in jobs}
+        f = IntroFinder(jobs, [c for c in self.registry.all_sites() if c.enabled], self.gw.policy, self.dl.gate_of, self._log)
+        f.found.connect(self._on_intro_found, Qt.QueuedConnection)
+        f.finished.connect(self._on_intros_done, Qt.QueuedConnection)
+        self._intro_finder = f
+        f.start()
+
+    def _on_intro_found(self, rid: str, text: str, site: str, by_name: bool) -> None:
+        if self.shelf.get(rid) or rid == self._current_url:
+            self._keep_intro(rid, text, site, by_name)
+        if rid == self._intro_asked:
+            self._intro_asked = ""
+            if text:
+                self.toast.say("說明抓好了")
+            else:
+                self.toast.say("各個網站都找不到這部的說明")
+
+    def _on_intros_done(self) -> None:
+        self._intro_finder.wait()
+        self._intro_finder = None
+        self.intros.save()
+        if self._intro_asked:
+            self._intro_asked = ""
+            self.toast.say("網站沒有回應，晚點再試")
+        if not self._closing:
+            self._intro_timer.start()               # 這段時間新加入的
+
+    def _keep_intro(self, rid: str, text: str, site: str, by_name: bool = False) -> None:
+        if self.intros.put(rid, text, site, by_name):
+            self.intros.save()
+        if rid == self._current_url:
+            self.hero.intro.set_text(self.intros.text(rid))
+
+    def _on_page_intro(self, url: str, text: str) -> None:
+        """抓封面時順便讀到的。"""
+        cfg = self.registry.resolve(url)
+        self._keep_intro(url, text, cfg.name if cfg else "")
+
+    def _intro_opened(self, cfg, text: str) -> None:
+        """打開了一部漫畫：網站剛給的說明最新，直接用；沒給又還沒有的，去找。"""
+        url = self._current_url
+        if text:
+            self._keep_intro(url, text, cfg.name)
+        self.hero.intro.set_text(self.intros.text(url))
+        if self.intros.wants(url) and self.covers.files(url)[0].exists():      # 沒封面的，抓封面時就會順便拿到
+            self._find_intros(first={"title": self._current_title, "url": url})
+
+    def _show_intro(self, rec: dict) -> None:
+        rid = record_id(rec)
+        if not self.intros.text(rid):
+            self._ask_intro(rec)
+            return
+        dlg = IntroDialog(self, rec["title"], self.intros.text(rid), *self.intros.source(rid))
+        dlg.exec()
+        answer = dlg.answer
+        dlg.deleteLater()
+        if answer == "again":
+            self._ask_intro(rec)
+        elif answer == "remove":
+            self.intros.remove(rid)
+            self.intros.save()
+            if rid == self._current_url:
+                self.hero.intro.set_text("")
+
+    def _ask_intro(self, rec: dict) -> None:
+        """使用者要抓（或重抓）這部的說明。舊的先留著，抓到新的才換掉。"""
+        self.intros.allow(record_id(rec))
+        self._intro_asked = record_id(rec)
+        self.toast.say("正在找《{title}》的說明…", title=rec["title"])
+        self._find_intros(first=rec)
 
     # ---------- 換網站 ----------
     def _switch_source(self, rec: dict) -> None:
@@ -500,6 +608,7 @@ class ShelfPage:
         site = {"url": new, "site": cfg.name, "site_key": cfg.key}
         was = [*rec.get("was", []), *([rec["url"]] if rec.get("url") else [])]
         self.shelf.change(old, **site, was=was, path=str(self._folder_of(rec)))
+        self.intros.copy(old, new)
         if mark:
             self.bookmarks.set_all([b | site if b.get("url") == old else b for b in self.bookmarks.all()])
             self.updates.move(old, new, picked["chapters"])

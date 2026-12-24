@@ -33,6 +33,8 @@ list_item: 'a.chapter'             # 章節連結 selector
 title_selector: 'h1.comic-title'   # 作品標題 selector
 base_url: 'https://example.com'    # 相對連結補全
 cover_selector: 'div.info img'     # 封面圖 selector（選用；沒填會自動猜常見寫法）
+intro_selector: 'div.info p.intro'  # 內容簡介 selector（選用；沒填會自動猜常見寫法）
+# page_interval: 10                 # 網站規定讀網頁至少隔幾秒（看它的 robots.txt 有沒有 Crawl-delay）
 
 # ---- 第 3 層：圖片解析 ----
 # 簡單站（圖片直接在 <img>）：用通用抽取

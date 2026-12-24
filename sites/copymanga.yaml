@@ -1,0 +1,12 @@
+name: 拷貝漫畫
+enabled: true
+# 這個網站每年換網址（2025copy.com、2026copy.com…）。換了的話只要改 base_url 這一行，書架和書籤會自動跟著走
+base_url: https://www.2026copy.com
+url_patterns:
+  - '(2026copy|\d{4}copy|mangacopy|copymanga)\.\w+/comic/'
+
+# 網站在 robots.txt 規定（Crawl-delay），兩次讀網頁至少要隔 10 秒。圖片不受影響
+page_interval: 10
+
+# 章節清單、說明、圖片網址都由 plugin 處理（plugins/copymanga.py）
+image_plugin: copymanga

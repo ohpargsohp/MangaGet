@@ -1,0 +1,425 @@
+"""v23：Mangabz、拷貝漫畫，和漫畫說明。網頁內容是照實站的結構縮短的，不連真的網站。"""
+
+import json
+import re
+import textwrap
+import threading
+import time
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from tests.helper import JPG, ROOT, Case
+from tests.test_manage import ManageCase
+from tests.test_search import SearchCase
+from core.aes import _BOX, _round_keys, decrypt_cbc
+from core.http_gateway import Cancelled, HttpGateway, HttpPolicy, SiteGate
+from core.intros import IntroBook, IntroFinder
+from core.parser_engine import About, pick_intro
+from core.site_registry import SiteConfig, SiteRegistry
+from gui.intro import IntroDialog, tip
+from plugins import copymanga, dm5, mangabz
+
+del SearchCase
+
+
+def encrypt_cbc(data: bytes, key: bytes, iv: bytes) -> bytes:
+    """只給測試用：把假資料加密成網站的樣子。"""
+    def twice(a):
+        return (a << 1) ^ (0x11B if a & 0x80 else 0)
+    pad = 16 - len(data) % 16
+    data += bytes([pad]) * pad
+    keys, out = _round_keys(key), b""
+    for at in range(0, len(data), 16):
+        s = bytes(a ^ b ^ k for a, b, k in zip(data[at:at + 16], iv, keys[0]))
+        for n, k in enumerate(keys[1:], 1):
+            s = [_BOX[s[(i + 4 * (i % 4)) % 16]] for i in range(16)]
+            if n < len(keys) - 1:
+                s = [twice(s[c + i]) ^ twice(s[c + (i + 1) % 4]) ^ s[c + (i + 1) % 4] ^ s[c + (i + 2) % 4] ^ s[c + (i + 3) % 4]
+                     for c in (0, 4, 8, 12) for i in range(4)]
+            s = bytes(a ^ b for a, b in zip(s, k))
+        iv = s
+        out += s
+    return out
+
+
+class AesTest(unittest.TestCase):
+    def test_official_example(self):
+        """NIST SP 800-38A 的範例（CBC-AES128，前兩段）。"""
+        key = bytes.fromhex("2b7e151628aed2a6abf7158809cf4f3c")
+        plain = bytes.fromhex("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51")
+        secret = encrypt_cbc(plain, key, bytes(range(16)))
+        self.assertEqual(secret[:32].hex(), "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2")
+        self.assertEqual(decrypt_cbc(secret, key, bytes(range(16))), plain)
+
+    def test_wrong_key_or_length_is_refused(self):
+        secret = encrypt_cbc(b"hello", b"k" * 16, b"i" * 16)
+        for args in ((secret, b"x" * 16, b"i" * 16), (secret[:-1], b"k" * 16, b"i" * 16), (b"", b"k" * 16, b"i" * 16), (secret, b"k", b"i" * 16)):
+            with self.assertRaises(ValueError):
+                decrypt_cbc(*args)
+
+
+class FakeWeb:
+    """假的 gateway：網址裡有哪個關鍵字就回哪一頁。"""
+    lookup_workers = 1
+
+    def __init__(self, **pages):
+        self.pages, self.asked = pages, []
+
+    def log(self, _msg):
+        pass
+
+    def map(self, fn, items):
+        return [fn(self, i) for i in items]
+
+    def get(self, url, *, kind="page", extra_headers=None, **_kw):
+        self.asked.append((url, kind, extra_headers))
+        body = next((v for k, v in self.pages.items() if k in url), None)
+        if callable(body):
+            body = body(url)
+        text = "" if body is None else body if isinstance(body, str) else json.dumps(body)
+        return SimpleNamespace(status_code=404 if body is None else 200, text=text, content=text.encode(), json=lambda: json.loads(text))
+
+
+def packed_images(page: int, total: int) -> str:
+    """chapterimage.ashx 的回應：問的那頁和下一頁（最後一頁只有一張）。"""
+    names = ",".join(f'"/{p}_9{p}.jpg"' for p in (page, page + 1) if p <= total)
+    js = ("0 1(){0 2=77;0 3=\\'abc\\';0 4=\"https://img/1/77\";0 5=[" + names + "];6 5}")
+    return "eval(function(p,a,c,k,e,d){e=function(c){return c};return p;}('" + js + "',62,7,'var|dm5imagefun|cid|key|pix|pvalue|return'.split('|'),0,{}))"
+
+
+class MangabzTest(unittest.TestCase):
+    CFG = SiteRegistry(ROOT / "sites")
+    CFG.load()
+    CFG = CFG.sites["mangabz"]
+    COMIC = """<img class="detail-info-cover" src="https://c/1.jpg"/><p class="detail-info-title">   咒術回戰</p>
+        <p class="detail-info-content">尋找大秘寶“ONE<a class="fold_open">[+展開]</a><span style="display:none">E PIECE”的故事 <a class="fold_close">[-折疊]</a></span></p>
+        <div id="chapterlistload"><a class="detail-list-form-item" href="/m2/">第270話 試看版   <span>（19P）</span></a>
+        <a class="detail-list-form-item" href="/m1/">第1話<span>（53P）</span></a></div>"""
+    CHAPTER = """<p class="top-title"><a href="/266bz/"></a>第1話</p><script>var MANGABZ_MID=266; var MANGABZ_CID=77; var MANGABZ_IMAGE_COUNT=5;
+        var MANGABZ_VIEWSIGN="s1"; var MANGABZ_VIEWSIGN_DT="2026-12-25 01:10:33";</script>"""
+
+    def test_comic_page_gives_everything_at_once(self):
+        gw = FakeWeb(**{"/266bz/": self.COMIC, "/m1/": self.CHAPTER})
+        r = mangabz.list_chapters(gw, self.CFG, "https://mangabz.com/266bz/")
+        self.assertEqual((r.comic_title, [(c.title, c.url) for c in r.chapters]), (
+            "咒術回戰", [("第270話 試看版", "https://mangabz.com/m2/"), ("第1話", "https://mangabz.com/m1/")]))
+        self.assertEqual(r.about, About("尋找大秘寶“ONE PIECE”的故事", "https://c/1.jpg"))
+        self.assertEqual(len(gw.asked), 1)
+        self.assertEqual(len(mangabz.list_chapters(gw, self.CFG, "https://mangabz.com/m1/").chapters), 2, "貼某一話的網址也可以")
+
+    def images(self, have=frozenset(), answer=None):
+        asked = []
+
+        def ashx(url):
+            page = int(re.search(r"page=(\d+)", url).group(1))
+            asked.append(page)
+            return (answer or (lambda p: packed_images(p, 5)))(page)
+        urls = mangabz.resolve(FakeWeb(ashx=ashx, **{"/m77/": self.CHAPTER}), self.CFG, "https://mangabz.com/m77/", have)
+        return [re.search(r"/(\d+)_", u).group(1) if u else "" for u in urls], urls.expected, asked
+
+    def test_asks_every_other_page(self):
+        self.assertEqual(self.images(), (["1", "2", "3", "4", "5"], 5, [1, 3, 5]))
+
+    def test_asks_only_for_missing_pages(self):
+        self.assertEqual(self.images(frozenset({1, 2, 3, 5})), (["", "", "", "4", ""], 5, [4]))
+
+    def test_one_image_per_answer_still_works(self):
+        pages, expected, _ = self.images(answer=lambda p: packed_images(p, p))
+        self.assertEqual((pages, expected), (["1", "2", "3", "4", "5"], 5))
+
+    def test_never_guesses(self):
+        self.assertEqual(self.images(answer=lambda p: packed_images(1, 5))[:2], ([], 5), "每頁都給同一張：不要")
+        self.assertEqual(self.images(answer=lambda p: "")[:2], ([""] * 5, 5), "問不到就空著，下載後會算沒抓齊")
+        self.assertIsNone(mangabz.resolve(FakeWeb(**{"/m77/": "<html></html>"}), self.CFG, "https://mangabz.com/m77/").expected)
+
+    def test_search_page(self):
+        page = """<ul class="mh-list"><li><div class="mh-item"><a href="/9bz/"><img class="mh-cover" src="https://c/9.jpg"/></a>
+            <h2 class="title"><a href="/9bz/" title="龍珠革命">龍珠革命</a></h2><p class="chapter"><a href="/m5/">第30話 </a></p></div></li></ul>"""
+        hit, = mangabz.parse_search(page)
+        self.assertEqual((hit.title, hit.url, hit.cover, hit.sure), ("龍珠革命", "https://mangabz.com/9bz/", "https://c/9.jpg", False))
+        self.assertEqual(mangabz.parse_search('<ul class="mh-list"></ul>'), [])
+        with self.assertRaises(OSError):
+            mangabz.parse_search("<html>改版了</html>")
+
+    def test_urls(self):
+        for url, ok in (("https://mangabz.com/266bz/", True), ("http://www.mangabz.com/m374992/", True), ("https://mangabz.com/search?title=a", False)):
+            self.assertEqual(self.CFG.matches(url), ok, url)
+
+
+class CopymangaTest(unittest.TestCase):
+    KEY, IV = "0p0zzpvv.nmn.oop", "HYvWdLF24gtrQ8KD"
+    CFG = SiteRegistry(ROOT / "sites")
+    CFG.load()
+    CFG = CFG.sites["copymanga"]
+
+    def lock(self, data) -> str:
+        return self.IV + encrypt_cbc(json.dumps(data, ensure_ascii=False).encode(), self.KEY.encode(), self.IV.encode()).hex()
+
+    def comic(self, **groups):
+        page = f"""<div class="comicParticulars-left-img"><img data-src="https://c/1.jpg"></div>
+            <div class="comicParticulars-title-right"><h6 title="海贼王">海贼王</h6></div><span id="dnt" value="9"></span>
+            <p class="intro">拥有财富、名声、权力</p><script>var ccz = '{self.KEY}';</script>"""
+        data = {"groups": {k: {"name": n, "chapters": [{"name": t, "id": i, "type": 1} for t, i in c]} for k, (n, c) in groups.items()}}
+        return FakeWeb(**{"/chapters": {"results": self.lock(data)}, "/comic/": page})
+
+    def test_comic(self):
+        gw = self.comic(default=("默認", [("1卷", "a"), ("第1話", "b"), ("第2話", "c")]), other=("其他版本", [("第1話", "d")]))
+        r = copymanga.list_chapters(gw, self.CFG, "https://www.2025copy.com/comic/haizeiwang")
+        base = "https://www.2026copy.com/comic/haizeiwang"
+        self.assertEqual([(c.title, c.url) for c in r.chapters], [
+            ("第2話", f"{base}/chapter/c"), ("第1話", f"{base}/chapter/b"), ("1卷", f"{base}/chapter/a"), ("其他版本 第1話", f"{base}/chapter/d")])
+        self.assertEqual((r.comic_title, r.about), ("海贼王", About("拥有财富、名声、权力", "https://c/1.jpg")))
+        self.assertEqual([(u, k, h) for u, k, h in gw.asked], [
+            (base, "page", None), ("https://www.2026copy.com/comicdetail/haizeiwang/chapters", "part", {"dnts": "9"})],
+            "舊網址換成現在的；兩個請求算同一次瀏覽")
+
+    def test_images_follow_the_list_not_the_file_names(self):
+        names = ["1796886198230005", "1796886202000007", "1796886205840002"]        # 最後三位像頁碼，其實是打亂的
+        urls = [f"https://img/{n}.jpg.c1500x.jpg" for n in names]
+        page = f"<script>var cct = '{self.KEY}'; var contentKey = '{self.lock([{'url': u} for u in urls])}';</script>"
+        got = copymanga.resolve(FakeWeb(**{"/chapter/": page}), self.CFG, "https://www.2026copy.com/comic/x/chapter/y")
+        self.assertEqual((list(got), got.expected), (urls, 3))
+
+    def test_changed_page_gives_nothing_instead_of_garbage(self):
+        secret = self.lock([{"url": "https://img/1.jpg"}])
+        for page in ("", "<html>請登入</html>", f"var k = 'aaaaaaaaaaaaaaaa'; var c = '{secret}';"):
+            got = copymanga.resolve(FakeWeb(**{"/chapter/": page}), self.CFG, "https://www.2026copy.com/comic/x/chapter/y")
+            self.assertEqual((list(got), got.expected), ([], None))
+        gw = self.comic(default=("默認", []))
+        gw.pages["/chapters"] = {"code": 210}
+        self.assertEqual(copymanga.list_chapters(gw, self.CFG, "https://www.2026copy.com/comic/x").chapters, [])
+
+    def test_search(self):
+        data = {"results": {"list": [{"name": "灌籃高手", "alias": "灌篮高手,SLAM DUNK", "path_word": "gl", "cover": "https://c/g.jpg"},
+                                     {"name": "新暗行御史", "alias": None, "path_word": "x"}]}}
+        hits = copymanga.parse_search(data, "slam dunk", "https://h")
+        self.assertEqual([(h.title, h.url, h.cover, h.sure) for h in hits], [
+            ("灌籃高手", "https://h/comic/gl", "https://c/g.jpg", True), ("新暗行御史", "https://h/comic/x", "", False)])
+
+    def test_chapter_url_knows_its_comic(self):
+        gw = FakeWeb()
+        self.assertEqual(copymanga.comic_of(gw, self.CFG, "https://www.2025copy.com/comic/x-y/chapter/12-ab"), "https://www.2026copy.com/comic/x-y")
+        for other in ("https://www.dm5.com/m1/", "https://a.com/comic/x/chapter/1", "https://www.2026copy.com/comic/x"):
+            self.assertEqual(copymanga.comic_of(gw, self.CFG, other), "")
+        self.assertEqual(gw.asked, [], "不用連網")
+
+    def test_settings(self):
+        self.assertEqual(self.CFG.page_interval, 10)
+        for url, ok in (("https://www.2026copy.com/comic/a", True), ("https://www.2027copy.com/comic/a", True), ("https://www.2026copy.com/rank", False)):
+            self.assertEqual(self.CFG.matches(url), ok, url)
+
+
+class Dm5SearchTest(unittest.TestCase):
+    def test_missing_search_page_means_no_results(self):
+        cfg = SiteConfig.from_dict("dm5", {"name": "DM5"})
+        self.assertEqual(dm5.search(FakeWeb(), cfg, "東京食屍鬼"), [])
+
+
+class IntervalTest(unittest.TestCase):
+    def test_pages_are_spaced_but_images_and_parts_are_not(self):
+        gate, stop, at = SiteGate(lambda _k: 4, lambda: 0.4), threading.Event(), time.monotonic()
+        for kind, low, high in (("page", 0, .2), ("part", 0, .2), ("image", 0, .2), ("page", .38, .8), ("page", .78, 1.4)):
+            with gate.slot(kind, stop):
+                self.assertTrue(low <= time.monotonic() - at < high, (kind, time.monotonic() - at))
+        self.assertGreater(gate.page_wait(), 0)
+        self.assertEqual(gate.hold_left(), 0, "不是網站忙線")
+
+    def test_stopping_does_not_wait_for_the_interval(self):
+        gate, stop = SiteGate(lambda _k: 4, lambda: 60), threading.Event()
+        with gate.slot("page", stop):
+            pass
+        threading.Timer(0.1, stop.set).start()
+        at = time.monotonic()
+        with self.assertRaises(Cancelled):
+            with gate.slot("page", stop):
+                pass
+        self.assertLess(time.monotonic() - at, 2)
+
+
+class IntroTextTest(unittest.TestCase):
+    def test_folded_text_is_joined_without_the_doubled_letter(self):
+        fold = '<p class="c">的小孩莫奇<a class="fold_open">[+展开]</a><span>奇。D.路飞\n 传说开始了<a class="fold_close">[-折叠]</a></span></p>'
+        self.assertEqual(pick_intro(fold, (".c",)), "的小孩莫奇。D.路飞\n传说开始了")
+        self.assertEqual(pick_intro(fold.replace("奇。", "。"), (".c",)), "的小孩莫奇。D.路飞\n传说开始了", "沒有重複的就不要刪")
+
+    def test_placeholder_is_not_a_summary(self):
+        for text in ("暂无简介", "暫無說明。", " \n ", "無"):
+            self.assertEqual(pick_intro(f'<p class="c">{text}</p>', (".c",)), "", text)
+        for text, want in (("欢迎观看漫画黄泉的使者", ""), ("欢迎观看LV999的村民漫画：村民=最弱？", "村民=最弱？"), ("他說歡迎觀看：這部", "他說歡迎觀看：這部")):
+            self.assertEqual(pick_intro(f'<p class="c">{text}</p>', (".c",)), want)
+        self.assertEqual(pick_intro('<meta name="description" content="說故事">', (".c", "meta[name='description']")), "說故事")
+
+
+class IntroBookTest(Case):
+    def test_remembers_what_was_asked(self):
+        b = IntroBook(self.dir / "i.json")
+        self.assertTrue(b.wants("a"))
+        self.assertTrue(b.put("a", "說明", "甲站", True))
+        self.assertFalse(b.put("a", ""), "這次沒抓到，不要把有的清掉")
+        b.put("b", "")
+        b.save()
+        b = IntroBook(self.dir / "i.json")
+        self.assertEqual((b.text("a"), b.source("a"), b.wants("a"), b.wants("b")), ("說明", ("甲站", True), False, False))
+        b._all["b"]["tried"] -= 31 * 86400
+        self.assertTrue(b.wants("b"), "一個月後再問一次")
+
+    def test_removed_by_the_user_stays_removed(self):
+        b = IntroBook(self.dir / "i.json")
+        b.put("a", "別部的說明")
+        b.remove("a")
+        self.assertFalse(b.put("a", "別部的說明"))
+        self.assertEqual((b.text("a"), b.wants("a")), ("", False))
+        b.allow("a")
+        self.assertTrue(b.put("a", "對的說明"), "自己按抓說明就可以")
+        b.copy("a", "new")
+        b.keep_only({"new"})
+        self.assertEqual((b.text("a"), b.text("new")), ("", "對的說明"))
+
+
+PLUGIN = """
+def about(gw, cfg, url):
+    from core.parser_engine import About, pick_intro
+    r = gw.get(url)
+    if r.status_code != 200:
+        raise OSError(f"HTTP {r.status_code}")
+    n = int(url.rsplit("/", 1)[1])
+    return About("" if n == 3 else f"第{n}部的說明", f"{cfg.base_url}/i/{n}/1.jpg")
+"""
+
+
+class IntroCase(ManageCase):
+    def setUp(self):
+        super().setUp()
+        with open(self.dir / "plugins" / "fakeplug.py", "a", encoding="utf-8") as f:
+            f.write(textwrap.dedent(PLUGIN))
+        self.site.comics = {1: 3, 2: 5, 3: 1}
+
+    def find(self, *todo, sites=None, pause=0.0):
+        cfg = self.w.registry.sites["fake"]
+        policy = HttpPolicy(backoff_base=0.01)
+        f = IntroFinder([(rid, title, url, cfg if url else None) for rid, title, url in todo], sites or [cfg], policy, self.w.dl.gate_of, pause=pause)
+        got = []
+        f.found.connect(lambda *a: got.append(a))
+        f.start()
+        self.pump(f.isFinished)
+        f.wait()
+        return got
+
+
+class IntroFinderTest(IntroCase):
+    def test_own_site_first_then_exact_title(self):
+        self.site.search = {"龙珠": [(2, "龍珠超"), (1, "龍珠")], "漫画三": [(2, "漫畫三")]}
+        self.assertEqual(self.find(("u1", "隨便", self.url(1)), ("d2", "龙珠", ""), ("d4", "找不到的", "")), [
+            ("u1", "第1部的說明", "假站", False), ("d2", "第1部的說明", "假站", True), ("d4", "", "", False)])
+
+    def test_similar_title_is_not_enough(self):
+        self.site.search = {"龙珠": [(2, "龍珠超")]}
+        self.assertEqual(self.find(("d", "龍珠", "")), [("d", "", "", False)])
+
+    def test_dead_site_is_left_alone_and_not_remembered_as_empty(self):
+        self.site.comics = {n: 500 for n in range(1, 9)}
+        self.assertEqual(self.find(*((f"u{n}", "a", self.url(n)) for n in range(1, 9))), [])
+        self.assertLessEqual(len(set(self.site.listed)), 3, "連續 3 部失敗就不再敲門")
+
+    def test_quiet_sites_and_traditional_first(self):
+        def site(key, **kw):
+            return SiteConfig.from_dict(key, {"name": key, "image_plugin": "fakeplug", **kw})
+        with mock.patch("core.intros.is_simplified", lambda c: c.key == "simp"):
+            f = IntroFinder([], [site("slow", page_interval=10), site("simp"), site("trad")], HttpPolicy(), None)
+        self.assertEqual([c.key for c in f.sites], ["trad", "simp", "slow"])
+
+
+class IntroPageTest(IntroCase):
+    def test_new_comic_gets_its_summary_with_the_cover(self):
+        w = self.w
+        self.parse(1)
+        self.pump(lambda: w.hero.intro.text() == "第1部的說明")
+        self.assertFalse(w.hero.intro.isHidden())
+        self.assertEqual(w.intros.source(self.url(1)), ("假站", False))
+        self.assertEqual(self.site.listed.count(1), 2, "章節一次、封面和說明一次")
+        self.parse(3)
+        self.assertTrue(w.hero.intro.isHidden(), "沒有說明的不留空位，也不會留著上一部的")
+
+    def test_everything_on_the_shelf_gets_one_in_the_background(self):
+        w = self.w
+        self.site.search = {"漫画2": [(2, "漫畫2")]}
+        for name in ("漫畫2", "沒人知道的"):
+            (self.dir / "Comic" / name / "001").mkdir(parents=True)
+            (self.dir / "Comic" / name / "001" / "001.jpg").write_bytes(JPG)
+        w.shelf.add({"title": "甲", "url": self.url(1), "path": "", "time": "2"})
+        w._add_folders([self.dir / "Comic" / "漫畫2", self.dir / "Comic" / "沒人知道的"])
+        with mock.patch("core.intros.PAUSE", 0.0):
+            w._find_intros()
+            self.pump(lambda: w._intro_finder is None)
+        ids = {r["title"]: r.get("url") or r["path"] for r in w.shelf.all()}
+        self.assertEqual([w.intros.text(ids[t]) for t in ("甲", "漫畫2", "沒人知道的")], ["第1部的說明", "第2部的說明", ""])
+        self.assertEqual(w.intros.source(ids["漫畫2"]), ("假站", True))
+        self.assertEqual(w.shelf.get(ids["漫畫2"])["url"], "", "只借說明，不會自己幫它換網站")
+        n = self.site.requests
+        w._find_intros()
+        self.assertIsNone(w._intro_finder, "找過的不再找")
+        self.assertEqual(self.site.requests, n)
+        self.assertIn("第2部的說明", w.shelf_wall.tip(w.shelf.get(ids["漫畫2"])))
+
+    def test_dialog_remove_and_get_again(self):
+        w = self.w
+        rec = {"title": "甲", "url": self.url(1), "path": "", "time": "2"}
+        w.shelf.add(rec)
+        w.intros.put(self.url(1), "別部的", "假站", True)
+
+        def answer(what):
+            return mock.patch.object(IntroDialog, "exec", lambda d: d._leave(what))
+        with answer("remove"):
+            w._show_intro(rec)
+        self.assertEqual((w.intros.text(self.url(1)), w.intros.wants(self.url(1))), ("", False))
+        self.assertIn("抓說明", [t for t, _ in w._shelf_menu(rec)])
+        w._show_intro(rec)                              # 沒有說明時，選單的「抓說明」
+        self.pump(lambda: w._intro_finder is None)
+        self.assertEqual(w.intros.text(self.url(1)), "第1部的說明")
+        self.assertEqual(w.toast.words.text(), "說明抓好了")
+        with answer("again"):
+            w._show_intro(rec)
+        self.pump(lambda: w._intro_finder is None)
+        self.assertEqual(w.intros.text(self.url(1)), "第1部的說明")
+
+    def test_summary_follows_a_switch(self):
+        w = self.w
+        rec = {"title": "漫畫1", "url": self.url(1), "path": str(self.comic), "time": "2"}
+        w.shelf.add(rec)
+        w.intros.put(self.url(1), "說明", "假站")
+        w._apply_source(rec, {"url": self.url(2), "cfg": w.registry.sites["fake"], "chapters": []})
+        self.assertEqual(w.intros.text(self.url(2)), "說明")
+
+    def test_closing_while_looking(self):
+        w = self.w
+        w.shelf.add({"title": "甲", "url": self.url(1), "path": "", "time": "2"})
+        w.shelf.add({"title": "乙", "url": self.url(2), "path": "", "time": "1"})
+        with mock.patch("core.intros.PAUSE", 60):
+            w._find_intros()
+            self.pump(lambda: w.intros.text(self.url(1)))
+            w.close()
+        self.assertFalse(w.still_busy())
+
+    def test_tip_is_plain_text(self):
+        self.assertEqual(tip("<b>", ""), "&lt;b&gt;")
+        self.assertIn("&lt;script&gt;", tip("a", "<script>"))
+        self.assertLess(len(tip("a", "字" * 5000)), 400)
+
+
+class PageIntervalTest(ManageCase):
+    def test_site_file_controls_every_page(self):
+        w = self.w
+        w.registry.sites["fake"].page_interval = 0.5
+        self.parse(1)
+        self.select("第1話", "第2話")
+        w._on_download()
+        self.finish()
+        pages = [t for t, p in self.site.times if p.startswith("/c/")]
+        self.assertGreater(pages[1] - pages[0], 0.45)
+        self.assertEqual(len(self.pages()), 10)
+
+
+del ManageCase, IntroCase
+if __name__ == "__main__":
+    unittest.main()

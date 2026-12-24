@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, replace
+from urllib.parse import urlsplit
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
@@ -20,7 +21,9 @@ from gui.widgets import EDGE, ElidedLabel, Toggle, UrlBar, button, choices, labe
 
 
 def site_domain(cfg: SiteConfig) -> str:
-    """從網址規則看出網域，給人看的，例如 (8comic|comicabc)\\.com/… → 8comic.com；看不出來就顯示原本的規則。"""
+    """網域，給人看的。設定檔有寫 base_url 就用它；沒有就從網址規則看，例如 (8comic|comicabc)\\.com/… → 8comic.com。"""
+    if host := urlsplit(cfg.base_url or "").netloc:
+        return host.removeprefix("www.")
     first = (cfg.url_patterns or [""])[0]
     m = re.search(r"([\w-]+)(?:\|[\w|-]+)?\)?((?:\.[A-Za-z]{2,})+)", first.replace("\\.", "."))
     return m.group(1) + m.group(2) if m else first
@@ -151,6 +154,10 @@ class SettingsPages:
             h.addWidget(stepper(getattr(sp, field), lambda n, k=cfg.key, f=field: self._set_speed(k, **{f: n}),
                                 low=low, high=high))
             rows.addLayout(h)
+        if cfg.page_interval:
+            why = _note("")
+            put(why, "這個網站規定讀網頁至少隔 {n} 秒，所以每話之間最少也會隔這麼久。", n=round(cfg.page_interval))
+            rows.addWidget(why)
         body.setVisible(cfg.enabled)            # 關掉的網站收起來，只留開關
         switch.toggled.connect(body.setVisible)
         box.addWidget(body)
