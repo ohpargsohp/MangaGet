@@ -1,0 +1,29 @@
+Third-party software bundled with MangaKit
+==========================================
+
+MangaKit itself is released under the MIT License (see LICENSE.txt).
+The packages below keep their own licenses. License files shipped with
+each package are in the folders next to this file.
+
+Python 3.14.3 - PSF License
+PySide6 6.11.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+PySide6-Essentials 6.11.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+PySide6-Addons 6.11.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+shiboken6 6.11.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+requests 2.32.5 - Apache-2.0
+urllib3 2.6.3 - MIT
+certifi 2026.2.25 - MPL-2.0
+charset-normalizer 3.4.5 - MIT
+idna 3.11 - BSD-3-Clause
+beautifulsoup4 4.15.0 - MIT License
+soupsieve 2.8.4 - MIT
+typing_extensions 4.15.0 - PSF-2.0
+PyYAML 6.0.3 - MIT
+pyinstaller 6.21.0 - GPLv2-or-later with a special exception which allows to use PyInstaller to build
+
+PySide6 / Qt for Python is used under the LGPLv3. Its libraries are included
+unmodified as separate files in _internal/PySide6 and _internal/shiboken6, so you
+can replace them with your own build.
+  License text: PySide6\LGPL-3.0.txt and PySide6\GPL-3.0.txt
+  Source code:  https://code.qt.io/cgit/pyside/pyside-setup.git/
+                https://download.qt.io/official_releases/QtForPython/

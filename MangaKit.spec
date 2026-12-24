@@ -43,6 +43,7 @@ core_imports = [
     "core.site_registry",
     "core.task_store",
     "core.updates",
+    "core.version",
 ]
 
 all_hidden_imports = core_imports + dynamic_plugins
@@ -56,6 +57,25 @@ if not dynamic_plugins:
         f"[MangaKit.spec] 錯誤：{plugin_dir} 下掃不到任何 plugin。"
         "若這不是預期行為，請檢查 spec 是否被移動或目錄結構是否變更。"
     )
+
+# ---- 瘦身（v20）：PyInstaller 會把「可能有關」的都收進來，這裡拿掉確定用不到的 ----
+# 別的套件「有裝就順便用」的選用相依。網頁一律用 html.parser 解析，連線用 Python 內建的 ssl。
+UNUSED_MODULES = ["lxml", "cryptography", "OpenSSL", "cffi", "pycparser", "setuptools", "pkg_resources", "tkinter",
+                  "PySide6.QtNetwork"]
+# 只用到 QtCore、QtGui、QtWidgets、QtSvg。3D、QML、PDF、虛擬鍵盤和 Qt 自己的網路功能都沒用到
+UNUSED_LIBS = ("opengl32sw", "d3dcompiler", "qt6quick", "qt6qml", "qt6pdf", "qt6opengl", "qt6network", "qtnetwork",
+               "qt6virtualkeyboard", "libcrypto-3-x64", "libssl-3-x64", "qdirect2d", "qtiff", "qpdf")
+UNUSED_PLUGINS = ("tls", "networkinformation", "generic", "platforminputcontexts")
+
+
+def unused_file(dest: str) -> bool:
+    parts = dest.replace("\\", "/").lower().split("/")
+    if parts[-1].startswith(UNUSED_LIBS):
+        return True
+    if "plugins" in parts and parts[-2] in UNUSED_PLUGINS:
+        return True
+    return parts[-1].endswith(".qm") and parts[-1] != "qtbase_zh_tw.qm"      # Qt 自己的文字只需要繁中，英文內建
+
 
 a = Analysis(
     [str(ROOT / "main.py")],
@@ -71,10 +91,14 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=UNUSED_MODULES,
     noarchive=False,
     optimize=0,
 )
+before = len(a.binaries) + len(a.datas)
+a.binaries = [x for x in a.binaries if not unused_file(x[0])]
+a.datas = [x for x in a.datas if not unused_file(x[0])]
+print(f"[MangaKit.spec] 拿掉 {before - len(a.binaries) - len(a.datas)} 個用不到的檔案")
 pyz = PYZ(a.pure)
 
 exe = EXE(

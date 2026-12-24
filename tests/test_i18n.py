@@ -123,12 +123,14 @@ class SwitchTest(Case):
         url = self.site.url
         for i in range(4):
             w.bookmarks.add({"title": f"B{i}", "url": f"{url}/m/{i}", "time": "2026-12-01 10:00:00"})
-        w.history.add({"title": "H", "url": f"{url}/m/9", "chapters": 3, "path": str(self.dir), "time": "2026-12-01 10:00:00"})
+        w.history.add({"title": "H", "url": f"{url}/m/9", "chapters": 3, "path": str(self.dir / "x"), "time": "2026-12-01 10:00:00"})
         old, new = Chapter("Ch1", "/c/1"), Chapter("Ch2", "/c/2")
         for i in (0, 1):
             w.updates.record(f"{url}/m/{i}", [old])
         w.updates.record(f"{url}/m/0", [new, old])
         w.updates.fail(f"{url}/m/2", "HTTP 500")
+        w._refresh_history()
+        self.pump(lambda: w.saved.get(self.dir / "x"))      # 話數是背景數的，等它數完再比文字
         w._refresh_history()
         w._refresh_bookmarks()
         cfg = w.registry.sites["fake"]

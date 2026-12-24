@@ -107,6 +107,17 @@ def parse_chapter_list(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResul
     return _parse_html_list(cfg, resp.text, url, debug)
 
 
+def reading_order(chapters: list[Chapter]) -> list[Chapter]:
+    """
+    把網站的章節清單排成「從第 1 話開始」。網站幾乎都是新的在前，番外也已經插在對的位置，
+    所以整串倒過來就好，不要自己照號碼重排；只有號碼明顯越來越大時（舊的在前）才維持原樣。
+    """
+    numbers = [m and float(m.group()) for m in (re.search(r"\d+(?:\.\d+)?", c.title) for c in chapters)]
+    pairs = [(a, b) for a, b in zip(numbers, numbers[1:]) if a is not None and b is not None]
+    old_first = sum(a < b for a, b in pairs) > sum(a > b for a, b in pairs)
+    return list(chapters) if old_first else chapters[::-1]
+
+
 def get_chapter_downloader(cfg: SiteConfig):
     """
     若站台 plugin 提供 download_chapter（整話委派給外部下載器的通用機制），

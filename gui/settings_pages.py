@@ -85,11 +85,19 @@ class SettingsPages:
             button("開啟", lambda: self._open_folder(self.download_root)),
             button("變更", self._on_change_root))
         row("同時下載幾部漫畫", "建議 1–3。", stepper(self._concurrent, self._set_concurrent))
+        row("下載順序", "一次選很多話時，先抓哪邊。從第 1 話開始的話，抓到一半就能先看。",
+            choices(((True, "從第 1 話"), (False, "從最新的")),
+                    bool(self._settings.get("oldest_first", True)), self._set_oldest_first))
         row("自動檢查書籤更新", "打開程式時檢查，之後每 6 小時一次。關閉後仍可在書籤頁手動檢查。",
             Toggle(bool(self._settings.get("auto_check", True)), self._set_auto_check, "自動檢查書籤更新"))
         row("外觀", "晚上用深色比較不刺眼。",
             choices((("system", "跟隨系統"), ("light", "淺色"), ("dark", "深色")),
-                    self._settings.get("theme", "system"), self._set_theme), last=True)
+                    self._settings.get("theme", "system"), self._set_theme))
+        row("自動檢查 MangaKit 新版", "每天最多問 GitHub 一次。有新版只會提醒，不會自己下載。",
+            Toggle(bool(self._settings.get("version_check", True)), self._set_version_check, "自動檢查 MangaKit 新版"))
+        self.version_hint = _note("")
+        self.version_btn = button("", self._on_version_clicked)
+        row("版本", self.version_hint, self.version_btn, last=True)
 
         v.addSpacing(16)
         v.addWidget(label("各網站的開關與速度", "h3"))
@@ -172,6 +180,16 @@ class SettingsPages:
         self._save_settings()
         self._log(tr("{site}：同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒",
                      site=key, **asdict(sp)))
+
+    def _set_oldest_first(self, on: bool) -> None:
+        self._settings["oldest_first"] = on         # 只影響之後按「下載」的，已經在清單裡的不動
+        self._save_settings()
+
+    def _set_version_check(self, on: bool) -> None:
+        self._settings["version_check"] = on
+        self._save_settings()
+        if on:
+            self._auto_check_version()
 
     def _set_auto_check(self, on: bool) -> None:
         self._settings["auto_check"] = on

@@ -1,0 +1,75 @@
+"""
+tools/release.py — 打包成發布用的 zip（只在 Windows 上執行）
+
+    python tools/release.py
+
+做四件事：用 MangaKit.spec 打包、放進授權檔、把打包好的程式真的打開來檢查、壓成 dist/MangaKit-vNN-windows-x64.zip。
+自己的電腦和 GitHub 自動打包（.github/workflows/windows.yml）用的是同一支，做出來才會一樣。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from core import VERSION  # noqa: E402
+
+APP = ROOT / "dist" / "MangaKit"
+ZIP = ROOT / "dist" / f"MangaKit-v{VERSION}-windows-x64.zip"
+
+
+def build() -> None:
+    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", str(ROOT / "MangaKit.spec")],
+                   cwd=ROOT, check=True)
+    shutil.copy2(ROOT / "LICENSE", APP / "LICENSE.txt")
+    shutil.copytree(ROOT / "licenses", APP / "licenses", dirs_exist_ok=True)
+
+
+def try_it() -> None:
+    """在暫存資料夾打開一份，過幾秒還活著、日誌沒有問題才算數。少打包一個檔案，這裡就會抓到。"""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        copy = Path(tmp) / "MangaKit"
+        shutil.copytree(APP, copy)
+        (copy / "settings.json").write_text(
+            json.dumps({"language": "zh", "auto_check": False, "version_check": False}), encoding="utf-8")
+        p = subprocess.Popen([str(copy / "MangaKit.exe")])
+        time.sleep(12)
+        code = p.poll()
+        p.kill()
+        p.wait()
+        log = copy / "mangakit.log"
+        text = log.read_text(encoding="utf-8") if log.exists() else ""
+        if code is not None:
+            raise SystemExit(f"打包好的程式自己關掉了，結束碼 {code}\n{text}")
+        bad = [line for line in text.splitlines() if any(k in line for k in ("[WARNING]", "[ERROR]", "[CRITICAL]"))]
+        if bad or f"MangaKit v{VERSION} 啟動" not in text or "載入站台設定: dm5" not in text:
+            raise SystemExit("打包好的程式打得開，但日誌有問題：\n" + text)
+        print("打開檢查：正常")
+
+
+def pack() -> None:
+    ZIP.unlink(missing_ok=True)
+    with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for f in sorted(APP.rglob("*")):
+            if f.is_file():
+                z.write(f, Path("MangaKit") / f.relative_to(APP))
+    digest = hashlib.sha256(ZIP.read_bytes()).hexdigest()
+    print(f"{ZIP.name}  {ZIP.stat().st_size / 1e6:.1f} MB\nSHA-256 {digest}")
+    ZIP.with_suffix(".zip.sha256").write_text(f"{digest}  {ZIP.name}\n", encoding="ascii")
+
+
+if __name__ == "__main__":
+    if sys.platform != "win32":
+        raise SystemExit("只能在 Windows 上打包")
+    build()
+    try_it()
+    pack()

@@ -152,7 +152,7 @@ class HttpGateway:
     def __init__(self, policy: HttpPolicy | None = None, logger: Callable[[str], None] | None = None,
                  cancel: threading.Event | None = None, gate: SiteGate | None = None):
         """
-        gate：這個網站的閘門（總上限、暫停）；沒給就不限制，例如讀章節清單、抓封面。
+        gate：這個網站的閘門（總上限、暫停）；沒給就不限制，例如問 GitHub 有沒有新版。
 
         cancel：設定後，等待重試中的請求會立刻放棄，也不再發新的請求（丟 Cancelled）。
 

@@ -186,7 +186,7 @@ class _TaskRunner(QRunnable):
                 t.cur_chapter_title = chapter.title
                 t.cur_done = t.cur_total = 0
                 folder = chapter_store.pick_folder(
-                    t.out_dir, _safe(chapter.title), chapter.url, used)
+                    t.out_dir, chapter_store.safe_name(chapter.title), chapter.url, used)
 
                 if chapter_store.is_complete(folder):
                     self._say("跳過已下載: {title}", title=chapter.title)
@@ -528,12 +528,6 @@ def _brief(pages: list[int]) -> list:
     return pages[:10] + ["…"] * (len(pages) > 10)
 
 
-def _safe(name: str) -> str:
-    for ch in '\\/:*?"<>|':
-        name = name.replace(ch, "_")
-    return name.strip() or "untitled"
-
-
 def _guess_ext(url: str, content_type: str) -> str:
     lower = url.lower()
     for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
@@ -566,11 +560,12 @@ class DownloadManager(QObject):
         return self.site_speed.get(site_key, self.default_speed)
 
     def gate_of(self, site_key: str) -> SiteGate:
+        """這個網站的閘門。讀章節、檢查書籤、抓封面也用同一個；會從背景執行緒呼叫，所以用 setdefault。"""
         if site_key not in self._gates:
             def limit(kind: str) -> int:
                 speed = self.speed_of(site_key)
                 return speed.images if kind == "image" else speed.lookups
-            self._gates[site_key] = SiteGate(limit)
+            self._gates.setdefault(site_key, SiteGate(limit))
         return self._gates[site_key]
 
     def set_max_concurrent(self, n: int) -> None:

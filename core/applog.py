@@ -16,6 +16,8 @@ import traceback
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from . import VERSION
+
 _logger: logging.Logger | None = None
 
 
@@ -72,7 +74,7 @@ def init_logging(base_dir: Path) -> logging.Logger:
 
     _enable_crash_dump(base_dir, logger)
 
-    logger.info("==== MangaKit 啟動，日誌檔: %s ====", log_path)
+    logger.info("==== MangaKit v%s 啟動，日誌檔: %s ====", VERSION, log_path)
     _logger = logger
     return logger
 

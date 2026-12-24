@@ -34,7 +34,8 @@ class _Job(QRunnable):
         super().__init__()
         # 獨立 gateway（requests.Session 不能跨執行緒共用）；封面是裝飾，失敗不重試
         self.gw = HttpGateway(replace(store.gw.policy, timeout=10.0, max_retry=1), logger=store.gw.log,
-                              cancel=store.gw.cancel)
+                              cancel=store.gw.cancel,
+                              gate=store.gate_of(cfg.key) if store.gate_of and cfg else None)
         self.store, self.url, self.cfg, self.local_dir = store, url, cfg, local_dir
 
     def run(self) -> None:
@@ -98,8 +99,9 @@ class CoverStore(QObject):
     """主執行緒用的封面倉庫。ready 發出時，重畫用到該網址的地方即可。"""
     ready = Signal(str)
 
-    def __init__(self, cache_dir: Path, gw: HttpGateway, registry, parent=None):
+    def __init__(self, cache_dir: Path, gw: HttpGateway, registry, parent=None, gate_of=None):
         super().__init__(parent)
+        self.gate_of = gate_of
         self.dir, self.gw, self.registry = Path(cache_dir), gw, registry
         self.bridge = _Bridge(self)
         self.bridge.done.connect(self._on_done, Qt.QueuedConnection)

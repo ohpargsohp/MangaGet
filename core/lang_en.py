@@ -283,6 +283,32 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "  response(前500字): {body}": "  response (first 500 characters): {body}",
     "  unpacked(前500字): {body}": "  unpacked (first 500 characters): {body}",
 
+    # ---------- v20：新版、順序、硬碟上的話數 ----------
+    "有新版 v{n}": "v{n} is available",
+    "開啟下載頁面": "Open the download page",
+    "MangaKit 有新版 v{n}": "MangaKit v{n} is available",
+    "版本": "Version",
+    "目前是 v{n}。": "You have v{n}.",
+    "目前是 v{n}。正在檢查…": "You have v{n}. Checking…",
+    "目前是 v{n}，已經是最新版。": "You have v{n}, the latest version.",
+    "目前是 v{n}，最新是 v{latest}。關掉 MangaKit，把新版解壓縮蓋過去就好，書籤和設定都會留著。":
+        "You have v{n}. The latest is v{latest}. Close MangaKit and unzip it over this folder. Your bookmarks and settings stay.",
+    "目前是 v{n}。這次問不到 GitHub，晚點再試。": "You have v{n}. Couldn't reach GitHub. Try again later.",
+    "下載新版": "Get the update",
+    "檢查新版": "Check now",
+    "自動檢查 MangaKit 新版": "Check for MangaKit updates",
+    "每天最多問 GitHub 一次。有新版只會提醒，不會自己下載。":
+        "Asks GitHub at most once a day. It only tells you, and never downloads by itself.",
+    "下載順序": "Download order",
+    "一次選很多話時，先抓哪邊。從第 1 話開始的話，抓到一半就能先看。":
+        "When you pick many chapters. Starting from chapter 1 lets you read while the rest downloads.",
+    "從第 1 話": "Oldest first",
+    "從最新的": "Newest first",
+    "{date}　{n} 話待核對": ("{date} · {n} ch. to check", "{date} · {n} ch. to check"),
+    "{n} 話，{more} 話待核對": ("{n} ch., {more} to check", "{n} ch., {more} to check"),
+    "{date}　沒有檔案": "{date} · no files",
+    "網站忙線，請我們等一下。約 {n} 秒後再試。": "The site is busy and asked us to wait. Try again in about {n} seconds.",
+
     # ---------- 日誌：8comic ----------
     "漫畫頁": "manga page",
     "閱讀頁": "reader page",

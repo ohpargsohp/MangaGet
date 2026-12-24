@@ -15,6 +15,7 @@ v15 起「齊全」也包含每張圖的頭尾都完整。標記內容：
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import time
@@ -26,6 +27,31 @@ from .image_check import HEAD, check_file, looks_like_image
 MARKER = ".done"
 _IMAGE = re.compile(r"^(\d+)\.(jpe?g|png|webp|gif)$", re.IGNORECASE)
 _PART = re.compile(r"^\d+\.\w+\.part$")
+_BAD_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+# Windows 保留給裝置用的名字，不分大小寫，加了副檔名也不行（CON、con.txt）
+_RESERVED = re.compile(r"^(CON|PRN|AUX|NUL|COM\d|LPT\d)(?=\.|$)", re.IGNORECASE)
+
+
+def safe_name(name: str) -> str:
+    """漫畫名、話名 → 可以當資料夾的名字。結尾的句點 Windows 本來就會自己拿掉，這裡先拿掉才會前後一致。"""
+    name = _BAD_CHARS.sub("_", name.strip()).strip()[:240].rstrip(". ")
+    return _RESERVED.sub(r"\1_", name) or "untitled"
+
+
+def count_saved(folder: Path) -> tuple[int, int]:
+    """這部漫畫在硬碟上（確認抓齊幾話, 有資料夾但還沒確認的幾話）。只看標記檔在不在，不讀圖。"""
+    done = other = 0
+    try:
+        with os.scandir(folder) as entries:
+            for d in entries:
+                if d.is_dir():
+                    if os.path.exists(os.path.join(d.path, MARKER)):
+                        done += 1
+                    else:
+                        other += 1
+    except OSError:
+        pass
+    return done, other
 
 
 def scan(folder: Path) -> tuple[set[int], set[int]]:

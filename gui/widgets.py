@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QRectF, QSize, Qt, QVariantAnimation
-from PySide6.QtGui import QFont, QPainter, QPen
+from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget,
     QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QWidget,
@@ -38,8 +38,23 @@ def label(text: str = "", name: str = "") -> QLabel:
 ICON_TINT = {"primary": "on_accent", "soft": "accent_ink", "link": "accent_ink", "heroMain": "#1170b4", "hero": "#ffffff"}
 
 
+class _Seg(QPushButton):
+    """choices() 裡的按鈕。選到的會變粗體，寬度一律照粗體算，否則英文的頭尾會被切掉。"""
+
+    def sizeHint(self):
+        s = super().sizeHint()
+        bold, now = QFont(self.font()), QFont(self.font())
+        bold.setBold(True)
+        now.setBold(False)
+        extra = QFontMetrics(bold).horizontalAdvance(self.text()) - QFontMetrics(now).horizontalAdvance(self.text())
+        s.setWidth(s.width() + max(0, extra) + 2)
+        return s
+
+    minimumSizeHint = sizeHint
+
+
 def button(text: str, slot, *, icon: str = "", name: str = "", tip: str = "") -> QPushButton:
-    b = QPushButton()
+    b = _Seg() if name == "seg" else QPushButton()
     if text:
         put(b, text)
     if name:

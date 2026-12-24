@@ -1,6 +1,6 @@
 # MangaKit
 
-[![Release: v19](https://img.shields.io/badge/Release-v19-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![Release: v20](https://img.shields.io/badge/Release-v20-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -88,7 +88,7 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 2. Unzip it anywhere you like, such as `D:\MangaKit` or a USB stick. Avoid `C:\Program Files`, because the app saves its settings next to itself.
 3. Run `MangaKit.exe`. If Windows shows a blue warning, click **More info → Run anyway**. It appears because the app is not code-signed.
 
-To update, close MangaKit and copy the new version's files over your existing folder. Your settings, bookmarks, and history are kept.
+When a new version is out, a reminder appears near the bottom of the sidebar. Click it to open the download page. To update, close MangaKit and copy the new version's files over your existing folder. Your settings, bookmarks, and history are kept.
 
 **Run from source**
 
@@ -112,12 +112,12 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 
 1. Paste a manga page URL and click **Parse**.
 2. Select chapters: `Shift` for a range, `Ctrl` to add, or drag across them.
-3. Click **Download** and follow progress on the **Tasks** page. Move queued tasks up or down to choose what downloads first.
+3. Click **Download** and follow progress on the **Tasks** page. Chapters download from the first one, so you can start reading early. To get the newest first, change **Download order** in **Settings**. Move queued tasks up or down to choose what downloads first.
 
 ### Using the Bookshelf
 
 - **Open a manga**: Everything you have downloaded is on the **Download** page. Double-click a cover, or point at it and click **Chapters**, to reload its chapters.
-- **See the progress**: The blue line at the bottom of a cover shows how much is downloaded, and the text under the title says how many chapters are left. Both disappear when everything is complete.
+- **See the progress**: The blue line at the bottom of a cover shows how much is downloaded, and the text under the title says how many chapters are left. Once everything is complete, it shows how many chapters are on your disk, even if you moved or deleted some yourself.
 - **More actions**: Right-click a cover for the full menu. With the keyboard, use the arrow keys and `Enter`.
 - **Hidden buttons**: On the **Tasks** page, point at a queued or finished task to open its folder or remove it. Queued tasks can also be moved up or down.
 
@@ -152,6 +152,8 @@ The tests use a fake site on your own computer and never connect to a real one.
 - **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangakit.log`.
 - **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
+- **If the bookshelf says "to check"**: The folders exist, but MangaKit has not confirmed that every page is there. They usually come from very old versions or other tools. Open the manga, select those chapters, and click **Download**. Only missing pages are fetched.
+- **If you want to know your version**: Look at the bottom of the sidebar, or **Version** in **Settings**.
 - **If you report a problem**: Attach both `mangakit.log` and `mangakit_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
 - **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
 - **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Get missing pages** on that row later and it continues with what is left.
@@ -162,7 +164,7 @@ The tests use a fake site on your own computer and never connect to a real one.
 
 ## Privacy & Responsible Use
 
-- **No Account, No Server in Between**: MangaKit has no telemetry and no server of its own. It connects only to the manga sites you use and the servers that host their images. Checking bookmarks for updates connects to those same sites, and you can turn it off.
+- **No Account, No Server in Between**: MangaKit has no telemetry and no server of its own. It connects only to the manga sites you use and the servers that host their images. Checking bookmarks for updates connects to those same sites, and you can turn it off. MangaKit also asks GitHub at most once a day whether there is a new version. It only reads the version number and never downloads by itself, and **Settings** has a switch for that too.
 
 | Data | Where It Stays |
 | :--- | :--- |

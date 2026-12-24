@@ -15,6 +15,8 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+import core.version  # noqa: E402
+core.version.LATEST_API = "http://127.0.0.1:9/"        # 測試時不要真的去問 GitHub
 logging.getLogger("mangakit.fallback").addHandler(logging.NullHandler())      # 測試時不印日誌
 
 JPG = b"\xff\xd8\xff\xe0" + b"\x00\x10JFIF" + bytes(range(1, 200)) * 40 + b"\xff\xd9"

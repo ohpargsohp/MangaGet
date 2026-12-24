@@ -36,6 +36,7 @@ python -m unittest discover -s tests -t .
 | `tests/test_dm5.py` | DM5 三種拿網址的方法、什麼時候換下一種，並數每種情況送出幾次請求 |
 | `tests/test_updates.py` | 書籤更新：怎樣才算新的一話、失敗處理、檢查間隔 |
 | `tests/test_window.py` | 主視窗：任務清單關掉再開、書籤標示、檢查途中關閉 |
+| `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
 
@@ -99,7 +100,7 @@ v6 的「下載到一半視窗消失」正是因為第 2 條路當時沒有做�
 
 ## 對網站溫和（v18 起）
 
-同一個網站的所有任務共用一個 `core/http_gateway.py` 的 `SiteGate`，下載的每個請求都從這裡過：
+同一個網站的所有任務共用一個 `core/http_gateway.py` 的 `SiteGate`，每個請求都從這裡過。v20 起，讀章節清單、檢查書籤、抓封面也走同一個閘門（`dl.gate_of(站台代號)`）；網站正要求暫停時按「解析」，會直接說要等幾秒：
 
 | 狀況 | 程式怎麼做 |
 |------|------------|
@@ -171,6 +172,22 @@ v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不
 漏翻時 `tests/test_i18n.py` 會列出檔名和行號。plugin 可以 `from core.i18n import tr`；沒有對照的文字會原樣顯示，不會出錯。
 改了內建 plugin，記得把舊檔的 SHA-256 加進 `main.py` 的 `_OLD_BUILTIN`，使用者蓋上新版時才會換新。
 
+## 版本、打包與發布（v20 起）
+
+| 檔案 | 負責什麼 |
+|------|----------|
+| `core/__init__.py` | `VERSION`，發布新版時只改這裡 |
+| `core/version.py` | 每天最多問一次 GitHub 最新是第幾版 |
+| `MangaKit.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
+| `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
+| `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
+| `.github/workflows/windows.yml` | 在 GitHub 的 Windows 上做同樣的事 |
+
+發布新版：改 `VERSION` → 推到 `main` → 推同號的標籤（例如 `git tag v21`、`git push origin v21`）。
+GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。
+
+打包後少了某個檔案時，先看 `MangaKit.spec` 是不是把它拿掉了。用到新的 Qt 模組（例如 QtNetwork）也要從清單裡移除。
+
 ## 介面與封面（v10 起）
 
 | 檔案 | 負責什麼 |
@@ -179,6 +196,7 @@ v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不
 | `gui/widgets.py` | 共用小元件：文字、按鈕、滑動開關、數字調整、章節格 |
 | `gui/shelf.py` | 書架（封面牆）和漫畫頁最上面的橫幅 |
 | `gui/task_cards.py` | 任務卡：正在抓的大卡、排隊中和已結束的一行卡 |
+| `gui/saved.py` | 背景數「硬碟上有幾話」（看 `.done` 標記），書架用 |
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定與站台管理兩頁 |
 | `gui/main_window.py` | 其他四個分頁與整體操作 |

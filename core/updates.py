@@ -96,12 +96,14 @@ class UpdateChecker(QThread):
     result = Signal(str, object, str)      # 網址, 章節清單（失敗時為 None）, 失敗原因
     progress = Signal(int, int)            # 第幾部, 共幾部
 
-    def __init__(self, books: list, policy: HttpPolicy, logger=None, pause: float | None = None):
+    def __init__(self, books: list, policy: HttpPolicy, logger=None, pause: float | None = None, gate_of=None):
+        """gate_of(站台代號) 回傳那個網站的 SiteGate：網站要求暫停時，檢查書籤也要跟著等。"""
         super().__init__()
         self.books = list(books)
         self.pause = SITE_PAUSE if pause is None else pause
         self.cancel = threading.Event()
-        self.gw = HttpGateway(replace(policy, timeout=15.0, max_retry=2), logger=logger, cancel=self.cancel)
+        self.policy, self.log, self.gate_of = replace(policy, timeout=15.0, max_retry=2), logger, gate_of
+        self._gws: dict[str, HttpGateway] = {}
 
     def run(self) -> None:
         last: dict[str, float] = {}        # 站台 → 上次問完的時間
@@ -126,11 +128,18 @@ class UpdateChecker(QThread):
         except Cancelled:
             pass
         finally:
-            self.gw.close()
+            for gw in self._gws.values():
+                gw.close()
+
+    def _gw(self, key: str) -> HttpGateway:
+        if key not in self._gws:
+            self._gws[key] = HttpGateway(self.policy, logger=self.log, cancel=self.cancel,
+                                         gate=self.gate_of(key) if self.gate_of else None)
+        return self._gws[key]
 
     def _ask(self, cfg, url: str) -> tuple[list[Chapter], str]:
         try:
-            chapters = parse_chapter_list(self.gw, cfg, url).chapters
+            chapters = parse_chapter_list(self._gw(cfg.key), cfg, url).chapters
             return chapters, "" if chapters else tr("讀不到章節")
         except Cancelled:
             raise

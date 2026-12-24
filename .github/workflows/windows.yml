@@ -1,0 +1,50 @@
+# 自動測試與打包（Windows）
+#   推 v20 這樣的標籤：測試 → 打包 → 建立「草稿」Release 並放好 zip。草稿只有自己看得到，確認後再按 Publish。
+#   Actions 頁面按 Run workflow：只測試和打包，zip 放在那次執行的 Artifacts。
+name: Windows
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7        # v6.0.3 起才認得這個專案用的 SHA-256 格式
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14.3"
+      - run: pip install -r requirements-build.txt
+      - name: 標籤要跟 core/__init__.py 的版本一樣
+        if: github.ref_type == 'tag'
+        run: python -c "import os; from core import VERSION; assert os.environ['GITHUB_REF_NAME'] == f'v{VERSION}'"
+      - run: python -m unittest discover -s tests -t .
+      - run: python tools/release.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MangaKit-windows-x64
+          path: dist/MangaKit-*.zip*
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: MangaKit-windows-x64
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "MangaKit $TAG" --generate-notes MangaKit-*.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
