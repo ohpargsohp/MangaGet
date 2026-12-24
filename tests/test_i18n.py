@@ -17,7 +17,7 @@ from core.parser_engine import Chapter
 
 CJK = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]")
 FILES = [p for d in ("core", "gui", "plugins") for p in sorted((ROOT / d).glob("*.py"))
-         if p.name not in ("i18n.py", "lang_en.py")]
+         if p.name not in ("i18n.py", "lang_en.py", "hanzi.py", "hanzi_data.py")]
 NOT_SHOWN = {
     "{}話",             # 8comic 沒有話名時的備用名稱，會變成資料夾名稱，不能隨語言改變
     "抓圖", "查網址",    # 執行緒名稱，只出現在日誌檔

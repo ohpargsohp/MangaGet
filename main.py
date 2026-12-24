@@ -42,15 +42,20 @@ _OLD_BUILTIN = {
                "4b7ecefddaebc0f47a1169ecdc5743563edd9f01783fe280527924513c5dfa22",   # v9
                "7e05311d0aab434725ae68245dd3ec4e439ec0693d6be1a21f751f1b6b4e5abb",   # v10-v13
                "4c6cf5cb40fbea66a429e91aba703b1987cdc847490c5f8c59dab2eef27f6991",   # v14-v16
-               "b3d3bad2f022608f8d74e4417e7cf795a21be9d6e88197e042b15f57ee92aab7"},  # v17
-    "eightcomic.py": {"16914f9213abf888b72a0b1120f588cdb6a1dd0f91c803dc77e10865beef88e9"},  # v14-v16
+               "b3d3bad2f022608f8d74e4417e7cf795a21be9d6e88197e042b15f57ee92aab7",   # v17
+               "c6c07913adcac492ed8a94ca33b59db77a610ec833567bad47012eac0a328d39"},  # v18-v20
+    "eightcomic.py": {"16914f9213abf888b72a0b1120f588cdb6a1dd0f91c803dc77e10865beef88e9",   # v14-v16
+                      "58f9ce207f0a40a6827a204d6d2c564259cf36378ec26b59cd3a0a371556184c"},  # v17-v20
 }
 
 
 def _is_old_builtin(path: Path) -> bool:
     import hashlib
     known = _OLD_BUILTIN.get(path.name)
-    return bool(known) and hashlib.sha256(path.read_bytes()).hexdigest() in known
+    if not known:
+        return False
+    # 換行一律當成 LF 來算：公開的 v20 是在 GitHub 的 Windows 上打包的，換行符號被換成 CRLF
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() in known
 
 
 def seed_portable_data(base_dir: Path, resource_dir: Path) -> None:

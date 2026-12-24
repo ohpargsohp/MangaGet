@@ -14,17 +14,18 @@ plugins/eightcomic.py — 無限動漫（8comic.com）
 from __future__ import annotations
 
 import re
-from urllib.parse import parse_qs, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
 from core.http_gateway import HttpGateway
 from core.i18n import tr
 from core.minijs import Interpreter, JsError, js_unescape
-from core.parser_engine import Chapter, ImageList, ParseResult, pick_cover
+from core.parser_engine import Chapter, ImageList, ParseResult, SearchHit, pick_cover
 from core.site_registry import SiteConfig
 
 HOME = "https://www.8comic.com/"
+SEARCH = HOME + "search/?key={text}"
 READER = "https://articles.onemoreplace.tw/online/new-{comic}.html?ch={chapter}"
 
 _CVIEW = re.compile(r"cview\(\s*['\"](\d+)-([0-9]+[a-z]?)\.html['\"]")
@@ -83,6 +84,32 @@ def _clean(text: str) -> str:
 def cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
     page = _comic_page(comic_url)
     return pick_cover(_fetch(gw, cfg, page, tr("封面")), page, (".item-cover img",))
+
+
+# ---------- 搜尋 ----------
+def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
+    html = _fetch(gw, cfg, SEARCH.format(text=quote(text)), tr("搜尋"))
+    if not html:
+        raise OSError(tr("網站沒有給搜尋結果"))
+    return parse_search(html)
+
+
+def parse_search(html: str) -> list[SearchHit]:
+    """網站只列出真的符合的，連別名都認得（搜「灌籃高手」會找到「男兒當入樽」），所以 sure 一律是 True。"""
+    soup = BeautifulSoup(html, "html.parser")
+    hits = []
+    for card in soup.select("a.cu-card[href]"):
+        title = card.select_one(".cu-title")
+        name = " ".join(title.get_text().split()) if title else ""
+        if not name:
+            continue
+        img = card.select_one("img")
+        cover = (img.get("data-cc-src") or img.get("src") or "") if img else ""
+        info = " ".join(t for s in (".cu-range", ".cu-end") if (e := card.select_one(s)) and (t := e.get_text(strip=True)))
+        hits.append(SearchHit(name, urljoin(HOME, card["href"]), urljoin(HOME, cover) if cover else "", info, sure=True))
+    if not hits and not soup.select_one(".comic-search-results"):
+        raise OSError(tr("看不懂搜尋頁，網站可能改版了"))
+    return hits
 
 
 # ---------- 圖片網址 ----------

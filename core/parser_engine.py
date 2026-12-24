@@ -62,6 +62,16 @@ class ParseResult:
     debug: dict           # 抓不到章節時的診斷資訊（狀態碼、body 長度等）
 
 
+@dataclass
+class SearchHit:
+    """搜尋到的一部漫畫，由 plugin 的 search() 產生。"""
+    title: str
+    url: str              # 漫畫主頁，貼到網址列也能用的那種
+    cover: str = ""       # 封面圖網址；沒有就留空，會畫替代封面
+    info: str = ""        # 標題下方的補充，例如「104集」
+    sure: bool = False    # 網站只回真的符合的（含別名）填 True；會混進不相干結果的填 False
+
+
 class ImageList(list):
     """
     plugin.resolve() 的回傳值，可多帶一個 expected（網站標示這章應有幾張）。
@@ -116,6 +126,19 @@ def reading_order(chapters: list[Chapter]) -> list[Chapter]:
     pairs = [(a, b) for a, b in zip(numbers, numbers[1:]) if a is not None and b is not None]
     old_first = sum(a < b for a, b in pairs) > sum(a > b for a, b in pairs)
     return list(chapters) if old_first else chapters[::-1]
+
+
+def can_search(cfg: SiteConfig) -> bool:
+    """這個站的 plugin 有沒有提供 search(gw, cfg, text)。"""
+    try:
+        return bool(cfg.image_plugin) and hasattr(_load_plugin(cfg.image_plugin), "search")
+    except Exception:  # noqa: BLE001  plugin 壞掉不該讓別的網站也不能搜
+        return False
+
+
+def search_site(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
+    """用一種寫法問一個網站，只看第一頁。簡繁兩種寫法怎麼問、怎麼合併在 core/search.py。"""
+    return _load_plugin(cfg.image_plugin).search(gw, cfg, text)
 
 
 def get_chapter_downloader(cfg: SiteConfig):

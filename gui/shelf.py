@@ -13,7 +13,7 @@ from gui import theme
 from gui.widgets import _CellDelegate, _Grid, ElidedLabel, button, label
 
 SUB_ROLE = Qt.UserRole + 2        # 標題下方的小字
-NEW_ROLE = Qt.UserRole + 3        # 有幾話是新的，0 不顯示
+NEW_ROLE = Qt.UserRole + 3        # 封面右上角的標示：有幾話是新的，或直接給文字；0 和空字串不顯示
 PROGRESS_ROLE = Qt.UserRole + 4   # 還沒抓完：0～1；None 不顯示
 GAP = 20                          # 封面之間的空隙
 
@@ -26,11 +26,11 @@ class CoverWall(_Grid):
     open_comic = Signal(object)
     open_folder = Signal(object)
 
-    def __init__(self, covers, empty: str, menu=()):
-        """menu 是右鍵選單多出來的項目 [(文字, 函式)]。"""
+    def __init__(self, covers, empty: str, menu=(), folder: bool = True):
+        """menu 是右鍵選單多出來的項目 [(文字, 函式)]；folder=False 不顯示開資料夾（搜尋結果還沒有資料夾）。"""
         super().__init__(172, 300, empty)
         self.covers = covers
-        self._menu = menu
+        self._menu, self._folder = menu, folder
         self._hot: tuple[int, str] = (-1, "")        # 滑鼠底下是第幾本、哪個按鈕
         self._cover = QSize(150, 200)
         self._notes = (lambda rec: "", None, None)
@@ -85,10 +85,17 @@ class CoverWall(_Grid):
     def cover_rect(self, cell: QRect) -> QRect:
         return QRect(QPoint(cell.left() + GAP // 2, cell.top() + 12), self._cover)
 
-    @staticmethod
-    def action_rects(cover: QRect) -> dict[str, QRect]:
+    def in_view(self) -> list[dict]:
+        """目前看得到的那幾本。"""
+        view = self.viewport().rect()
+        return [it.data(Qt.UserRole) for it in (self.item(i) for i in range(self.count()))
+                if self.visualItemRect(it).intersects(view)]
+
+    def action_rects(self, cover: QRect) -> dict[str, QRect]:
         bar = cover.adjusted(8, 0, -8, -8)
         bar.setTop(bar.bottom() - 37)
+        if not self._folder:
+            return {"open": bar}
         folder = QRect(bar.right() - 37, bar.top(), 38, 38)
         return {"open": QRect(bar.left(), bar.top(), bar.width() - 44, 38), "folder": folder}
 
@@ -133,8 +140,8 @@ class CoverWall(_Grid):
         if rec is None:
             return
         menu = QMenu(self)
-        for text, slot in (("看章節", lambda: self.open_comic.emit(rec)),
-                           ("開啟資料夾", lambda: self.open_folder.emit(rec)), *self._menu):
+        folder = [("開啟資料夾", lambda: self.open_folder.emit(rec))] if self._folder else []
+        for text, slot in (("看章節", lambda: self.open_comic.emit(rec)), *folder, *self._menu):
             menu.addAction(tr(text)).triggered.connect(lambda _=False, s=slot: s())
         at = e.globalPos() if e.reason() == e.Reason.Mouse else self.viewport().mapToGlobal(
             self.visualItemRect(self.selectedItems()[0]).center())
@@ -179,7 +186,8 @@ class _CoverDelegate(_CellDelegate):
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(cover).adjusted(-3, -3, 3, 3), 12, 12)
         if fresh := index.data(NEW_ROLE):
-            self._badge(p, opt.font, cover, tr("新 {n} 話", n=fresh) if fresh < 100 else tr("新 99+ 話"))
+            self._badge(p, opt.font, cover, fresh if isinstance(fresh, str)
+                        else tr("新 {n} 話", n=fresh) if fresh < 100 else tr("新 99+ 話"))
         font = QFont(opt.font)
         font.setPixelSize(15)
         font.setBold(True)
@@ -199,7 +207,7 @@ class _CoverDelegate(_CellDelegate):
 
     @staticmethod
     def _actions(p: QPainter, wall: CoverWall, cover: QRect, base: QFont) -> None:
-        rects = CoverWall.action_rects(cover)
+        rects = wall.action_rects(cover)
         for name, r in rects.items():
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#d9ebf8" if wall._hot[1] == name else "#ffffff"))
@@ -210,8 +218,8 @@ class _CoverDelegate(_CellDelegate):
         p.setFont(font)
         p.setPen(QColor("#14181f"))
         p.drawText(rects["open"], Qt.AlignCenter, tr("看章節"))
-        icon = theme.pixmap("folder", "#14181f", 20)
-        p.drawPixmap(rects["folder"].center() - QPoint(9, 9), icon)
+        if "folder" in rects:
+            p.drawPixmap(rects["folder"].center() - QPoint(9, 9), theme.pixmap("folder", "#14181f", 20))
 
     @staticmethod
     def _badge(p: QPainter, base: QFont, cover: QRect, text: str) -> None:

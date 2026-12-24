@@ -1,0 +1,4 @@
+# 內建的外掛與網站設定要靠內容判斷使用者改過沒有，換行符號不能隨打包的電腦而變
+*.py    text eol=lf
+*.yaml  text eol=lf
+*.bat   text eol=crlf

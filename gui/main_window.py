@@ -27,6 +27,7 @@ from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
 from gui import lang, theme
 from gui.covers import CoverStore
 from gui.saved import SavedCounts
+from gui.search_page import SearchPage, looks_like_url
 from gui.settings_pages import SettingsPages
 from gui.shelf import CoverWall, Hero
 from gui.task_cards import TaskCard, group_of, make_card
@@ -35,7 +36,6 @@ from gui.widgets import (
 )
 
 PAGE_DOWNLOAD, PAGE_TASKS, PAGE_HISTORY, PAGE_BOOKMARKS, PAGE_SITES, PAGE_SETTINGS = range(6)
-WAIT_QUIETLY = 5                  # 網站要求暫停時，這麼多秒以內就默默等，不必跳訊息
 MARGINS = (22, 22, 8, 0)          # 每頁的邊界；標題列和封面自己再往內縮 10，左邊才會對齊
 
 
@@ -69,13 +69,10 @@ class _ParseThread(QThread):
         if not cfg:
             self.failed.emit(tr("找不到能處理此網址的站台設定"))
             return
-        # 跟下載走同一個閘門。網站正要求暫停的話，直接說要等多久，不要讓使用者對著「解析中…」乾等
-        gate = self.gate_of(cfg.key)
-        if (left := gate.hold_left()) > WAIT_QUIETLY:
-            self.failed.emit(tr("網站忙線，請我們等一下。約 {n} 秒後再試。", n=round(left)))
-            return
+        gate = self.gate_of(cfg.key)                # 跟下載走同一個閘門
         gw = HttpGateway(self.gw.policy, logger=self.gw.log, cancel=self.gw.cancel, gate=gate)
         try:
+            gate.refuse_if_busy()
             result = parse_chapter_list(gw, cfg, self.url)
             if not result.chapters:
                 self.failed.emit(tr("未解析到章節。診斷: {debug}", debug=result.debug))
@@ -87,7 +84,7 @@ class _ParseThread(QThread):
             gw.close()
 
 
-class MainWindow(QMainWindow, SettingsPages):
+class MainWindow(QMainWindow, SettingsPages, SearchPage):
 
     def __init__(self, base_dir: Path):
         super().__init__()
@@ -130,6 +127,7 @@ class MainWindow(QMainWindow, SettingsPages):
         self._checker: UpdateChecker | None = None
         self.covers = CoverStore(base_dir / "cache" / "covers", self.gw, self.registry, self, self.dl.gate_of)
         self.covers.ready.connect(self._on_cover_ready)
+        self._setup_search()
         self.saved = SavedCounts(self)
         self.saved.changed.connect(self._refresh_shelf)
         self._version_checker: VersionChecker | None = None
@@ -354,15 +352,17 @@ class MainWindow(QMainWindow, SettingsPages):
         return w
 
     def _build_download_start(self) -> QWidget:
-        """還沒讀取任何漫畫時的畫面：貼網址，或從書架挑一本。"""
+        """還沒讀取任何漫畫時的畫面：貼網址、打名稱搜尋，或從書架挑一本。"""
         w = QWidget()
         v = QVBoxLayout(w)
         v.setContentsMargins(*MARGINS)
         v.setSpacing(0)
-        self.parse_btn = button("解析", self._on_parse, name="primary")
+        self.parse_btn = button("搜尋", self._on_parse, name="primary")
+        self.parse_btn.setMinimumWidth(92)              # 「搜尋」「解析」「解析中…」換來換去時不要忽大忽小
         bar = UrlBar(self.parse_btn)
         self.url_input = bar.edit
-        lang.bind(self.url_input, "setPlaceholderText", "貼上漫畫主頁網址，支援 DM5 動漫屋、8comic 無限動漫")
+        lang.bind(self.url_input, "setPlaceholderText", "輸入漫畫名稱，簡體繁體都可以；或貼上漫畫網址")
+        self.url_input.textChanged.connect(self._on_input_changed)
         self.url_input.returnPressed.connect(self._on_parse)
         top = QHBoxLayout()
         top.setContentsMargins(10, 0, EDGE, 0)
@@ -370,6 +370,17 @@ class MainWindow(QMainWindow, SettingsPages):
         v.addLayout(top)
         v.addSpacing(18)
 
+        self.start_stack = QStackedWidget()
+        self.start_stack.addWidget(self._build_recent())
+        self.start_stack.addWidget(self._build_results())
+        v.addWidget(self.start_stack, 1)
+        return w
+
+    def _build_recent(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
         head = QHBoxLayout()
         head.setContentsMargins(10, 0, EDGE, 0)
         head.setSpacing(14)
@@ -389,7 +400,7 @@ class MainWindow(QMainWindow, SettingsPages):
         v.addLayout(head)
         v.addSpacing(6)
         self.recent_wall = self._wall(
-            "把漫畫主頁的網址貼到上面，按「解析」就會列出所有章節。\n下載過的漫畫之後會出現在這裡。")
+            "在上面輸入漫畫名稱來搜尋，或貼上漫畫主頁的網址。\n下載過的漫畫之後會出現在這裡。")
         v.addWidget(self.recent_wall, 1)
         return w
 
@@ -451,10 +462,28 @@ class MainWindow(QMainWindow, SettingsPages):
         self.download_stack.setCurrentIndex(0)
         self._go(PAGE_DOWNLOAD)
 
+    def _is_url(self, text: str) -> bool:
+        return looks_like_url(text) or self.registry.resolve(text) is not None
+
+    def _on_input_changed(self, text: str) -> None:
+        self._refresh_go()
+        if not text and self.start_stack.currentIndex() == 1:       # 按叉叉清空：回到書架
+            self._leave_search()
+
+    def _refresh_go(self) -> None:
+        """按鈕寫清楚按下去會做什麼。"""
+        if self._parse_thread is None or not self._parse_thread.isRunning():
+            put(self.parse_btn, "解析" if self._is_url(self.url_input.text().strip()) else "搜尋")
+
     def _on_parse(self):
-        url = self.url_input.text().strip()
-        if not url:
-            return
+        """按下按鈕或 Enter：是網址就讀章節，不是就搜尋。"""
+        text = self.url_input.text().strip()
+        if self._is_url(text):
+            self._parse_url(text)
+        elif text:
+            self._search(text)
+
+    def _parse_url(self, url: str) -> None:
         # 上一次解析還沒跑完就蓋掉 self._parse_thread，舊 QThread 會在執行中被銷毀，
         # Qt 直接 abort。所以解析中拒絕重入，並把按鈕反灰。
         if self._parse_thread is not None and self._parse_thread.isRunning():
@@ -479,7 +508,8 @@ class MainWindow(QMainWindow, SettingsPages):
 
     def _on_parse_finished(self):
         self.parse_btn.setEnabled(True)
-        put(self.parse_btn, "解析")
+        self._parse_thread.wait()                   # finished 發出時執行緒還在收尾，isRunning 可能還是 True
+        self._refresh_go()
 
     def _on_parsed(self, result, cfg):
         self._current_url = self._pending_url
@@ -849,7 +879,7 @@ class MainWindow(QMainWindow, SettingsPages):
             self.history_wall.relabel()
         elif page == PAGE_BOOKMARKS:
             self.bookmarks_wall.relabel()
-        elif page == PAGE_DOWNLOAD and self.download_stack.currentIndex() == 0:
+        elif page == PAGE_DOWNLOAD and self.download_stack.currentIndex() == 0 and not self.start_stack.currentIndex():
             self.recent_wall.relabel()
 
     def _refresh_history(self):
@@ -997,7 +1027,9 @@ class MainWindow(QMainWindow, SettingsPages):
             self.download_stack.setCurrentIndex(0)      # 讀取中看得到「解析中…」，不會停在上一部漫畫
             self._go(PAGE_DOWNLOAD)
             self.url_input.setText(rec["url"])
-            self._on_parse()
+            if self.start_stack.currentIndex() == 1:    # 從書架開的，搜尋結果就收起來
+                self._leave_search()
+            self._parse_url(rec["url"])
 
     # ---------- 語言 ----------
     def _first_language(self) -> str:
@@ -1018,6 +1050,8 @@ class MainWindow(QMainWindow, SettingsPages):
         self._refresh_bookmarks()
         self._refresh_tasks()
         self._mark_downloaded()
+        if self.searcher.text:
+            self._show_results()
 
     # ---------- 共用 ----------
     def _log(self, msg: str):
@@ -1068,7 +1102,9 @@ class MainWindow(QMainWindow, SettingsPages):
             for t in list(self.dl.tasks):
                 self.dl.stop_task(t)
             self.gw.cancel.set()                # 解析章節如果正在等重試，也一起放棄
+            self.searcher.stop()
             self.covers.cancel()
+            self.search_covers.cancel()
             self.dl.pool.waitForDone(2000)
             self.covers.pool.waitForDone(500)
             if self._parse_thread is not None and self._parse_thread.isRunning():
@@ -1085,6 +1121,7 @@ class MainWindow(QMainWindow, SettingsPages):
 
     def still_busy(self) -> bool:
         """關窗後是否還有背景執行緒卡在等網站回應。"""
-        return (any(p.activeThreadCount() > 0 for p in (self.dl.pool, self.covers.pool, self.saved.pool))
+        return (any(p.activeThreadCount() > 0 for p in (
+                    self.dl.pool, self.covers.pool, self.saved.pool, self.search_covers.pool, self.searcher.pool))
                 or any(th is not None and th.isRunning()
                        for th in (self._parse_thread, self._checker, self._version_checker)))

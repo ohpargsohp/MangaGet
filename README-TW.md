@@ -1,13 +1,13 @@
 # MangaKit
 
-[![版本：v20](https://img.shields.io/badge/Release-v20-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![版本：v21](https://img.shields.io/badge/Release-v21-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![平台：Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#支援的網站與環境)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![授權：MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ![MangaKit 畫面](docs/preview.png)
 
-> **貼上漫畫網址、挑好章節，就能把圖片一張不漏地抓下來。整包免安裝，放隨身碟就能帶著走。**
+> **打漫畫名稱或貼上網址、挑好章節，就能把圖片一張不漏地抓下來。整包免安裝，放隨身碟就能帶著走。**
 
 用 **Python + PySide6** 寫的 Windows 桌面漫畫下載器。每個網站就是一個小小的設定檔，簡單的網站只要填 YAML，不用寫程式。
 
@@ -21,6 +21,7 @@
 
 ## 它能做什麼
 
+- **打名稱就能找**：直接輸入漫畫名稱，DM5 和 8comic 一起搜，**打簡體或繁體結果都一樣**。書架上已經有的會標出來。
 - **每一張都確認**：整章的圖都在硬碟上，而且頭尾完整，才算下載完成。中途斷掉的話，下次**只補缺的或壞掉的那幾張**。
 - **對網站客氣，速度自己調**：每個網站可以各自設定同時抓幾張圖、每話之間休息幾秒。網站忙線時會照它說的時間等，一直失敗就先停下來。
 - **有新的一話會告訴你**：自動檢查書籤，有更新的會在封面標出來。點進去，新的話已經幫你選好。
@@ -110,9 +111,17 @@ build.bat
 
 **下載第一部漫畫**
 
-1. 貼上漫畫主頁網址，按**解析**。
+1. 輸入漫畫名稱，按**搜尋**，在結果裡點兩下封面。也可以直接貼上漫畫主頁網址，按**解析**。
 2. 挑章節：`Shift` 選一段、`Ctrl` 加選，或按住滑鼠拖過去。
 3. 按**下載**，到**下載任務**看進度。會從第 1 話開始抓，抓到一半就能先看；想先抓最新的，到**設定**改「下載順序」。排隊中的可以上移、下移，決定先下載誰。
+
+### 用名稱搜尋
+
+- **簡體、繁體都可以**：打「鬼滅之刃」或「鬼灭之刃」，找到的完全一樣。兩種寫法 MangaKit 都會拿去問，因為網站本身有的用簡體、有的用繁體，還有的混著用。
+- **看得出來自哪裡**：書名下面寫著是哪個網站，以及有幾集或最新到第幾話。
+- **不會重複抓**：已經有的會標**已在書架**；另一個網站的同一部會標**書架有同名**。
+- **不太像的先收起來**：有的網站找不到時會拿名字有點像的湊數，按**另有 N 部不太像的**才會顯示。
+- **找不到時**：換短一點的名稱試試，每個網站只看搜尋結果的第一頁。簡繁只換字、不換說法，兩岸譯名不同的（例如「間諜家家酒」和「间谍过家家」）要自己換個名稱再搜。
 
 ### 用書架找漫畫
 
@@ -135,7 +144,7 @@ build.bat
 2. 填好 `url_patterns`、`list_container`、`list_item`、`image_selector`。
 3. 重開程式，或到**站台管理**按**重新載入**。
 
-如果網站把圖片網址藏起來，就寫一支 `plugins/mysite.py`，裡面放 `resolve(gw, cfg, chapter_url)` 函式，再設定 `image_plugin: mysite`。外掛要遵守的規則寫在[開發文件](docs/DEVELOPMENT-TW.md)。
+如果網站把圖片網址藏起來，就寫一支 `plugins/mysite.py`，裡面放 `resolve(gw, cfg, chapter_url)` 函式，再設定 `image_plugin: mysite`。同一支裡面加上 `search(gw, cfg, text)`，這個網站就能用名稱搜尋。外掛要遵守的規則寫在[開發文件](docs/DEVELOPMENT-TW.md)。
 
 ### 執行測試
 
@@ -164,7 +173,7 @@ python -m unittest discover -s tests -t .
 
 ## 隱私與使用須知
 
-- **不用帳號，也沒有中間伺服器**：MangaKit 不蒐集任何使用資料，也沒有自己的伺服器，只會連到你使用的漫畫網站和它放圖片的主機。檢查書籤更新也是連同樣的網站，可以關掉。另外每天最多問一次 GitHub 有沒有新版，只看版本號、不會自己下載，在**設定**也能關掉。
+- **不用帳號，也沒有中間伺服器**：MangaKit 不蒐集任何使用資料，也沒有自己的伺服器，只會連到你使用的漫畫網站和它放圖片的主機。搜尋的名稱只會送到這些網站，簡繁轉換在你的電腦上做。檢查書籤更新也是連同樣的網站，可以關掉。另外每天最多問一次 GitHub 有沒有新版，只看版本號、不會自己下載，在**設定**也能關掉。
 
 | 資料 | 存在哪裡 |
 | :--- | :--- |
@@ -181,4 +190,5 @@ python -m unittest discover -s tests -t .
 
 - **作者**：Gregory
 - **8comic 解析**：程式碼是重新寫的，做法參考了 [WLComics](https://github.com/WebberLai/WLComics)、[keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)（DM5 封面位置也參考自此）、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 和 [ComicCrawler](https://github.com/eight04/ComicCrawler)
+- **簡繁對照表**：整理自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache License 2.0）
 - **授權**：以 [MIT License](LICENSE) 釋出。打包進去的第三方套件（包括 PySide6 / Qt）仍依各自的授權。

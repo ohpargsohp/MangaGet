@@ -1,13 +1,13 @@
 # MangaKit
 
-[![Release: v20](https://img.shields.io/badge/Release-v20-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![Release: v21](https://img.shields.io/badge/Release-v21-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ![MangaKit screenshots](docs/preview-en.png)
 
-> **Paste a manga page URL, pick the chapters you want, and get complete, verified downloads — in a portable Windows app you can carry on a USB stick.**
+> **Search by title or paste a manga page URL, pick the chapters you want, and get complete, verified downloads — in a portable Windows app you can carry on a USB stick.**
 
 A desktop manga downloader built with **Python + PySide6**. Each supported site is a small config file, so adding a simple site means writing YAML, not code.
 
@@ -21,6 +21,7 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 
 ## What It Can Do
 
+- **Find Manga by Title**: Type a title to search DM5 and 8comic together. **Simplified and Traditional Chinese give the same results**, and manga already on your shelf is marked.
 - **Verify Every Page**: A chapter is marked complete only after every image is on disk and checked for a proper beginning and end. Interrupted downloads resume by fetching **only the missing or damaged pages**.
 - **Go Easy on Sites, at Your Own Pace**: For each site, set how many images to download at once and how long to rest between chapters. If a site says it is busy, MangaKit waits as long as it asks, and stops if chapters keep failing.
 - **Know When a New Chapter Is Out**: MangaKit checks your bookmarks and marks the ones with new chapters. Open one and the new chapters are already selected.
@@ -110,9 +111,17 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 
 **Download your first manga**
 
-1. Paste a manga page URL and click **Parse**.
+1. Type a manga title and click **Search**, then double-click a cover in the results. You can also paste a manga page URL and click **Parse**.
 2. Select chapters: `Shift` for a range, `Ctrl` to add, or drag across them.
 3. Click **Download** and follow progress on the **Tasks** page. Chapters download from the first one, so you can start reading early. To get the newest first, change **Download order** in **Settings**. Move queued tasks up or down to choose what downloads first.
+
+### Searching by Title
+
+- **Either script works**: 鬼滅之刃 and 鬼灭之刃 find exactly the same manga. MangaKit asks each site both ways, because some sites use Simplified, some use Traditional, and some mix them.
+- **See where it comes from**: The line under each title names the site and shows the number of chapters or the latest one.
+- **No accidental duplicates**: Manga you already have is marked **On your shelf**. The same title on another site is marked **Same title on shelf**.
+- **Weak matches stay hidden**: Some sites fill the page with vaguely similar titles. Click **N less similar** to see them.
+- **If nothing turns up**: Try a shorter title. Only the first page of each site's results is used. MangaKit converts characters, not translations, so a manga with different names in Taiwan and China needs the other name.
 
 ### Using the Bookshelf
 
@@ -135,7 +144,7 @@ Bookmarks are checked one at a time with a short pause, so sites are not flooded
 2. Fill in `url_patterns`, `list_container`, `list_item`, and `image_selector`.
 3. Restart the app, or click **Reload** on the **Sites** page.
 
-If the site hides its image URLs, write `plugins/mysite.py` with a `resolve(gw, cfg, chapter_url)` function and set `image_plugin: mysite`. The [Developer Guide](docs/DEVELOPMENT-TW.md) covers the plugin rules.
+If the site hides its image URLs, write `plugins/mysite.py` with a `resolve(gw, cfg, chapter_url)` function and set `image_plugin: mysite`. Add `search(gw, cfg, text)` to the same file to make the site searchable. The [Developer Guide](docs/DEVELOPMENT-TW.md) covers the plugin rules.
 
 ### Running the Tests
 
@@ -164,7 +173,7 @@ The tests use a fake site on your own computer and never connect to a real one.
 
 ## Privacy & Responsible Use
 
-- **No Account, No Server in Between**: MangaKit has no telemetry and no server of its own. It connects only to the manga sites you use and the servers that host their images. Checking bookmarks for updates connects to those same sites, and you can turn it off. MangaKit also asks GitHub at most once a day whether there is a new version. It only reads the version number and never downloads by itself, and **Settings** has a switch for that too.
+- **No Account, No Server in Between**: MangaKit has no telemetry and no server of its own. It connects only to the manga sites you use and the servers that host their images. Titles you search for go only to those sites, and Simplified/Traditional conversion happens on your computer. Checking bookmarks for updates connects to those same sites, and you can turn it off. MangaKit also asks GitHub at most once a day whether there is a new version. It only reads the version number and never downloads by itself, and **Settings** has a switch for that too.
 
 | Data | Where It Stays |
 | :--- | :--- |
@@ -181,4 +190,5 @@ The tests use a fake site on your own computer and never connect to a real one.
 
 - **Author**: Gregory
 - **8comic parsing**: Written from scratch, with reference to [WLComics](https://github.com/WebberLai/WLComics), [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source) (also for the DM5 cover location), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler)
+- **Simplified/Traditional tables**: Based on [OpenCC](https://github.com/BYVoid/OpenCC) (Apache License 2.0)
 - **License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses.

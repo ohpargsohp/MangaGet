@@ -15,12 +15,9 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "（{n}）": " ({n})",
 
     # ---------- 下載頁 ----------
-    "貼上漫畫主頁網址，支援 DM5 動漫屋、8comic 無限動漫": "Paste a manga page URL from DM5 or 8comic",
     "解析": "Parse",
     "解析中…": "Parsing…",
     "最近下載": "Recent downloads",
-    "把漫畫主頁的網址貼到上面，按「解析」就會列出所有章節。\n下載過的漫畫之後會出現在這裡。":
-        "Paste a manga page URL above and click Parse to list its chapters.\nManga you download will show up here.",
     "繼續下載": "Resume",
     "點兩下封面看章節": "Double-click a cover to see its chapters",
     "看章節": "Chapters",
@@ -282,6 +279,31 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "=== DM5 chapterfun 診斷 ===": "=== DM5 chapterfun details ===",
     "  response(前500字): {body}": "  response (first 500 characters): {body}",
     "  unpacked(前500字): {body}": "  unpacked (first 500 characters): {body}",
+
+    # ---------- v21：搜尋 ----------
+    "搜尋": "Search",
+    "輸入漫畫名稱，簡體繁體都可以；或貼上漫畫網址": "Type a manga title, in Simplified or Traditional Chinese, or paste its URL",
+    "在上面輸入漫畫名稱來搜尋，或貼上漫畫主頁的網址。\n下載過的漫畫之後會出現在這裡。":
+        "Search for a manga by title above, or paste the URL of its page.\nManga you download will show up here.",
+    "回到書架": "Back to shelf",
+    "搜尋: {text}": "Searching for: {text}",
+    "「{text}」的搜尋結果": "Results for \"{text}\"",
+    "正在搜尋 {sites}…": "Searching {sites}…",
+    "搜尋中…": "Searching…",
+    "找到 {n} 部，簡體和繁體都找過了": ("{n} match, in Simplified and Traditional Chinese", "{n} matches, in Simplified and Traditional Chinese"),
+    "{site} 這次搜不到：{reason}": "{site} couldn't search: {reason}",
+    "另有 {n} 部不太像的": ("{n} less similar", "{n} less similar"),
+    "只看比較像的": "Similar ones only",
+    "已在書架": "On your shelf",
+    "書架有同名": "Same title on shelf",
+    "目前沒有開啟可以搜尋的網站。\n到「設定」把網站打開，或直接貼上漫畫網址。":
+        "No site that supports search is turned on.\nTurn one on in Settings, or paste a manga URL.",
+    "網站沒有回應，晚點再試一次。": "The sites didn't answer. Try again later.",
+    "沒有找到。\n換短一點的名稱試試，或直接貼上漫畫網址。": "Nothing found.\nTry a shorter title, or paste the manga's URL.",
+    "搜尋「{text}」失敗: {reason}": "Search for \"{text}\" failed: {reason}",
+    "最新 {title}": "Latest: {title}",
+    "看不懂搜尋頁，網站可能改版了": "Couldn't read the search page. The site may have changed.",
+    "網站沒有給搜尋結果": "The site returned no search page",
 
     # ---------- v20：新版、順序、硬碟上的話數 ----------
     "有新版 v{n}": "v{n} is available",

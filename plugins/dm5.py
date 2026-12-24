@@ -21,18 +21,20 @@ plugins/dm5.py — DM5 圖片位址解析（第 3 層，命令式）
 from __future__ import annotations
 
 import re
-from urllib.parse import quote_plus
+from urllib.parse import quote, quote_plus, urljoin
 
 from bs4 import BeautifulSoup
 
 from core.http_gateway import Cancelled, HttpGateway, SiteBusy
 from core.i18n import tr
-from core.parser_engine import ImageList, pick_cover
+from core.parser_engine import ImageList, SearchHit, pick_cover
 from core.site_registry import SiteConfig
 
 
 PARALLEL_LOOKUP = True      # 查圖片網址支援同時進行（設定頁會出現對應選項）
 
+HOME = "https://www.dm5.com/"
+SEARCH = HOME + "search?title={text}&language=1"
 MOBILE = "https://m.dm5.com/m{cid}/"
 MOBILE_UA = ("Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
              "Chrome/126.0.0.0 Mobile Safari/537.36")
@@ -115,6 +117,37 @@ def cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
     if resp.status_code != 200:
         return None
     return pick_cover(resp.text, page, ("div.banner_detail_form .cover img", "div.banner_detail_form img"))
+
+
+def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
+    page = SEARCH.format(text=quote(text))
+    resp = gw.get(page, overrides=cfg.http, referer=HOME, description=tr("搜尋"), cookies={"isAdult": "1"})
+    if resp.status_code != 200:
+        raise OSError(f"HTTP {resp.status_code}")
+    return parse_search(resp.text)
+
+
+def parse_search(html: str) -> list[SearchHit]:
+    """
+    最上面可能有一部放大介紹（banner），其他在 .mh-item。
+    DM5 找不到時不會說找不到，而是湊滿一頁名字有點像的，所以 sure 一律是 False。
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    hits = []
+    for box in soup.select(".banner_detail_form, .mh-item"):
+        a = box.select_one(".title a[href]")
+        if a is None:
+            continue
+        img, style = box.select_one(".cover img"), box.select_one(".mh-cover[style]")
+        found = re.search(r"url\(['\"]?([^'\")]+)", style["style"]) if style else None
+        cover = img.get("src", "") if img else found.group(1) if found else ""
+        last = box.select_one(".chapter a")
+        name = last.get_text(strip=True) if last else ""
+        hits.append(SearchHit(a.get("title") or a.get_text(strip=True), urljoin(HOME, a["href"]),
+                              urljoin(HOME, cover) if cover else "", tr("最新 {title}", title=name) if name else ""))
+    if not hits and "mh-list" not in html:
+        raise OSError(tr("看不懂搜尋頁，網站可能改版了"))
+    return hits
 
 
 def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str, have=frozenset()) -> list[str]:

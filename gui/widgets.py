@@ -224,7 +224,7 @@ class NavButton(QPushButton):
 
 
 class UrlBar(QFrame):
-    """貼網址的那一條：圖示、輸入框、按鈕合成一體，點進去整條的框會變色。"""
+    """貼網址、打名稱的那一條：圖示、輸入框、按鈕合成一體，點進去整條的框會變色。"""
 
     def __init__(self, go: QPushButton):
         super().__init__()
@@ -242,7 +242,7 @@ class UrlBar(QFrame):
         h.addWidget(go)
 
     def retint(self) -> None:
-        self._icon.setPixmap(theme.pixmap("link", theme.tokens()["muted"], 20))
+        self._icon.setPixmap(theme.pixmap("search", theme.tokens()["muted"], 20))
 
     def eventFilter(self, obj, e):
         if e.type() in (QEvent.FocusIn, QEvent.FocusOut):
@@ -299,6 +299,12 @@ class _Grid(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setFrameShape(QFrame.NoFrame)
         self.setMouseTracking(True)
+
+    def set_empty(self, text: str) -> None:
+        """沒有內容時顯示的提示（中文原文，畫的時候才翻譯）。"""
+        if text != self._empty:
+            self._empty = text
+            self.viewport().update()
 
     def resizeEvent(self, e):
         w = self.width() - 16         # 固定預留捲軸寬度，捲軸出現時版面才不會跳

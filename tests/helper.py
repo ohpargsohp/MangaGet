@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
@@ -11,6 +12,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,6 +35,7 @@ class FakeSite:
       "odd"    不說檔案多大，內容完整但本來就沒有結尾記號
       "hang"   一直不回應
       ("wait", 秒, n)  前 n 次回 429，並說請等幾秒（Retry-After）
+    /s/<寫法> 是搜尋頁；search[寫法] 是 [(漫畫, 名稱)]，沒列的寫法回空清單，填錯誤碼就回那個錯誤。
     down=True 時全部回 503。requests 是所有請求的總數，busiest 是同時處理中的圖片最多幾張。
     """
 
@@ -40,6 +43,8 @@ class FakeSite:
         self.pages, self.rules = pages, {}
         self.comics: dict[int, int] = {}
         self.listed: list[int] = []
+        self.search: dict = {}
+        self.searched: list[str] = []
         self.hits: list[tuple[int, int]] = []
         self.connections: set = set()
         self.down = False
@@ -87,6 +92,13 @@ class FakeSite:
                 return self._send(h, n, b"")
             links = "".join(f'<a href="/c/{comic * 1000 + i}">第{i}話</a>' for i in range(n, 0, -1))
             return self._send(h, 200, f'<meta charset="utf-8"><h1>漫畫{comic}</h1>{links}'.encode(), "text/html; charset=utf-8")
+        if parts[0] == "s":
+            text = unquote(parts[1])
+            self.searched.append(text)
+            found = self.search.get(text, [])
+            if isinstance(found, int):
+                return self._send(h, found, b"")
+            return self._send(h, 200, json.dumps(found).encode())
         if parts[0] == "c":
             body = "".join(f'<img src="/i/{parts[1]}/{p}.jpg">' for p in range(1, self.pages + 1)).encode()
             return self._send(h, 200, body)

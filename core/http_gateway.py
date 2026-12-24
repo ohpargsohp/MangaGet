@@ -63,6 +63,7 @@ class SiteBusy(Exception):
     """網站要求等很久（超過 MAX_HOLD），這次先不下載了。"""
 
 
+WAIT_QUIETLY = 5.0      # 使用者正等著看結果時，網站要求暫停這麼多秒以內就默默等，更久就直接說
 MAX_HOLD = 300.0        # 網站要求等超過這麼多秒，就不在原地等，直接停下任務告訴使用者
 
 
@@ -120,6 +121,11 @@ class SiteGate:
 
     def hold_left(self) -> float:
         return max(0.0, self._until - time.monotonic())
+
+    def refuse_if_busy(self) -> None:
+        """使用者正盯著畫面等的動作（讀章節、搜尋）先問這個：要等很久就丟 SiteBusy，不要讓人乾等。"""
+        if (left := self.hold_left()) > WAIT_QUIETLY:
+            raise SiteBusy(tr("網站忙線，請我們等一下。約 {n} 秒後再試。", n=round(left)))
 
     def fresh_start(self) -> None:
         """使用者重新開始下載：之前的失敗不算，自己估的暫停也取消；網站明講的時間仍然要等。"""

@@ -37,6 +37,7 @@ python -m unittest discover -s tests -t .
 | `tests/test_updates.py` | 書籤更新：怎樣才算新的一話、失敗處理、檢查間隔 |
 | `tests/test_window.py` | 主視窗：任務清單關掉再開、書籤標示、檢查途中關閉 |
 | `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
+| `tests/test_search.py` | 名稱搜尋：簡繁轉換、兩種寫法都問、排序、搜尋頁解析、畫面 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
 
@@ -170,7 +171,25 @@ v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不
 - 只寫進 `mangakit.log` 的診斷（`log.info(...)`）維持中文。
 
 漏翻時 `tests/test_i18n.py` 會列出檔名和行號。plugin 可以 `from core.i18n import tr`；沒有對照的文字會原樣顯示，不會出錯。
-改了內建 plugin，記得把舊檔的 SHA-256 加進 `main.py` 的 `_OLD_BUILTIN`，使用者蓋上新版時才會換新。
+改了內建 plugin，記得把舊檔的 SHA-256（換行用 LF 算）加進 `main.py` 的 `_OLD_BUILTIN`，使用者蓋上新版時才會換新。
+
+## 用名稱搜尋（v21 起）
+
+| 檔案 | 負責什麼 |
+|------|----------|
+| `core/hanzi.py` | 簡繁轉換：`spellings()` 決定拿哪幾種寫法去問，`fold()` 用來比對 |
+| `core/hanzi_data.py` | 對照表，整理自 OpenCC，不要手動改 |
+| `core/search.py` | 同時問各網站、合併、排序 |
+| `gui/search_page.py` | 搜尋結果畫面 |
+
+2026-12 用 11 組書名、繁簡各搜一次的結果，決定了現在的做法：
+
+- **兩種寫法都要問**。DM5 用簡體存，繁體只碰得到一部分（「劍聖」1 部，「剑圣」5 部）；8comic 簡繁混用（「鬥破蒼穹」0 部，「斗破苍穹」3 部；「鍊金術師」10 部，「炼金术师」21 部，合起來 27 部）。
+- **先統一成簡體，再變回繁體**，所以使用者打哪一種，送出去的內容都一樣。簡繁沒差別的只問一次，最多 3 次（鍊／煉這類書名常混用的字）。
+- **繁轉簡幾乎不會錯，簡轉繁要猜**，所以比對一律用 `fold()` 轉成簡體，不要反過來。
+- **網站給的順序不能全信**。DM5 找不到時會湊滿一頁，所以用 `alikeness()` 重新排，不太像的先收起來；8comic 只回真的符合的，還認得別名，所以 `SearchHit.sure=True`。
+
+新網站要支援搜尋，在 plugin 加 `search(gw, cfg, text) -> list[SearchHit]` 就好：只管用這個 `text` 問第一頁，寫法和合併由核心處理；頁面看不懂時請丟例外，不要回空清單。
 
 ## 版本、打包與發布（v20 起）
 
@@ -196,6 +215,7 @@ GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看�
 | `gui/widgets.py` | 共用小元件：文字、按鈕、滑動開關、數字調整、章節格 |
 | `gui/shelf.py` | 書架（封面牆）和漫畫頁最上面的橫幅 |
 | `gui/task_cards.py` | 任務卡：正在抓的大卡、排隊中和已結束的一行卡 |
+| `gui/search_page.py` | 下載頁的搜尋結果 |
 | `gui/saved.py` | 背景數「硬碟上有幾話」（看 `.done` 標記），書架用 |
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定與站台管理兩頁 |

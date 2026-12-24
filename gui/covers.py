@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -30,13 +31,13 @@ class _Bridge(QObject):
 
 
 class _Job(QRunnable):
-    def __init__(self, store: "CoverStore", url: str, cfg, local_dir: Path | None):
+    def __init__(self, store: "CoverStore", url: str, cfg, local_dir: Path | None, image: str = ""):
         super().__init__()
         # 獨立 gateway（requests.Session 不能跨執行緒共用）；封面是裝飾，失敗不重試
         self.gw = HttpGateway(replace(store.gw.policy, timeout=10.0, max_retry=1), logger=store.gw.log,
                               cancel=store.gw.cancel,
                               gate=store.gate_of(cfg.key) if store.gate_of and cfg else None)
-        self.store, self.url, self.cfg, self.local_dir = store, url, cfg, local_dir
+        self.store, self.url, self.cfg, self.local_dir, self.image = store, url, cfg, local_dir, image
 
     def run(self) -> None:
         site, local = self.store.files(self.url)
@@ -56,7 +57,7 @@ class _Job(QRunnable):
                 pass
 
     def _from_site(self, dest: Path) -> bool:
-        img_url = find_cover_url(self.gw, self.cfg, self.url)
+        img_url = self.image or find_cover_url(self.gw, self.cfg, self.url)
         if not img_url:
             return False
         raw = dest.with_suffix(".download")
@@ -128,6 +129,31 @@ class CoverStore(QObject):
             return
         self._busy.add(url)
         self.pool.start(_Job(self, url, self.registry.resolve(url), local_dir))
+
+    def request_image(self, url: str, image: str) -> None:
+        """已經知道封面圖網址時用（搜尋結果），不必再讀一次漫畫主頁。"""
+        if not image or url in self._busy or url in self._tried or self.files(url)[0].exists():
+            return
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return
+        self._busy.add(url)
+        self.pool.start(_Job(self, url, self.registry.resolve(url), None, image))
+
+    def drop_waiting(self) -> None:
+        """換了別的搜尋：還沒開始抓的不要了，之後需要時可以再排。"""
+        self.pool.clear()
+        self._busy.clear()
+
+    def forget_old(self, days: int = 7) -> None:
+        """清掉放很久的快取（只給搜尋用；書架的封面要一直留著）。"""
+        try:
+            for f in self.dir.glob("*"):
+                if time.time() - f.stat().st_mtime > days * 86400:
+                    f.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     def _on_done(self, url: str, ok: bool) -> None:
         self._busy.discard(url)
