@@ -239,6 +239,10 @@ class ManageCase(SearchCase):
     def finish(self):
         self.pump(lambda: self.w.dl.tasks and all(not t._submitted for t in self.w.dl.tasks))
 
+    def pages(self):
+        """抓過的漫畫頁。搜尋結果的封面（話數小於 1000）在背景載入，什麼時候到不一定，不能算進來。"""
+        return [h for h in self.site.hits if h[0] >= 1000]
+
     def download(self, comic, *titles):
         self.parse(comic)
         self.select(*titles)
@@ -413,11 +417,11 @@ class SwitchTest(ManageCase):
         self.parse(2)
         self.assertEqual(w._current_title, "漫畫1", "名稱和資料夾照舊")
         self.assertEqual([w.chapter_grid.item(i).data(257) for i in range(5)], ["", "", "", "done", "done"])
-        before = len(self.site.hits)
+        before = len(self.pages())
         w.chapter_grid.selectAll()
         w._on_download()
         self.finish()
-        self.assertEqual({h[0] for h in self.site.hits[before:] if h[0] > 1000}, {2003, 2004, 2005}, "已經有的兩話不重抓")
+        self.assertEqual({h[0] for h in self.pages()[before:]}, {2003, 2004, 2005}, "已經有的兩話不重抓")
         self.assertEqual(cs.count_saved(self.comic), (5, 0))
         self.assertFalse((self.dir / "Comic" / "漫畫2").exists())
 
@@ -457,10 +461,10 @@ class SwitchTest(ManageCase):
         saved = task_store.dump(w.dl.tasks)                 # 關掉再開也記得是要換掉
         self.assertTrue(any(c[2:] == [True] for t in saved for c in t["chapters"]))
         self.site.rules.clear()
-        before = len(self.site.hits)
+        before = len(self.pages())
         w.dl.start_task(w.dl.tasks[-1])
         self.finish()
-        self.assertEqual(self.site.hits[before:], [(2002, 5)], "接著補就好")
+        self.assertEqual(self.pages()[before:], [(2002, 5)], "接著補就好")
         self.assertTrue(cs.is_complete(broken))
         self.assertEqual(len(list(self.bin.iterdir())), 1)
         self.assertEqual(sorted(p.name for p in self.comic.iterdir()), ["第1話", "第2話"])
@@ -477,11 +481,11 @@ class SwitchTest(ManageCase):
         w._start_borrow(d.picked)
         self.finish()
         self.assertEqual(cs.origin(self.comic / "第1話")["url"], f"{self.site.url}/c/2001")
-        before = len(self.site.hits)
+        before = len(self.pages())
         w.dl.tasks[-1].state = w.dl.tasks[-1].state.STOPPED
         w.dl.start_task(w.dl.tasks[-1])
         self.finish()
-        self.assertEqual(len(self.site.hits), before, "換過了就不會再換一次")
+        self.assertEqual(len(self.pages()), before, "換過了就不會再換一次")
 
     def test_closing_while_the_dialog_waits_for_a_site(self):
         w = self.w
