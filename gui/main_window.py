@@ -1,38 +1,38 @@
-"""gui/main_window.py — 主視窗：左側導覽 + 六個分頁"""
+"""gui/main_window.py — 主視窗：左側導覽、下載、任務、歷史、書籤。設定與站台管理在 settings_pages.py"""
 
 from __future__ import annotations
 
 import threading
 import time
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
-    QLabel, QLineEdit, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
-    QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidgetItem, QMainWindow, QMessageBox,
+    QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from core import chapter_store, safe_json, task_store
-from core.download_manager import (
-    MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, DownloadManager, SiteSpeed, TaskState,
-)
+from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import LANGUAGES, language, tr
 from core.json_store import JsonListStore
-from core.parser_engine import has_parallel_lookup, parse_chapter_list
+from core.parser_engine import parse_chapter_list
 from core.site_registry import SiteRegistry
 from core.updates import UpdateBook, UpdateChecker
 from gui import lang, theme
 from gui.covers import CoverStore
-from gui.site_editor import SiteEditor
+from gui.settings_pages import SettingsPages
+from gui.shelf import CoverWall, Hero
+from gui.task_cards import TaskCard, group_of, make_card
 from gui.widgets import (
-    STATUS_ROLE, ChapterGrid, CoverWall, ElidedLabel, TaskCard, button, label, put,
+    EDGE, STATUS_ROLE, ChapterGrid, ElidedLabel, NavButton, UrlBar, button, choices, label, put, scroll_area,
 )
 
 PAGE_DOWNLOAD, PAGE_TASKS, PAGE_HISTORY, PAGE_BOOKMARKS, PAGE_SITES, PAGE_SETTINGS = range(6)
+MARGINS = (22, 22, 8, 0)          # 每頁的邊界；標題列和封面自己再往內縮 10，左邊才會對齊
 
 
 class _UiLogBridge(QObject):
@@ -75,14 +75,14 @@ class _ParseThread(QThread):
             self.failed.emit(str(exc))
 
 
-class MainWindow(QMainWindow):
-    COVER = QSize(108, 152)
+class MainWindow(QMainWindow, SettingsPages):
 
     def __init__(self, base_dir: Path):
         super().__init__()
         self.base_dir = base_dir
         self.setMinimumSize(860, 560)
-        self.resize(1120, 740)
+        room = QGuiApplication.primaryScreen().availableGeometry()      # 筆電放大 150% 時可能只有 1280×680
+        self.resize(min(1180, room.width() - 40), min(800, room.height() - 50))
 
         # 日誌橋接必須最先建立：下面的 registry.load() 就會呼叫 _log。
         # 以 self 為 parent，生命週期跟著視窗、住在主執行緒。
@@ -144,8 +144,9 @@ class MainWindow(QMainWindow):
                       self._build_bookmarks_page, self._build_sites_page, self._build_settings_page):
             page = build()
             page.setObjectName("page")
-            page.layout().setContentsMargins(24, 20, 24, 20)
-            page.layout().setSpacing(14)
+            if build != self._build_download_page:          # 下載頁自己管邊界：漫畫頁的橫幅要貼齊視窗
+                page.layout().setContentsMargins(*MARGINS)
+                page.layout().setSpacing(14)
             self.pages.addWidget(page)
         root = QWidget()
         h = QHBoxLayout(root)
@@ -155,7 +156,7 @@ class MainWindow(QMainWindow):
         h.addWidget(self.pages, 1)
         self.setCentralWidget(root)
 
-        self._refresh_sites_table()
+        self._refresh_sites()
         self._refresh_history()
         self._refresh_bookmarks()
         self._refresh_tasks()
@@ -181,28 +182,24 @@ class MainWindow(QMainWindow):
     def _build_side(self) -> QWidget:
         side = QFrame()
         side.setObjectName("side")
-        side.setFixedWidth(184)
+        side.setFixedWidth(196)
         v = QVBoxLayout(side)
-        v.setContentsMargins(12, 18, 12, 16)
+        v.setContentsMargins(14, 22, 14, 16)
         v.setSpacing(4)
         brand = QHBoxLayout()
         brand.setSpacing(10)
         logo = QLabel()
-        pm = theme.logo(60)
+        pm = theme.logo(56)
         pm.setDevicePixelRatio(2)
         logo.setPixmap(pm)
-        brand.addSpacing(6)
+        brand.addSpacing(8)
         brand.addWidget(logo)
         brand.addWidget(label("MangaKit", "brand"), 1)
         v.addLayout(brand)
         v.addSpacing(16)
         self.nav = QButtonGroup(self)
         for i, icon in enumerate(("download", "tasks", "history", "bookmark", "sites", "settings")):
-            b = QPushButton()
-            b.setCheckable(True)
-            b.setCursor(Qt.PointingHandCursor)
-            b.setFocusPolicy(Qt.TabFocus)
-            theme.set_icon(b, icon, "side_ink", 20)
+            b = NavButton(icon)
             self.nav.addButton(b, i)
             if i == PAGE_SITES:
                 v.addStretch()
@@ -210,31 +207,34 @@ class MainWindow(QMainWindow):
             self._set_nav(i)
         self.nav.idClicked.connect(self._go)
         v.addSpacing(10)
-        langs = QHBoxLayout()
-        langs.setSpacing(4)
         # 兩種語言都用自己的寫法，看不懂目前語言的人也找得到
-        self.lang_buttons = self._choices(LANGUAGES.items(), language(), self._set_language, name="lang")
-        for b in self.lang_buttons:
-            langs.addWidget(b, 1)
-        v.addLayout(langs)
+        langs = choices(LANGUAGES.items(), language(), self._set_language, name="sideTray")
+        self.lang_buttons = langs.buttons
+        v.addWidget(langs)
         return side
 
     def _set_nav(self, page: int, n: int = 0) -> None:
-        """側欄文字；n 大於 0 時在後面標數量。"""
-        text = tr(("下載", "下載任務", "歷史", "書籤", "站台管理", "設定")[page])
-        self.nav.button(page).setText("  " + text + (tr("（{n}）", n=n) if n else ""))
+        """側欄文字；n 大於 0 時在右邊標數量。"""
+        self.nav.button(page).show_text(tr(("下載", "下載任務", "歷史", "書籤", "站台管理", "設定")[page]), n)
 
     def _go(self, page: int) -> None:
         self.nav.button(page).setChecked(True)
         self.pages.setCurrentIndex(page)
-        {PAGE_DOWNLOAD: self.url_input, PAGE_HISTORY: self.history_wall, PAGE_BOOKMARKS: self.bookmarks_wall,
-         PAGE_SITES: self.sites_table}.get(page, self.pages).setFocus()
         if page == PAGE_DOWNLOAD:
+            (self.chapter_grid if self.download_stack.currentIndex() else self.url_input).setFocus()
             self._mark_downloaded()
-        elif page in (PAGE_HISTORY, PAGE_BOOKMARKS):
+        else:
+            {PAGE_HISTORY: self.history_wall, PAGE_BOOKMARKS: self.bookmarks_wall}.get(page, self.pages).setFocus()
+        self._refresh_shelf()
+        if page in (PAGE_HISTORY, PAGE_BOOKMARKS):
             # 打開這頁才去補封面，平常啟動不多連網
             for rec in (self.history if page == PAGE_HISTORY else self.bookmarks).all():
                 self._want_cover(rec.get("url", ""), rec.get("title", ""), rec.get("path"))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if hasattr(self, "hero"):
+            self.hero.fit(self.height())
 
     # ---------- 封面 ----------
     def _want_cover(self, url: str, title: str, path: str | None = None, *, again: bool = False) -> None:
@@ -249,122 +249,117 @@ class MainWindow(QMainWindow):
                 card.refresh_cover()
 
     def _show_cover(self) -> None:
-        self.cover_label.setPixmap(self.covers.pixmap(
-            self._current_url, self._current_title, self.COVER, self.devicePixelRatioF()))
+        self.hero.show_cover()
 
     # ---------- 下載頁 ----------
     def _build_download_page(self) -> QWidget:
         w = QWidget()
         v = QVBoxLayout(w)
-        row = QHBoxLayout()
-        row.setSpacing(10)
-        self.url_input = QLineEdit()
-        self.url_input.setObjectName("url")
-        lang.bind(self.url_input, "setPlaceholderText", "貼上漫畫主頁網址，支援 DM5 動漫屋、8comic 無限動漫")
-        self.url_input.setClearButtonEnabled(True)
-        self.url_input.returnPressed.connect(self._on_parse)
-        self.parse_btn = button("解析", self._on_parse, name="primary")
-        row.addWidget(self.url_input, 1)
-        row.addWidget(self.parse_btn)
-        v.addLayout(row)
-
+        v.setContentsMargins(0, 0, 0, 0)
         self.download_stack = QStackedWidget()
         self.download_stack.addWidget(self._build_download_start())
         self.download_stack.addWidget(self._build_comic_view())
-        v.addWidget(self.download_stack, 1)
+        v.addWidget(self.download_stack)
         return w
 
     def _build_download_start(self) -> QWidget:
-        """還沒解析任何漫畫時的畫面：最近下載過的封面，點兩下直接打開。"""
+        """還沒讀取任何漫畫時的畫面：貼網址，或從書架挑一本。"""
         w = QWidget()
         v = QVBoxLayout(w)
-        v.setContentsMargins(0, 8, 0, 0)
+        v.setContentsMargins(*MARGINS)
+        v.setSpacing(0)
+        self.parse_btn = button("解析", self._on_parse, name="primary")
+        bar = UrlBar(self.parse_btn)
+        self.url_input = bar.edit
+        lang.bind(self.url_input, "setPlaceholderText", "貼上漫畫主頁網址，支援 DM5 動漫屋、8comic 無限動漫")
+        self.url_input.returnPressed.connect(self._on_parse)
+        top = QHBoxLayout()
+        top.setContentsMargins(10, 0, EDGE, 0)
+        top.addWidget(bar)
+        v.addLayout(top)
+        v.addSpacing(18)
+
+        head = QHBoxLayout()
+        head.setContentsMargins(10, 0, EDGE, 0)
+        head.setSpacing(14)
         self.start_title = label("最近下載", "h1")
-        self.start_hint = label("點兩下封面，就會重新讀取章節，看看有沒有新的一話。", "muted")
-        self.recent_wall = CoverWall(
-            self.covers, "把漫畫主頁的網址貼到上面，按「解析」就會列出所有章節。\n下載過的漫畫之後會出現在這裡。")
-        self.recent_wall.itemActivated.connect(lambda it: self._open_comic(it.data(Qt.UserRole)))
-        self.resume_bar = QFrame()
-        self.resume_bar.setObjectName("bar")
+        self.start_hint = ElidedLabel("", "muted")
+        put(self.start_hint, "點兩下封面看章節")
+        head.addWidget(self.start_title)
+        head.addWidget(self.start_hint, 1)
+        self.resume_bar = QWidget()
         r = QHBoxLayout(self.resume_bar)
-        r.setContentsMargins(16, 10, 10, 10)
-        r.setSpacing(10)
-        self.resume_label = ElidedLabel("", "h2")
-        r.addWidget(self.resume_label, 1)
-        r.addWidget(button("看清單", lambda: self._go(PAGE_TASKS)))
-        r.addWidget(button("繼續下載", self._on_resume, icon="play", name="primary"))
-        v.addWidget(self.resume_bar)
-        v.addSpacing(8)
-        v.addWidget(self.start_title)
-        v.addWidget(self.start_hint)
+        r.setContentsMargins(0, 0, 0, 0)
+        r.setSpacing(12)
+        self.resume_label = label("")
+        r.addWidget(self.resume_label)
+        r.addWidget(button("繼續下載", self._on_resume, icon="play", name="soft"))
+        head.addWidget(self.resume_bar)
+        v.addLayout(head)
         v.addSpacing(6)
+        self.recent_wall = self._wall(
+            "把漫畫主頁的網址貼到上面，按「解析」就會列出所有章節。\n下載過的漫畫之後會出現在這裡。")
         v.addWidget(self.recent_wall, 1)
         return w
+
+    def _wall(self, empty: str, menu=()) -> CoverWall:
+        wall = CoverWall(self.covers, empty, menu)
+        wall.open_comic.connect(self._open_comic)
+        wall.open_folder.connect(lambda rec: self._open_folder(
+            rec.get("path") or self.download_root / self._safe(rec.get("title", ""))))
+        return wall
 
     def _build_comic_view(self) -> QWidget:
         w = QWidget()
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(12)
-
-        self.cover_label = QLabel()
-        self.cover_label.setFixedSize(self.COVER)
-        self.title_label = label("", "comicTitle")
-        self.title_label.setWordWrap(True)
-        self.title_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.info_label = label("", "muted")
-        self.info_label.setWordWrap(True)
-        self.bookmark_btn = button("加入書籤", self._on_add_bookmark, icon="bookmark")
-        open_btn = button("開啟資料夾", lambda: self._open_folder(
-            self.download_root / self._safe(self._current_title)), icon="folder")
-        back_btn = button("關閉", lambda: self.download_stack.setCurrentIndex(0), icon="close")
-        info = QVBoxLayout()
-        info.setSpacing(8)
-        info.addSpacing(4)
-        info.addWidget(self.title_label)
-        info.addWidget(self.info_label)
-        info.addStretch()
-        acts = QHBoxLayout()
-        for b in (self.bookmark_btn, open_btn, back_btn):
-            acts.addWidget(b)
-        acts.addStretch()
-        info.addLayout(acts)
-        head = QHBoxLayout()
-        head.setSpacing(20)
-        head.addWidget(self.cover_label)
-        head.addLayout(info, 1)
-        v.addLayout(head)
+        v.setSpacing(0)
+        self.hero = Hero(self.covers, self._on_add_bookmark,
+                         lambda: self._open_folder(self.download_root / self._safe(self._current_title)),
+                         self._close_comic)
+        self.title_label, self.info_label, self.bookmark_btn = self.hero.title, self.hero.info, self.hero.bookmark_btn
+        v.addWidget(self.hero)
 
         tools = QHBoxLayout()
-        tools.addWidget(label("章節", "h2"))
-        tools.addSpacing(6)
+        tools.setContentsMargins(32, 10, 20, 6)
+        tools.setSpacing(2)
+        tools.addWidget(label("章節", "h3"))
+        tools.addSpacing(12)
         tip = ElidedLabel("", "muted")
-        put(tip, "Shift 選一段，Ctrl 加選，按住拖曳也能連選")
+        put(tip, "按住拖曳可以連選，Shift 選一段，Ctrl 加選")
         tools.addWidget(tip, 1)
         self.chapter_grid = ChapterGrid()
-        for text, slot in (("選未下載", self._select_new), ("全選", self.chapter_grid.selectAll),
-                           ("反選", self._invert_selection), ("清除", self.chapter_grid.clearSelection)):
-            tools.addWidget(button(text, slot))
+        for text, slot, name in (("選未下載", self._select_new, "link"), ("全選", self.chapter_grid.selectAll, "text"),
+                                 ("反選", self._invert_selection, "text"),
+                                 ("清除", self.chapter_grid.clearSelection, "text")):
+            tools.addWidget(button(text, slot, name=name))
         v.addLayout(tools)
         self.chapter_grid.itemSelectionChanged.connect(self._update_selected_count)
-        v.addWidget(self.chapter_grid, 1)
+        grid = QHBoxLayout()
+        grid.setContentsMargins(28, 0, 12, 0)
+        grid.addWidget(self.chapter_grid)
+        v.addLayout(grid, 1)
 
-        bar = QFrame()
-        bar.setObjectName("bar")
-        b = QHBoxLayout(bar)
-        b.setContentsMargins(16, 10, 10, 10)
-        b.setSpacing(12)
+        footer = QFrame()
+        footer.setObjectName("footer")
+        b = QHBoxLayout(footer)
+        b.setContentsMargins(32, 10, 26, 10)
+        b.setSpacing(14)
         self.selected_count_label = label("", "h2")
         put(self.selected_count_label, "已選 {n} 話", n=0)
         self.root_label = ElidedLabel("", "muted")
-        self.download_btn = button("下載", self._on_download, icon="download", name="primary")
+        self.download_btn = button("下載", self._on_download, name="primary")
         b.addWidget(self.selected_count_label)
         b.addWidget(self.root_label, 1)
-        b.addWidget(button("變更目錄", self._on_change_root))
+        b.addWidget(button("變更目錄", self._on_change_root, name="text"))
         b.addWidget(self.download_btn)
-        v.addWidget(bar)
+        v.addWidget(footer)
         self._show_root()
         return w
+
+    def _close_comic(self) -> None:
+        self.download_stack.setCurrentIndex(0)
+        self._go(PAGE_DOWNLOAD)
 
     def _on_parse(self):
         url = self.url_input.text().strip()
@@ -400,7 +395,7 @@ class MainWindow(QMainWindow):
         self._current_url = self._pending_url
         self._current_cfg = cfg
         self._current_title = result.comic_title or "untitled"
-        self.title_label.setText(self._current_title)
+        self.hero.set_comic(self._current_url, self._current_title)
         self.chapter_grid.clear()
         for ch in result.chapters:
             item = QListWidgetItem(ch.title)
@@ -412,9 +407,10 @@ class MainWindow(QMainWindow):
         self._mark_downloaded()
         self._show_fresh(result.chapters)
         self._refresh_bookmark_btn()
-        self._show_cover()
         self._want_cover(self._current_url, self._current_title)
         self.download_stack.setCurrentIndex(1)
+        if self.pages.currentIndex() == PAGE_DOWNLOAD:
+            self.chapter_grid.setFocus()
         self._log(tr("解析完成: 《{title}》共 {n} 章", title=self._current_title, n=len(result.chapters)))
 
     def _show_fresh(self, chapters) -> None:
@@ -454,10 +450,13 @@ class MainWindow(QMainWindow):
             it.setToolTip(ch.title + tr({"done": "　已下載", "some": "　有檔案，尚未核對是否齊全"}.get(s, "")))
             done += s == "done"
             some += s == "some"
-        text = tr("{site}　共 {total} 話　已下載 {done} 話", site=self._current_cfg.name, total=len(items), done=done)
+        self.info_label.setText(tr("{site}，共 {total} 話", site=self._current_cfg.name, total=len(items)))
+        left = len(items) - done
+        text = tr("全部 {n} 話都抓好了", n=done) if not left else tr("已抓 {done} 話，還有 {left} 話", done=done, left=left)
         if some:
-            text += tr("　待核對 {n} 話", n=some)
-        self.info_label.setText(text)
+            text += tr("　其中 {n} 話待核對", n=some)
+        self.hero.progress.set_full(text)
+        self.hero.bar.setValue(1000 * done // len(items))
 
     def _select_new(self) -> None:
         self.chapter_grid.blockSignals(True)
@@ -476,6 +475,7 @@ class MainWindow(QMainWindow):
     def _update_selected_count(self):
         n = len(self.chapter_grid.selectedItems())
         put(self.selected_count_label, "已選 {n} 話", n=n)
+        put(self.download_btn, "下載 {n} 話" if n else "下載", **({"n": n} if n else {}))
         self.download_btn.setEnabled(n > 0)
 
     def _on_download(self):
@@ -527,75 +527,105 @@ class MainWindow(QMainWindow):
         w = QWidget()
         v = QVBoxLayout(w)
         head = QHBoxLayout()
+        head.setContentsMargins(10, 0, EDGE, 0)
+        head.setSpacing(4)
         head.addWidget(label("下載任務", "h1"))
-        head.addSpacing(8)
-        self.tasks_summary = label("", "muted")
-        head.addWidget(self.tasks_summary)
-        head.addStretch()
-        self.log_btn = button("日誌", self._toggle_log, icon="log")
-        head.addWidget(self.log_btn)
-        head.addWidget(button("清除已結束", self.dl.clear_finished))
-        self.start_all_btn = button("全部開始", self.dl.start_all, icon="play", name="primary")
+        head.addSpacing(10)
+        self.tasks_summary = ElidedLabel("", "muted")
+        head.addWidget(self.tasks_summary, 1)
+        head.addWidget(button("日誌", self._toggle_log, name="text"))
+        head.addWidget(button("清除已結束", self.dl.clear_finished, name="text"))
+        head.addSpacing(6)
+        self.start_all_btn = button("全部開始", self.dl.start_all, name="primary")
         head.addWidget(self.start_all_btn)
         v.addLayout(head)
 
         body = QWidget()
-        body.setObjectName("scrollBody")
-        self.cards_layout = QVBoxLayout(body)
-        self.cards_layout.setContentsMargins(0, 0, 6, 0)
-        self.cards_layout.setSpacing(10)
-        self.cards_layout.addStretch()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(body)
+        col = QVBoxLayout(body)
+        col.setContentsMargins(10, 0, 0, 12)
+        col.setSpacing(0)
+        self._groups: dict[str, tuple[QWidget, QVBoxLayout]] = {}
+        for key, title, gap in (("run", "", 12), ("wait", "排隊中", 2), ("end", "已結束", 2)):
+            box = QWidget()
+            g = QVBoxLayout(box)
+            g.setContentsMargins(0, 0, 0, 14)
+            g.setSpacing(gap)
+            if title:
+                t = label(title, "section")
+                t.setContentsMargins(10, 0, 0, 2)
+                g.addWidget(t)
+            cards = QVBoxLayout()
+            cards.setSpacing(gap)
+            g.addLayout(cards)
+            col.addWidget(box)
+            self._groups[key] = (box, cards)
+        col.addStretch(1)                       # 多出來的高度全放最下面，不要撐開各區
         empty = label("目前沒有任務。\n到「下載」頁選好章節，按「下載」就會出現在這裡。", "muted")
         empty.setAlignment(Qt.AlignCenter)
         self.tasks_stack = QStackedWidget()
         self.tasks_stack.addWidget(empty)
-        self.tasks_stack.addWidget(scroll)
+        self.tasks_stack.addWidget(scroll_area(body, col))
         v.addWidget(self.tasks_stack, 1)
 
         self.log_box = QPlainTextEdit()
         self.log_box.setObjectName("log")
         self.log_box.setReadOnly(True)
-        self.log_box.setFixedHeight(170)
+        self.log_box.setFixedHeight(150)
         # 限制畫面日誌最多 500 行，避免長時間下載累積數萬行吃記憶體
         self.log_box.setMaximumBlockCount(500)
-        self.log_box.setVisible(bool(self._settings.get("show_log", False)))
-        v.addWidget(self.log_box)
+        self.log_wrap = QWidget()
+        log = QVBoxLayout(self.log_wrap)
+        log.setContentsMargins(10, 0, EDGE, 14)
+        log.addWidget(self.log_box)
+        self.log_wrap.setVisible(bool(self._settings.get("show_log", False)))
+        v.addWidget(self.log_wrap)
         return w
 
     def _toggle_log(self) -> None:
-        show = self.log_box.isHidden()
-        self.log_box.setVisible(show)
+        show = self.log_wrap.isHidden()
+        self.log_wrap.setVisible(show)
         self._settings["show_log"] = show
         self._save_settings()
 
     def _refresh_tasks(self):
-        """任務增減或調序時重排卡片；進度變動只更新單張卡（見 _on_task_updated）。"""
-        alive = {t.task_id for t in self.dl.tasks}
-        for tid in [i for i in self._cards if i not in alive]:
-            card = self._cards.pop(tid)
-            self.cards_layout.removeWidget(card)
-            card.hide()
-            card.deleteLater()
-        for i, task in enumerate(self.dl.tasks):
+        """任務增減、調序或換區時重排卡片；進度變動只更新單張卡（見 _on_task_updated）。"""
+        want = {t.task_id: group_of(t) for t in self.dl.tasks}
+        for tid, card in list(self._cards.items()):
+            if want.get(tid) != card.group:
+                del self._cards[tid]
+                self._groups[card.group][1].removeWidget(card)
+                card.hide()
+                card.deleteLater()
+        seen = dict.fromkeys(self._groups, 0)
+        for task in self.dl.tasks:
             card = self._cards.get(task.task_id)
             if card is None:
-                card = TaskCard(task, self.covers)
+                card = make_card(task, self.covers)
                 card.toggle.connect(self._on_task_toggle)
                 card.open_folder.connect(lambda t: self._open_folder(t.out_dir))
-                card.move.connect(self.dl.move)
+                card.move.connect(self._on_task_move)
                 card.remove.connect(self.dl.remove)
                 self._cards[task.task_id] = card
-            if self.cards_layout.indexOf(card) != i:
-                self.cards_layout.removeWidget(card)
-                self.cards_layout.insertWidget(i, card)
+            cards = self._groups[card.group][1]
+            if cards.indexOf(card) != seen[card.group]:
+                cards.removeWidget(card)
+                cards.insertWidget(seen[card.group], card)
+            seen[card.group] += 1
             card.refresh()
+        for key, (box, _cards) in self._groups.items():
+            box.setVisible(seen[key] > 0)
         self.tasks_stack.setCurrentIndex(1 if self.dl.tasks else 0)
         self._refresh_summary()
         self._refresh_resume()
+        self._refresh_shelf()
         self._save_tasks()
+
+    def _on_task_move(self, task, delta: int) -> None:
+        """跟同一區的上一個或下一個對調；中間隔著別區的任務也沒關係。"""
+        same = [t for t in self.dl.tasks if group_of(t) == group_of(task)]
+        i = same.index(task) + delta
+        if 0 <= i < len(same):
+            self.dl.swap(task, same[i])
 
     def _save_tasks(self) -> None:
         """清單或狀態有變才寫檔；下載中的進度不寫，免得一直存。"""
@@ -616,8 +646,7 @@ class MainWindow(QMainWindow):
         n = len(self._interrupted)
         self.resume_bar.setVisible(n > 0)
         if n:
-            put(self.resume_label, "上次有 {n} 個任務還沒下載完" if n > 1 else "上次《{title}》還沒下載完",
-                n=n, title=self._interrupted[0].title)
+            put(self.resume_label, "{n} 部還沒抓完", n=n)
 
     def _on_resume(self) -> None:
         for t in list(self._interrupted):
@@ -645,8 +674,12 @@ class MainWindow(QMainWindow):
         card = self._cards.get(task_id)
         if card is None:
             return
+        if card.group != group_of(card.task):       # 開始、結束：搬到另一區
+            self._refresh_tasks()
+            card = self._cards[task_id]
         card.refresh()
         self._refresh_summary()
+        self._refresh_shelf()
         t = card.task
         if t.state != TaskState.RUNNING or t.done_chapters == 0:       # 只在開始與結束時存，不是每張圖都存
             self._refresh_resume()
@@ -658,49 +691,67 @@ class MainWindow(QMainWindow):
                 self._mark_downloaded()
 
     # ---------- 歷史頁、書籤頁 ----------
-    def _build_wall_page(self, title: str, hint: str, empty: str, extra) -> tuple[QWidget, CoverWall]:
+    def _build_wall_page(self, title: str, wall: CoverWall, *extra) -> tuple[QWidget, ElidedLabel]:
         w = QWidget()
         v = QVBoxLayout(w)
         head = QHBoxLayout()
+        head.setContentsMargins(10, 0, EDGE, 0)
+        head.setSpacing(4)
         head.addWidget(label(title, "h1"))
-        head.addSpacing(8)
-        w.hint = ElidedLabel("", "muted")
-        if hint:
-            put(w.hint, hint)
-        head.addWidget(w.hint, 1)
-        wall = CoverWall(self.covers, empty)
-        wall.itemActivated.connect(lambda it: self._open_comic(it.data(Qt.UserRole)))
-        need_pick = [button("讀取章節", lambda: self._open_comic(wall.current()))]
-        head.addWidget(need_pick[0])
-        for text, slot, picks in extra(wall):
-            b = button(text, slot)
-            if picks:
-                need_pick.append(b)
+        head.addSpacing(10)
+        hint = ElidedLabel("", "muted")
+        head.addWidget(hint, 1)
+        for b in extra:
             head.addWidget(b)
-
-        def sync():
-            for b in need_pick:
-                b.setEnabled(wall.current() is not None)
-        wall.itemSelectionChanged.connect(sync)
-        sync()
         v.addLayout(head)
         v.addWidget(wall, 1)
-        return w, wall
+        return w, hint
 
     def _build_history_page(self) -> QWidget:
-        page, self.history_wall = self._build_wall_page(
-            "歷史", "點兩下重新讀取章節", "還沒有下載紀錄。",
-            lambda wall: (("開啟資料夾", lambda: self._open_folder(wall.current()["path"]), True),
-                          ("清空歷史", self._on_clear_history, False)))
+        self.history_wall = self._wall("還沒有下載紀錄。")
+        page, hint = self._build_wall_page(
+            "歷史", self.history_wall, button("清空歷史", self._on_clear_history, name="text"))
+        put(hint, "點兩下重新讀取章節")
         return page
+
+    def _task_for(self, rec: dict):
+        """這部漫畫最近的一個任務（沒有就 None）。"""
+        return next((t for t in reversed(self.dl.tasks) if t.source_url and t.source_url == rec.get("url")), None)
+
+    def _shelf_note(self, rec: dict) -> str:
+        t = self._task_for(rec)
+        if t is not None and t.state != TaskState.DONE:
+            group = group_of(t)
+            if group == "run":
+                return tr("正在抓 {done} / {total} 話", done=t.done_chapters, total=t.total_chapters)
+            if group == "wait":
+                return tr("排隊中")
+            return tr("還差 {n} 話", n=t.total_chapters - t.ok_chapters)
+        return tr("{date}　{n} 話", date=rec.get("time", "")[:10], n=rec.get("chapters", ""))
+
+    def _shelf_progress(self, rec: dict) -> float | None:
+        t = self._task_for(rec)
+        if t is None or t.state == TaskState.DONE:
+            return None
+        done = t.done_chapters if t.state == TaskState.RUNNING else t.ok_chapters
+        return done / max(1, t.total_chapters)
+
+    def _refresh_shelf(self) -> None:
+        """任務有進度時更新書架上的小字和進度條；只更新正在看的那一面牆。"""
+        if not hasattr(self, "nav"):
+            return
+        page = self.pages.currentIndex()
+        if page == PAGE_HISTORY:
+            self.history_wall.relabel()
+        elif page == PAGE_BOOKMARKS:
+            self.bookmarks_wall.relabel()
+        elif page == PAGE_DOWNLOAD and self.download_stack.currentIndex() == 0:
+            self.recent_wall.relabel()
 
     def _refresh_history(self):
         records = self.history.all()
-
-        def sub(rec):
-            return tr("{date}　{n} 話", date=rec.get("time", "")[:10], n=rec.get("chapters", ""))
-        self.history_wall.fill(records, sub)
-        self.recent_wall.fill(records[:12], sub)
+        self.history_wall.fill(records, self._shelf_note, None, self._shelf_progress)
+        self.recent_wall.fill(records[:12], self._shelf_note, self._bookmark_new, self._shelf_progress)
         self.start_title.setVisible(bool(records))
         self.start_hint.setVisible(bool(records))
         for rec in records[:12]:
@@ -712,18 +763,25 @@ class MainWindow(QMainWindow):
             self._refresh_history()
 
     def _build_bookmarks_page(self) -> QWidget:
-        page, self.bookmarks_wall = self._build_wall_page(
-            "書籤", "", "還沒有書籤。\n讀取漫畫後按「加入書籤」，有新的一話就會在這裡標出來。",
-            lambda wall: (("移除書籤", self._on_bookmark_delete, True),))
-        self.bookmark_hint = page.hint
+        self.bookmarks_wall = self._wall(
+            "還沒有書籤。\n讀取漫畫後按「加入書籤」，有新的一話就會在這裡標出來。",
+            (("移除書籤", self._on_bookmark_delete),))
+        self.remove_btn = button("移除書籤", self._on_bookmark_delete, name="text")
         self.check_btn = button("檢查更新", self._on_check_clicked, name="primary")
-        page.layout().itemAt(0).layout().addWidget(self.check_btn)
+        page, self.bookmark_hint = self._build_wall_page(
+            "書籤", self.bookmarks_wall, self.remove_btn, self.check_btn)
+
+        def sync():
+            self.remove_btn.setEnabled(self.bookmarks_wall.current() is not None)
+        self.bookmarks_wall.itemSelectionChanged.connect(sync)
+        sync()
         return page
 
     def _refresh_bookmarks(self):
         """有新話的排前面，其餘維持加入順序。"""
         records = sorted(self.bookmarks.all(), key=lambda r: not self.updates.new(r.get("url", "")))
-        self.bookmarks_wall.fill(records, self._bookmark_note, self._bookmark_new)
+        self.bookmarks_wall.fill(records, self._bookmark_note, self._bookmark_new, self._shelf_progress)
+        self.recent_wall.relabel()
         self._refresh_bookmark_status()
 
     def _bookmark_new(self, rec: dict) -> int:
@@ -789,7 +847,7 @@ class MainWindow(QMainWindow):
             if fresh:
                 self._log(tr("《{title}》有 {n} 話新的: {names}", title=rec.get("title", ""), n=len(fresh),
                              names=[c.title for c in fresh[:10]]))
-        self.bookmarks_wall.relabel(self._bookmark_note, self._bookmark_new)
+        self.bookmarks_wall.relabel()
 
     def _on_check_finished(self) -> None:
         self._checker.wait()        # finished 發出時執行緒還在收尾，這時丟掉物件 Qt 會直接 abort
@@ -830,161 +888,12 @@ class MainWindow(QMainWindow):
     def _open_comic(self, rec: dict | None) -> None:
         """從封面牆回到下載頁並自動讀取章節。"""
         if rec and rec.get("url"):
+            self.download_stack.setCurrentIndex(0)      # 讀取中看得到「解析中…」，不會停在上一部漫畫
             self._go(PAGE_DOWNLOAD)
             self.url_input.setText(rec["url"])
             self._on_parse()
 
-    # ---------- 設定頁 ----------
-    def _build_settings_page(self) -> QWidget:
-        w = QWidget()
-        v = QVBoxLayout(w)
-        v.addWidget(label("設定", "h1"))
-        body = QWidget()
-        body.setObjectName("scrollBody")
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(body)
-        v.addWidget(scroll)
-        v = QVBoxLayout(body)
-        v.setContentsMargins(0, 0, 6, 0)
-        v.setSpacing(14)
-
-        def note(text: str) -> QLabel:
-            w = label(text, "muted")
-            w.setWordWrap(True)         # 英文比較長；不換行會把整頁撐寬，右邊的按鈕就看不到
-            return w
-
-        def card(title: str, hint: str, *widgets) -> None:
-            c = QFrame()
-            c.setObjectName("card")
-            row = QHBoxLayout(c)
-            row.setContentsMargins(18, 14, 14, 14)
-            row.setSpacing(8)
-            text = QVBoxLayout()
-            text.setSpacing(3)
-            text.addWidget(label(title, "h2"))
-            text.addWidget(hint if isinstance(hint, QWidget) else note(hint))
-            row.addLayout(text, 1)
-            for x in widgets:
-                row.addWidget(x)
-            v.addWidget(c)
-
-        self.settings_root_label = ElidedLabel(str(self.download_root), "muted")
-        card("下載位置", self.settings_root_label,
-             button("開啟", lambda: self._open_folder(self.download_root)),
-             button("變更", self._on_change_root))
-
-        card("同時下載幾部漫畫", "建議 1–3。",
-             *self._stepper(self._concurrent, self._set_concurrent))
-        speed = QFrame()
-        speed.setObjectName("card")
-        box = QVBoxLayout(speed)
-        box.setContentsMargins(18, 14, 14, 14)
-        box.setSpacing(3)
-        box.addWidget(label("各網站的下載速度", "h2"))
-        box.addWidget(note(
-            "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。"
-            "數字是整個網站合計，不管同時下載幾部。"))
-        box.addSpacing(8)
-        self.speed_rows = QVBoxLayout()
-        self.speed_rows.setSpacing(14)
-        box.addLayout(self.speed_rows)
-        v.addWidget(speed)
-
-        card("自動檢查書籤更新", "打開程式時檢查，之後每 6 小時一次。關閉後仍可在書籤頁手動檢查。",
-             *self._choices(((True, "開啟（開關）"), (False, "關閉（開關）")),
-                            bool(self._settings.get("auto_check", True)), self._set_auto_check))
-        card("外觀", "晚上用深色比較不刺眼。",
-             *self._choices((("system", "跟隨系統"), ("light", "淺色"), ("dark", "深色")),
-                            self._settings.get("theme", "system"), self._set_theme))
-        v.addStretch()
-        return w
-
-    def _choices(self, options, current, on_pick, name: str = "seg") -> list:
-        """一排只能選一個的按鈕。options 是 [(值, 文字)]。"""
-        group, buttons = QButtonGroup(self), []
-        for value, text in options:
-            b = button(text, lambda v=value: on_pick(v), name=name)
-            b.setCheckable(True)
-            b.setChecked(value == current)
-            group.addButton(b)
-            buttons.append(b)
-        return buttons
-
-    @staticmethod
-    def _stepper(value: int, on_change, low: int = 1, high: int = 8) -> tuple:
-        """「− 數字 +」三個元件，數值夾在 low～high。"""
-        num = label("", "h2")
-        num.setAlignment(Qt.AlignCenter)
-        num.setFixedWidth(28)
-
-        def show(n: int) -> None:
-            num.setText(str(n))
-            minus.setEnabled(n > low)
-            plus.setEnabled(n < high)
-
-        def step(delta: int) -> None:
-            n = max(low, min(high, int(num.text()) + delta))
-            show(n)
-            on_change(n)
-        minus = button("−", lambda: step(-1), tip="減少")
-        plus = button("+", lambda: step(1), tip="增加")
-        for b in (minus, plus):
-            b.setAutoRepeat(True)           # 按住不放就一直加減
-            b.setAutoRepeatDelay(400)
-            b.setAutoRepeatInterval(90)
-        show(value)
-        return minus, num, plus
-
-    def _set_concurrent(self, n: int) -> None:
-        self._concurrent = n
-        self.dl.set_max_concurrent(n)
-        self._settings["max_concurrent"] = n
-        self._save_settings()
-        self._log(tr("同時下載 {n} 部漫畫", n=n))
-
-    def _refresh_speed_rows(self) -> None:
-        """依目前啟用的站台重建速度設定，一站一列。"""
-        while self.speed_rows.count():
-            old = self.speed_rows.takeAt(0).widget()
-            old.hide()
-            old.deleteLater()
-        for cfg in self.registry.all_sites():
-            if not cfg.enabled:
-                continue
-            row = QWidget()
-            h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 4, 0)
-            h.setSpacing(20)
-            h.addWidget(ElidedLabel(cfg.name), 1)
-            sp = self.dl.speed_of(cfg.key)
-            fields = [("同時抓圖", "images", 1, MAX_IMAGE_WORKERS), ("每話休息（秒）", "rest", 0, MAX_REST)]
-            if has_parallel_lookup(cfg):                    # 不是每站都有，放最左邊，其他欄才會上下對齊
-                fields.insert(0, ("同時查網址", "lookups", 1, MAX_LOOKUP_WORKERS))
-            for text, field, low, high in fields:
-                col = QGridLayout()                         # 標題放數字上面，視窗縮到最小才放得下
-                col.setHorizontalSpacing(4)
-                col.setVerticalSpacing(4)
-                title = label(text, "muted")
-                title.setAlignment(Qt.AlignCenter)
-                title.setMinimumWidth(124)
-                col.addWidget(title, 0, 0, 1, 3)
-                for i, x in enumerate(self._stepper(
-                        getattr(sp, field), lambda n, k=cfg.key, f=field: self._set_speed(k, **{f: n}),
-                        low=low, high=high)):
-                    col.addWidget(x, 1, i, Qt.AlignCenter)
-                h.addLayout(col)
-            row.setObjectName(f"speed_{cfg.key}")
-            self.speed_rows.addWidget(row)
-
-    def _set_speed(self, key: str, **change) -> None:
-        sp = replace(self.dl.speed_of(key), **change)
-        self.dl.site_speed[key] = sp        # 下一話開始生效
-        self._settings.setdefault("site_speed", {})[key] = asdict(sp)
-        self._save_settings()
-        self._log(tr("{site}：同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒",
-                     site=key, **asdict(sp)))
-
+    # ---------- 語言 ----------
     def _first_language(self) -> str:
         """還沒選過語言時：全新安裝看系統語言；從舊版升級的維持中文，不要突然變掉。"""
         used = self._settings or (self.base_dir / "history.json").exists() or (self.base_dir / "bookmarks.json").exists()
@@ -998,116 +907,11 @@ class MainWindow(QMainWindow):
         # 由資料組出來的文字沒有記在元件上，重新算一次
         for page in range(self.pages.count()):
             self._set_nav(page)
-        self._set_table_header()
-        self._refresh_sites_table()
+        self._refresh_sites()
         self._refresh_history()
         self._refresh_bookmarks()
         self._refresh_tasks()
         self._mark_downloaded()
-
-    def _set_auto_check(self, on: bool) -> None:
-        self._settings["auto_check"] = on
-        self._save_settings()
-        if on:
-            self._auto_check()
-
-    def _set_theme(self, mode: str) -> None:
-        self._settings["theme"] = mode
-        self._save_settings()
-        self._apply_theme()
-
-    def _on_system_scheme(self, *_):
-        if self._settings.get("theme", "system") == "system":
-            QTimer.singleShot(0, self._apply_theme)
-
-    def _apply_theme(self) -> None:
-        before = theme.tokens()
-        theme.apply(QApplication.instance(), self._settings.get("theme", "system"))
-        if theme.tokens() is not before:
-            theme.retint(self)
-
-    # ---------- 站台管理頁 ----------
-    def _build_sites_page(self) -> QWidget:
-        w = QWidget()
-        v = QVBoxLayout(w)
-        head = QHBoxLayout()
-        head.addWidget(label("站台管理", "h1"))
-        head.addStretch()
-        for text, slot in (("重新載入", self._on_reload_sites), ("刪除", self._on_delete_site),
-                           ("編輯", self._on_edit_site)):
-            head.addWidget(button(text, slot))
-        head.addWidget(button("新增站台", self._on_add_site, name="primary"))
-        v.addLayout(head)
-        self.sites_table = QTableWidget(0, 4)
-        self._set_table_header()
-        self.sites_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.sites_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
-        self.sites_table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.sites_table.horizontalHeader().setHighlightSections(False)
-        self.sites_table.verticalHeader().hide()
-        self.sites_table.setShowGrid(False)
-        self.sites_table.verticalHeader().setDefaultSectionSize(44)
-        self.sites_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.sites_table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.sites_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.sites_table.doubleClicked.connect(lambda _i: self._on_edit_site())
-        v.addWidget(self.sites_table, 1)
-        return w
-
-    def _set_table_header(self) -> None:
-        self.sites_table.setHorizontalHeaderLabels([tr(x) for x in ("代號", "名稱", "狀態", "網址規則")])
-
-    def _refresh_sites_table(self):
-        self.sites_table.setRowCount(0)
-        for cfg in self.registry.all_sites():
-            r = self.sites_table.rowCount()
-            self.sites_table.insertRow(r)
-            self.sites_table.setItem(r, 0, QTableWidgetItem(cfg.key))
-            self.sites_table.setItem(r, 1, QTableWidgetItem(cfg.name))
-            self.sites_table.setItem(r, 2, QTableWidgetItem(tr("啟用" if cfg.enabled else "停用")))
-            self.sites_table.setItem(r, 3, QTableWidgetItem(", ".join(cfg.url_patterns)))
-        self._refresh_speed_rows()
-
-    def _selected_site_key(self) -> str | None:
-        rows = {i.row() for i in self.sites_table.selectedIndexes()}
-        if not rows:
-            return None
-        return self.sites_table.item(min(rows), 0).text()
-
-    def _on_add_site(self):
-        dlg = SiteEditor(parent=self)
-        if dlg.exec():
-            cfg = dlg.result_config()
-            if not cfg.key:
-                QMessageBox.warning(self, tr("錯誤"), tr("站台代號不可為空"))
-                return
-            self.registry.sites[cfg.key] = cfg
-            self.registry.save(cfg)
-            self._refresh_sites_table()
-
-    def _on_edit_site(self):
-        key = self._selected_site_key()
-        if not key:
-            return
-        dlg = SiteEditor(self.registry.sites[key], parent=self)
-        if dlg.exec():
-            cfg = dlg.result_config()
-            self.registry.sites[cfg.key] = cfg
-            self.registry.save(cfg)
-            self._refresh_sites_table()
-
-    def _on_delete_site(self):
-        key = self._selected_site_key()
-        if not key:
-            return
-        if QMessageBox.question(self, tr("確認"), tr("刪除站台設定「{key}」？", key=key)) == QMessageBox.Yes:
-            self.registry.delete(key)
-            self._refresh_sites_table()
-
-    def _on_reload_sites(self):
-        self.registry.load()
-        self._refresh_sites_table()
-        self._log(tr("已重新載入站台設定"))
 
     # ---------- 共用 ----------
     def _log(self, msg: str):

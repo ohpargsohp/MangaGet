@@ -101,6 +101,15 @@ class SiteRegistry:
         )
         self.log(tr("已寫出站台設定: {path}", path=path))
 
+    def set_enabled(self, key: str, on: bool) -> None:
+        """開關一個站台。只改 enabled 那一行，使用者在檔案裡寫的註解要留著。"""
+        path = self.sites_dir / f"{key}.yaml"
+        text = path.read_text(encoding="utf-8")
+        line = f"enabled: {'true' if on else 'false'}"
+        text, n = re.subn(r"(?m)^enabled:.*$", line, text, count=1)
+        path.write_text(text if n else f"{text.rstrip()}\n{line}\n", encoding="utf-8")
+        self.sites[key].enabled = on
+
     def delete(self, key: str) -> None:
         path = self.sites_dir / f"{key}.yaml"
         if path.exists():

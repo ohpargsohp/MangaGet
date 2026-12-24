@@ -15,8 +15,8 @@ from __future__ import annotations
 from .lang_en import ENGLISH
 
 LANGUAGES = {"zh": "中文", "en": "English"}
-# 中文一樣、英文不一樣的，在原文後面加註，中文這邊再把加註拿掉
-_CHINESE = {"開啟（開關）": "開啟", "關閉（開關）": "關閉"}
+# 中文一樣、英文不一樣的，在原文後面加註（例如「開啟（開關）」），在這裡把加註拿掉；目前沒有用到
+_CHINESE: dict = {}
 _TABLES: dict[str, dict] = {"zh": _CHINESE, "en": ENGLISH}
 _current = "zh"
 

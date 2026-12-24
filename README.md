@@ -1,6 +1,6 @@
 # MangaKit
 
-[![Release: v18](https://img.shields.io/badge/Release-v18-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![Release: v19](https://img.shields.io/badge/Release-v19-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -25,7 +25,7 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 - **Go Easy on Sites, at Your Own Pace**: For each site, set how many images to download at once and how long to rest between chapters. If a site says it is busy, MangaKit waits as long as it asks, and stops if chapters keep failing.
 - **Know When a New Chapter Is Out**: MangaKit checks your bookmarks and marks the ones with new chapters. Open one and the new chapters are already selected.
 - **Pick Up Where You Left Off**: Close the app in the middle of a download and the unfinished tasks are still there next time, one click away.
-- **Keep Your Library Handy**: Cover shelf, bookmarks, download history, and light / dark themes.
+- **A Bookshelf, Covers First**: Large covers fill the window and show how much is downloaded and how many chapters are new. Each manga page takes its colors from its cover. Light and dark themes included.
 - **Use It in English or Chinese**: Switch at the bottom of the sidebar. It changes right away, even in the middle of a download.
 - **Add Sites Without Rebuilding**: Drop a YAML file into `sites/`. Sites that hide their image URLs get a small Python plugin in `plugins/`.
 - **Stay Portable**: Settings, history, and downloads all live next to the app by default. Nothing is written to `AppData`.
@@ -112,7 +112,7 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 
 1. Paste a manga page URL and click **Parse**.
 2. Select chapters: `Shift` for a range, `Ctrl` to add, or drag across them.
-3. Click **Download** and follow progress on the **Tasks** page.
+3. Click **Download** and follow progress on the **Tasks** page. Move queued tasks up or down to choose what downloads first.
 
 ### Following New Chapters
 
@@ -148,6 +148,7 @@ The tests use a fake site on your own computer and never connect to a real one.
 - **If you report a problem**: Attach both `mangakit.log` and `mangakit_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
 - **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
 - **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Start all** later and it continues with what is left.
+- **If you want to turn a site off for a while**: On the **Settings** page, use the switch on that site's card.
 - **If downloads start failing**: On the **Settings** page, lower **Images at once** and raise **Rest per chapter** for that site. Going too fast can get you blocked temporarily.
 
 ---

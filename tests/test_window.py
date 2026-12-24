@@ -85,7 +85,7 @@ class WindowTest(Case):
         self.add(w, 1, title="甲")
         b, c = self.add(w, 2, title="乙"), self.add(w, 3, title="丙")
         b.state, b.message = TaskState.PARTIAL, "1 章未確認齊全"
-        w.dl.move(c, -1)
+        w.dl.swap(c, b)
         self.app.processEvents()
         w.close()
         w = self.open()
@@ -117,7 +117,105 @@ class WindowTest(Case):
             ["?", {}, {**good, "state": "???"}, {**good, "chapters": 5}, good]), encoding="utf-8")
         self.assertEqual([t.title for t in self.open().dl.tasks], ["好的"])
 
+    def test_move_skips_tasks_of_other_sections(self):
+        w = self.open()
+        a, b, c = (self.add(w, n, title=t) for n, t in ((1, "甲"), (2, "乙"), (3, "丙")))
+        b.state = TaskState.DONE
+        self.app.processEvents()
+        w._on_task_move(c, -1)
+        self.assertEqual([t.title for t in w.dl.tasks if t is not b], ["丙", "甲"], "中間隔著已結束的也要能上移")
+        w._on_task_move(c, -1)                      # 已經在最上面
+        self.assertEqual([t.title for t in w.dl.tasks if t is not b], ["丙", "甲"])
+        w.close()
+
+    def test_card_follows_the_task_between_sections(self):
+        w = self.open()
+        t = self.add(w, 1)
+        self.pump(lambda: t.task_id in w._cards)
+        self.assertEqual(w._cards[t.task_id].group, "wait")
+        self.site.rules = {(1, 1): "hang"}
+        w.dl.start_task(t)
+        self.pump(lambda: w._cards[t.task_id].group == "run")
+        self.site.rules.clear()
+        self.site.release.set()
+        self.pump(lambda: w._cards[t.task_id].group == "end")
+        self.assertEqual([w._groups[k][0].isHidden() for k in ("run", "wait", "end")], [True, True, False])
+        self.assertEqual(len(w._cards), 1)
+        w.close()
+
+    # ---------- 書架 ----------
+    def shelf(self, w):
+        w.history.add({"title": "漫畫1", "url": f"{self.site.url}/m/1", "chapters": 3, "path": str(self.dir),
+                       "time": "2026-12-01 10:00:00"})
+        w._refresh_history()
+        self.app.processEvents()
+        return w.recent_wall
+
+    def click(self, wall, name):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        cover = wall.cover_rect(wall.visualItemRect(wall.item(0))).translated(0, -5)
+        at = wall.action_rects(cover)[name].center() if name else cover.center()
+        QTest.mouseMove(wall.viewport(), at)
+        QTest.mouseClick(wall.viewport(), Qt.LeftButton, Qt.NoModifier, at)
+
+    def test_buttons_on_the_cover(self):
+        self.site.comics = {1: 3}
+        w = self.open()
+        wall = self.shelf(w)
+        with mock.patch.object(w, "_open_folder") as folder:
+            self.click(wall, "")
+            self.assertEqual(w.download_stack.currentIndex(), 0, "只點封面是選取，不會打開")
+            self.click(wall, "folder")
+            folder.assert_called_once()
+            self.assertEqual(str(folder.call_args[0][0]), str(self.dir))
+        self.click(wall, "open")
+        self.pump(lambda: w.download_stack.currentIndex() == 1)
+        self.assertEqual(w.title_label.text(), "漫畫1")
+        w._close_comic()
+        self.assertEqual(w.download_stack.currentIndex(), 0)
+        w.close()
+
+    def test_progress_on_the_shelf(self):
+        w = self.open()
+        wall = self.shelf(w)
+        rec = wall.item(0).data(256)
+        self.assertIsNone(w._shelf_progress(rec))
+        t = self.add(w, 1, 2, 3, 4)
+        t.state, t.done_chapters, t.ok_chapters = TaskState.PARTIAL, 4, 3
+        w._refresh_tasks()
+        self.assertEqual((w._shelf_progress(rec), w._shelf_note(rec)), (0.75, "還差 1 話"))
+        t.state = TaskState.DONE
+        self.assertIsNone(w._shelf_progress(rec), "抓完就不顯示進度")
+        w.close()
+
+    def test_covers_fill_the_width(self):
+        w = self.open()
+        wall = self.shelf(w)
+        for width in (860, 1100, 1400, 1900):
+            w.resize(width, 700)
+            self.app.processEvents()
+            cell = wall.gridSize().width()
+            columns = (wall.width() - 14) // cell
+            self.assertLess(wall.width() - 14 - cell * columns, columns, "右邊不該空一塊")
+            self.assertLessEqual(cell, 260)
+        w.close()
+
     # ---------- 設定與側欄 ----------
+    def test_site_switch(self):
+        """關掉一個網站：檔案裡的註解要留著，網址也不再認得；重開後還是關的。"""
+        self.yaml.write_text("# 我的註解\n" + self.yaml.read_text(encoding="utf-8"), encoding="utf-8")
+        w = self.open()
+        w._set_site_enabled("fake", False)
+        self.assertIsNone(w.registry.resolve(f"{self.site.url}/m/1"))
+        w.close()
+        self.assertIn("# 我的註解", self.yaml.read_text(encoding="utf-8"))
+        w = self.open()
+        self.assertFalse(w.registry.sites["fake"].enabled)
+        w._set_site_enabled("fake", True)
+        self.assertIsNotNone(w.registry.resolve(f"{self.site.url}/m/1"))
+        w.close()
+
     def test_rest_is_set_per_site_and_remembered(self):
         from PySide6.QtWidgets import QPushButton, QWidget
         (self.dir / "sites" / "other.yaml").write_text("name: 別站\nurl_patterns: ['x']\n", encoding="utf-8")
@@ -171,21 +269,21 @@ class WindowTest(Case):
             self.parse(w, n)
             w._on_add_bookmark()
         self.check(w)
-        self.assertEqual(w.nav.button(3).text().strip(), "書籤")
+        self.assertEqual(w.nav.button(3).count, 0)
         self.site.comics[1] = 5                         # 第一部多了兩話
         self.check(w)
-        self.assertEqual(w.nav.button(3).text().strip(), "書籤（1）")
+        self.assertEqual(w.nav.button(3).count, 1)
         wall = w.bookmarks_wall
         self.assertEqual(wall.item(0).text(), "漫畫1", "有新話的排最前面")
         self.assertIn("第5話", w._bookmark_note(w.bookmarks.items[1]))
         w.close()
 
         w = self.open()                                 # 重開後標示還在
-        self.assertEqual(w.nav.button(3).text().strip(), "書籤（1）")
+        self.assertEqual(w.nav.button(3).count, 1)
         self.parse(w, 1)
         self.assertEqual([i.text() for i in w.chapter_grid.selectedItems()], ["第5話", "第4話"])
         self.assertIn("新的 2 話", w.info_label.text())
-        self.assertEqual(w.nav.button(3).text().strip(), "書籤", "打開看過就不再提醒")
+        self.assertEqual(w.nav.button(3).count, 0, "打開看過就不再提醒")
         w.close()
 
     def test_auto_check_respects_setting_and_interval(self):

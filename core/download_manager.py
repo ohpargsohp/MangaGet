@@ -58,7 +58,8 @@ class DownloadTask:
     out_dir: Path
     task_id: int = field(default_factory=lambda: next(_id_counter))
     state: TaskState = TaskState.QUEUED
-    done_chapters: int = 0
+    done_chapters: int = 0         # 處理過幾話（含沒抓齊的）
+    ok_chapters: int = 0           # 其中確認抓齊的
     total_chapters: int = 0
     cur_chapter_title: str = ""
     cur_done: int = 0
@@ -68,6 +69,7 @@ class DownloadTask:
     source_url: str = ""           # 漫畫主頁網址（畫面用來找封面）
     created: str = field(default_factory=lambda: time.strftime("%H:%M:%S"))
     _cancel: threading.Event = field(default_factory=threading.Event)   # 設定後，連重試等待都會中斷
+    _claimed: bool = False         # 已經有執行緒在跑
     _submitted: bool = False       # 已交給執行緒池、尚未跑完（防止同一任務被重複啟動）
 
     def __post_init__(self):
@@ -169,7 +171,7 @@ class _TaskRunner(QRunnable):
         t = self.task
         t.state = TaskState.RUNNING
         t.say()
-        t.done_chapters = 0        # 重新開始時從頭數，否則會變成 15/10
+        t.done_chapters = t.ok_chapters = 0        # 重新開始時從頭數，否則會變成 15/10
         self._progress(force=True)
         log.info("任務開始: 《%s》 %d 章", t.title, t.total_chapters)
 
@@ -221,6 +223,7 @@ class _TaskRunner(QRunnable):
                 if lost:
                     gaps.append((chapter.title, _brief(lost)))
                 t.done_chapters += 1
+                t.ok_chapters += bool(ok)
                 self._progress(force=True)
 
             if gaps:
@@ -252,7 +255,7 @@ class _TaskRunner(QRunnable):
         finally:
             self.images.close()
             self.gw.close()
-            t._submitted = False
+            t._submitted = t._claimed = False
             log.info("任務結束: 《%s》 狀態=%s", t.title, t.state.value)
             try:
                 self._progress(force=True)
@@ -293,9 +296,9 @@ class _TaskRunner(QRunnable):
         elif gate.troubles > troubles_before:
             gate.streak += 1
         if gate.hold_left() > MAX_HOLD:
-            raise _SiteTrouble("網站要求等 {n} 分鐘，先停下來。時間到再按「全部開始」", n=int(gate.hold_left() // 60) + 1)
+            raise _SiteTrouble("網站要求等 {n} 分鐘，時間到再繼續", n=int(gate.hold_left() // 60) + 1)
         if gate.streak >= GIVE_UP_AFTER:
-            raise _SiteTrouble("連續 {n} 話失敗，網站可能忙線或暫時擋下載。過一陣子再按「全部開始」", n=gate.streak)
+            raise _SiteTrouble("連續 {n} 話失敗，網站可能忙線或擋下載，晚點再繼續", n=gate.streak)
 
     # ---------- 章節層 ----------
     def _process(self, chapter, folder: Path) -> bool:
@@ -481,6 +484,22 @@ class _TaskRunner(QRunnable):
             self.signals.task_updated.emit(self.task.task_id)
 
 
+class _NextTask(QRunnable):
+    """
+    執行緒池裡排的是「號碼牌」，不是特定任務：輪到時才挑清單最上面、還在等的那個。
+    這樣使用者在排隊中上移、下移，才真的會改變先下載誰。
+    """
+
+    def __init__(self, manager: "DownloadManager"):
+        super().__init__()
+        self.manager = manager
+
+    def run(self) -> None:
+        runner = self.manager._claim()
+        if runner:
+            runner.run()
+
+
 class _Stopped(Exception):
     """使用者按了停止。"""
 
@@ -538,6 +557,7 @@ class DownloadManager(QObject):
         self.pool = QThreadPool()
         self.pool.setMaxThreadCount(max_concurrent)
         self.tasks: list = []
+        self._claim_lock = threading.Lock()
         self.default_speed = SiteSpeed()                # 沒有個別設定的站用這個
         self.site_speed: dict[str, SiteSpeed] = {}      # 站台代號 → 個別設定
         self._gates: dict[str, SiteGate] = {}           # 站台代號 → 這個網站共用的閘門
@@ -573,7 +593,16 @@ class DownloadManager(QObject):
                 gate.fresh_start()      # 這個網站目前沒有別的任務在跑
             task._cancel.clear()
             task._submitted = True
-            self.pool.start(_TaskRunner(self.gw, task, self.signals, lambda: self.speed_of(task.cfg.key), gate))
+            self.pool.start(_NextTask(self))
+
+    def _claim(self) -> _TaskRunner | None:
+        """在下載執行緒呼叫：領走清單裡第一個在等的任務；沒有了（例如被移除）就回 None。"""
+        with self._claim_lock:
+            task = next((t for t in list(self.tasks) if t._submitted and not t._claimed), None)
+            if task is None:
+                return None
+            task._claimed = True
+        return _TaskRunner(self.gw, task, self.signals, lambda: self.speed_of(task.cfg.key), self.gate_of(task.cfg.key))
 
     def start_all(self) -> None:
         for task in self.tasks:
@@ -582,13 +611,11 @@ class DownloadManager(QObject):
     def stop_task(self, task: DownloadTask) -> None:
         task._cancel.set()
 
-    def move(self, task: DownloadTask, delta: int) -> None:
-        """調整任務在佇列中的順序（-1 上移、+1 下移）。"""
-        i = self.tasks.index(task)
-        j = max(0, min(len(self.tasks) - 1, i + delta))
-        if i != j:
-            self.tasks[i], self.tasks[j] = self.tasks[j], self.tasks[i]
-            self.signals.task_list_changed.emit()
+    def swap(self, a: DownloadTask, b: DownloadTask) -> None:
+        """對調兩個任務的順序；排隊中的話，也就是對調先下載誰。"""
+        i, j = self.tasks.index(a), self.tasks.index(b)
+        self.tasks[i], self.tasks[j] = self.tasks[j], self.tasks[i]
+        self.signals.task_list_changed.emit()
 
     def remove(self, task: DownloadTask) -> None:
         task._cancel.set()

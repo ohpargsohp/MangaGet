@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit,
-    QComboBox, QPlainTextEdit, QVBoxLayout,
+    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit, QPlainTextEdit, QVBoxLayout,
 )
 
 from core.i18n import tr
 from core.site_registry import SiteConfig
+from gui.widgets import Toggle, choices
 
 
 class SiteEditor(QDialog):
@@ -19,19 +19,18 @@ class SiteEditor(QDialog):
         self._existing = cfg
 
         form = QFormLayout()
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(5)
         self.key = QLineEdit(cfg.key if cfg else "")
         self.key.setEnabled(cfg is None)  # 既有站台不可改代號（等於檔名）
         self.name = QLineEdit(cfg.name if cfg else "")
-        self.enabled = QCheckBox(tr("啟用"))
-        self.enabled.setChecked(cfg.enabled if cfg else True)
+        self.enabled = Toggle(cfg.enabled if cfg else True, lambda _on: None, "啟用")
         self.patterns = QPlainTextEdit("\n".join(cfg.url_patterns) if cfg else "")
         self.patterns.setPlaceholderText(tr("每行一條網址正則，例如：\ndm5\\.com/manhua-"))
         self.patterns.setFixedHeight(60)
 
-        self.list_mode = QComboBox()
-        self.list_mode.addItems(["html", "rss"])
-        if cfg:
-            self.list_mode.setCurrentText(cfg.list_mode)
+        self._mode = cfg.list_mode if cfg else "html"
+        self.list_mode = choices((("html", "HTML"), ("rss", "RSS")), self._mode, self._set_mode)
         self.list_container = QLineEdit(cfg.list_container or "" if cfg else "")
         self.list_item = QLineEdit(cfg.list_item or "" if cfg else "")
         self.title_selector = QLineEdit(cfg.title_selector or "" if cfg else "")
@@ -44,9 +43,12 @@ class SiteEditor(QDialog):
 
         form.addRow(tr("站台代號（檔名）"), self.key)
         form.addRow(tr("顯示名稱"), self.name)
-        form.addRow("", self.enabled)
+        form.addRow(tr("啟用"), self.enabled)
         form.addRow(tr("URL 正則"), self.patterns)
-        form.addRow(tr("清單模式"), self.list_mode)
+        mode = QHBoxLayout()            # 不然會被表單拉成一整排寬
+        mode.addWidget(self.list_mode)
+        mode.addStretch()
+        form.addRow(tr("清單模式"), mode)
         form.addRow(tr("清單容器 selector"), self.list_container)
         form.addRow(tr("章節連結 selector/tag"), self.list_item)
         form.addRow(tr("標題 selector"), self.title_selector)
@@ -61,8 +63,13 @@ class SiteEditor(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 16, 22, 16)
+        layout.setSpacing(12)
         layout.addLayout(form)
         layout.addWidget(buttons)
+
+    def _set_mode(self, mode: str) -> None:
+        self._mode = mode
 
     def result_config(self) -> SiteConfig:
         patterns = [p.strip() for p in self.patterns.toPlainText().splitlines() if p.strip()]
@@ -74,7 +81,7 @@ class SiteEditor(QDialog):
             "name": self.name.text().strip(),
             "enabled": self.enabled.isChecked(),
             "url_patterns": patterns,
-            "list_mode": self.list_mode.currentText(),
+            "list_mode": self._mode,
             "list_container": self.list_container.text().strip() or None,
             "list_item": self.list_item.text().strip() or None,
             "title_selector": self.title_selector.text().strip() or None,

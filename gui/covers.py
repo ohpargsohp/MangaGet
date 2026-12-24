@@ -20,6 +20,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QImageReader, QPainter, QPainte
 from core.http_gateway import HttpGateway
 from core.i18n import tr
 from core.parser_engine import find_cover_url
+from gui.theme import soften
 
 _WIDTH = 400     # 快取圖寬度，夠最大的封面在高解析螢幕使用
 
@@ -138,25 +139,21 @@ class CoverStore(QObject):
         """關閉程式時：還沒開始抓的封面都不抓了。"""
         self.pool.clear()
 
-    def pixmap(self, url: str, title: str, size: QSize, dpr: float = 1.0) -> QPixmap:
+    def pixmap(self, url: str, title: str, size: QSize, dpr: float = 1.0, radius: int = 6) -> QPixmap:
         """一定會回傳一張圖：有封面給封面，沒有就給網點替代圖。"""
-        key = (url, title, size.width(), size.height(), dpr)
+        key = (url, title, size.width(), size.height(), dpr, radius)
         if key in self._sized:
             return self._sized[key]
-        raw = self._raw.get(url)
-        if raw is None:
-            raw = QPixmap()
-            for f in self.files(url):
-                if url and f.exists() and raw.load(str(f)):
-                    break
-            self._raw[url] = raw
+        if len(self._sized) > 400:          # 拖動視窗大小時尺寸一直變，不要越積越多
+            self._sized.clear()
+        raw = self._load(url)
         pm = QPixmap(size * dpr)
         pm.setDevicePixelRatio(dpr)
         pm.fill(Qt.transparent)
         p = QPainter(pm)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         path = QPainterPath()
-        path.addRoundedRect(QRectF(0, 0, size.width(), size.height()), 6, 6)
+        path.addRoundedRect(QRectF(0, 0, size.width(), size.height()), radius, radius)
         p.setClipPath(path)
         if raw.isNull():
             _paint_placeholder(p, title, size)
@@ -168,6 +165,35 @@ class CoverStore(QObject):
         p.end()
         self._sized[key] = pm
         return pm
+
+    def _load(self, url: str) -> QPixmap:
+        raw = self._raw.get(url)
+        if raw is None:
+            raw = QPixmap()
+            for f in self.files(url):
+                if url and f.exists() and raw.load(str(f)):
+                    break
+            self._raw[url] = raw
+        return raw
+
+    def backdrop(self, url: str, title: str) -> QPixmap:
+        """漫畫頁最上面的背景：同一張封面模糊放大，顏色就會跟著這部漫畫走。"""
+        key = (url, title, "backdrop")
+        if key not in self._sized:
+            raw = self._load(url)
+            if raw.isNull():
+                raw = self.pixmap(url, title, QSize(180, 240), 1.0, 0)
+            wide = raw.toImage().scaled(360, 480, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            wide = wide.copy(0, wide.height() // 6, wide.width(), wide.height() // 3)
+            # 縮到很小再放大就是模糊；平均過的顏色會變灰，所以把鮮豔度補回來
+            tiny = wide.scaled(8, 4, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).convertToFormat(QImage.Format_RGB32)
+            for x in range(tiny.width()):
+                for y in range(tiny.height()):
+                    h, sat, v, _a = tiny.pixelColor(x, y).getHsv()
+                    tiny.setPixelColor(x, y, QColor.fromHsv(max(h, 0), min(255, int(sat * 1.7)), v))
+            self._sized[key] = QPixmap.fromImage(soften(
+                tiny.scaled(320, 160, Qt.IgnoreAspectRatio, Qt.SmoothTransformation), 20))
+        return self._sized[key]
 
 
 _HUES = ("#2f6f9f", "#8a4b6b", "#4c7a5a", "#a0603a", "#5a5f9c", "#3d7d80")

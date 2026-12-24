@@ -1,22 +1,19 @@
-"""gui/widgets.py — 可重用的畫面元件：章節格、封面牆、任務卡、空白提示"""
+"""gui/widgets.py — 可重用的小元件：文字、按鈕、開關、數字調整、章節格。書架在 shelf.py，任務卡在 task_cards.py"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QRectF, QSize, Qt, QVariantAnimation
+from PySide6.QtGui import QFont, QPainter, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem,
-    QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate, QVBoxLayout,
+    QAbstractButton, QAbstractItemView, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget,
+    QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QWidget,
 )
 
-from core.download_manager import TaskState
 from core.i18n import tr
 from gui import theme
 from gui.lang import bind
 
 STATUS_ROLE = Qt.UserRole + 1     # 章節格："done" / "some" / ""
-SUB_ROLE = Qt.UserRole + 2        # 封面牆：標題下方的小字
-NEW_ROLE = Qt.UserRole + 3        # 封面牆：有幾話是新的，0 不顯示
 
 
 def put(w, text: str, /, **args) -> None:
@@ -38,6 +35,9 @@ def label(text: str = "", name: str = "") -> QLabel:
     return w
 
 
+ICON_TINT = {"primary": "on_accent", "soft": "accent_ink", "link": "accent_ink", "heroMain": "#1170b4", "hero": "#ffffff"}
+
+
 def button(text: str, slot, *, icon: str = "", name: str = "", tip: str = "") -> QPushButton:
     b = QPushButton()
     if text:
@@ -45,7 +45,7 @@ def button(text: str, slot, *, icon: str = "", name: str = "", tip: str = "") ->
     if name:
         b.setObjectName(name)
     if icon:
-        theme.set_icon(b, icon, "on_accent" if name == "primary" else "ink")
+        theme.set_icon(b, icon, ICON_TINT.get(name, "quiet"))
     if tip:
         put_tip(b, tip)
     b.setCursor(Qt.PointingHandCursor)
@@ -54,11 +54,185 @@ def button(text: str, slot, *, icon: str = "", name: str = "", tip: str = "") ->
     return b
 
 
-def set_tone(widget, tone: str) -> None:
-    if widget.property("tone") != tone:
-        widget.setProperty("tone", tone)
+def set_look(widget, name: str, value: str) -> None:
+    """改樣式表用的屬性（例如 tone="ok"），並讓樣式重新套用。"""
+    if widget.property(name) != value:
+        widget.setProperty(name, value)
         widget.style().unpolish(widget)
         widget.style().polish(widget)
+
+
+def tray(*widgets, name: str = "tray") -> QFrame:
+    """把幾個相關的小按鈕放進同一個底色的托盤裡。"""
+    f = QFrame()
+    f.setObjectName(name)
+    h = QHBoxLayout(f)
+    h.setContentsMargins(3, 3, 3, 3)
+    h.setSpacing(3)
+    for w in widgets:
+        h.addWidget(w)
+    return f
+
+
+def choices(options, current, on_pick, name: str = "tray") -> QFrame:
+    """一排只能選一個的按鈕。options 是 [(值, 文字)]；目前的按鈕清單在回傳元件的 .buttons。"""
+    buttons = []
+    for value, text in options:
+        b = button(text, lambda v=value: on_pick(v), name="seg")
+        b.setCheckable(True)
+        b.setChecked(value == current)
+        buttons.append(b)
+    f = tray(*buttons, name=name)
+    group = QButtonGroup(f)
+    for b in buttons:
+        group.addButton(b)
+    f.buttons = buttons
+    return f
+
+
+def stepper(value: int, on_change, low: int = 1, high: int = 8) -> QFrame:
+    """「− 數字 +」，數值夾在 low～high；按住不放就一直加減。"""
+    num = label("", "h2")
+    num.setAlignment(Qt.AlignCenter)
+    num.setFixedWidth(26)
+
+    def show(n: int) -> None:
+        num.setText(str(n))
+        minus.setEnabled(n > low)
+        plus.setEnabled(n < high)
+
+    def step(delta: int) -> None:
+        n = max(low, min(high, int(num.text()) + delta))
+        show(n)
+        on_change(n)
+    minus = button("−", lambda: step(-1), name="step", tip="減少")
+    plus = button("+", lambda: step(1), name="step", tip="增加")
+    for b in (minus, plus):
+        b.setAutoRepeat(True)
+        b.setAutoRepeatDelay(400)
+        b.setAutoRepeatInterval(90)
+    show(value)
+    f = tray(minus, num, plus)
+    f.layout().setSpacing(0)
+    return f
+
+
+EDGE = 24         # 內容右邊留多寬；左邊是頁面邊界 22 + 10，右邊是 8 + 24，兩邊一樣
+
+
+def scroll_area(body: QWidget, layout) -> QScrollArea:
+    """可捲動的內容。捲軸出現時從右邊的留白扣，內容寬度不變，才會一直跟標題列對齊。"""
+    body.setObjectName("scrollBody")
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setWidget(body)
+    m = layout.contentsMargins()
+
+    def fit(_low: int, high: int) -> None:
+        layout.setContentsMargins(m.left(), m.top(), EDGE - (12 if high else 0), m.bottom())
+    area.verticalScrollBar().rangeChanged.connect(fit)
+    fit(0, 0)
+    return area
+
+
+class Toggle(QAbstractButton):
+    """滑動開關。"""
+
+    def __init__(self, on: bool, on_change, tip: str = ""):
+        super().__init__()
+        self.setCheckable(True)
+        self.setChecked(on)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setFixedSize(52, 34)
+        if tip:
+            bind(self, "setAccessibleName", tip)
+        self._at = float(on)            # 圓鈕的位置：0 在左、1 在右
+        self._slide = QVariantAnimation(self, duration=130, easingCurve=QEasingCurve(QEasingCurve.OutCubic))
+        self._slide.valueChanged.connect(self._move_to)
+        self.toggled.connect(self._run)
+        self.clicked.connect(lambda now: on_change(now))
+
+    def _run(self, on: bool) -> None:
+        self._slide.stop()
+        self._slide.setStartValue(self._at)
+        self._slide.setEndValue(float(on))
+        self._slide.start()
+
+    def _move_to(self, at) -> None:
+        self._at = float(at)
+        self.update()
+
+    def paintEvent(self, _e):
+        t = theme.color
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        body = QRectF(2, 3, 48, 28)
+        p.setPen(QPen(t("accent"), 1.5) if self.hasFocus() else Qt.NoPen)
+        if self.hasFocus():
+            p.drawRoundedRect(QRectF(0.75, 1.75, 50.5, 30.5), 15, 15)
+        p.setPen(Qt.NoPen)
+        p.setBrush(t("accent" if self.isChecked() else "hover"))
+        p.drawRoundedRect(body, 14, 14)
+        p.setBrush(t("on_accent" if self.isChecked() else "surface"))
+        p.drawEllipse(QRectF(5 + 20 * self._at, 6, 22, 22))
+
+
+class NavButton(QPushButton):
+    """側欄按鈕：文字靠左，數量靠右。"""
+
+    def __init__(self, icon: str):
+        super().__init__()
+        self.count = 0
+        self.setObjectName("nav")
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        theme.set_icon(self, icon, "side_ink", 20)
+
+    def show_text(self, text: str, count: int = 0) -> None:
+        self.count = count
+        self.setText("  " + text)
+        self.setAccessibleName(text + (tr("（{n}）", n=count) if count else ""))
+        self.update()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.count:
+            p = QPainter(self)
+            font = QFont(self.font())
+            font.setPixelSize(12)
+            font.setBold(True)
+            p.setFont(font)
+            p.setPen(theme.color("accent_ink"))
+            p.drawText(self.rect().adjusted(0, 0, -14, 0), Qt.AlignRight | Qt.AlignVCenter, str(self.count))
+
+
+class UrlBar(QFrame):
+    """貼網址的那一條：圖示、輸入框、按鈕合成一體，點進去整條的框會變色。"""
+
+    def __init__(self, go: QPushButton):
+        super().__init__()
+        self.setObjectName("urlbar")
+        h = QHBoxLayout(self)
+        h.setContentsMargins(16, 6, 6, 6)
+        h.setSpacing(8)
+        self._icon = QLabel()
+        self.edit = QLineEdit()
+        self.edit.setClearButtonEnabled(True)
+        self.edit.installEventFilter(self)
+        self.retint()
+        h.addWidget(self._icon)
+        h.addWidget(self.edit, 1)
+        h.addWidget(go)
+
+    def retint(self) -> None:
+        self._icon.setPixmap(theme.pixmap("link", theme.tokens()["muted"], 20))
+
+    def eventFilter(self, obj, e):
+        if e.type() in (QEvent.FocusIn, QEvent.FocusOut):
+            set_look(self, "focus", "true" if e.type() == QEvent.FocusIn else "false")
+        return super().eventFilter(obj, e)
 
 
 class ElidedLabel(QLabel):
@@ -136,215 +310,42 @@ class _CellDelegate(QStyledItemDelegate):
 # ---------- 章節格 ----------
 class ChapterGrid(_Grid):
     def __init__(self):
-        super().__init__(132, 46, "")
+        super().__init__(128, 50, "")
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.setItemDelegate(_ChapterDelegate(self))
 
 
 class _ChapterDelegate(_CellDelegate):
+    """還沒抓的最亮，抓過的淡掉並打勾，選到的整格上色。"""
+
     def paint(self, p: QPainter, opt, index):
         t = theme.color
-        r = QRectF(opt.rect).adjusted(3.5, 3.5, -3.5, -3.5)
+        r = QRectF(opt.rect).adjusted(4, 4, -4, -4)
         selected = bool(opt.state & QStyle.State_Selected)
         hover = bool(opt.state & QStyle.State_MouseOver)
         status = index.data(STATUS_ROLE)
+        done = status == "done"
         p.save()
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(t("accent") if selected or hover else t("line"), 1.6 if selected else 1))
-        p.setBrush(t("accent_soft") if selected else t("surface"))
-        p.drawRoundedRect(r, 7, 7)
-        ink = "muted" if status == "done" and not selected else "ink"
-        text_r = r.adjusted(11, 0, -10, 0)
+        p.setBrush(t("accent" if selected else "cell_done" if done else "cell"))
+        edge = "accent" if selected or hover else "cell_done" if done else "cell_line"
+        p.setPen(QPen(t(edge), 1))
+        p.drawRoundedRect(r, 9, 9)
+        text_r = r.adjusted(12, 0, -10, 0)
         if status:
-            text_r.setRight(r.right() - 26)
-            c = QPoint(int(r.right() - 15), int(r.center().y()) + 1)
-            mark = t("ok" if status == "done" else "warn")
-            p.setPen(QPen(mark, 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            if status == "done":
+            text_r.setRight(r.right() - 28)
+            c = QPoint(int(r.right() - 16), int(r.center().y()) + 1)
+            p.setPen(QPen(t("on_accent" if selected else "ok" if done else "warn"), 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            if done:
                 p.drawPolyline([c + QPoint(-5, -1), c + QPoint(-1, 3), c + QPoint(5, -5)])
             else:
                 p.setBrush(Qt.NoBrush)
                 p.drawEllipse(c + QPoint(0, -1), 4, 4)
-        p.setPen(t(ink))
-        text = opt.fontMetrics.elidedText(index.data() or "", Qt.ElideRight, int(text_r.width()))
+        p.setPen(t("on_accent" if selected else "cell_done_ink" if done else "ink"))
+        if selected:
+            font = QFont(opt.font)
+            font.setBold(True)
+            p.setFont(font)
+        text = p.fontMetrics().elidedText(index.data() or "", Qt.ElideRight, int(text_r.width()))
         p.drawText(text_r, Qt.AlignVCenter | Qt.AlignLeft, text)
         p.restore()
-
-
-# ---------- 封面牆（歷史、書籤） ----------
-class CoverWall(_Grid):
-    COVER = QSize(132, 186)
-
-    def __init__(self, covers, empty: str):
-        super().__init__(158, 266, empty, stretch=False)
-        self.covers = covers
-        self.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.setItemDelegate(_CoverDelegate(self))
-        covers.ready.connect(lambda _url: self.viewport().update())
-
-    def fill(self, records: list[dict], sub, new=None) -> None:
-        """sub(rec) 是標題下方的小字；new(rec) 是新話數，會在封面角落標出來。重填後保留原本的選取。"""
-        picked = (self.current() or {}).get("url")
-        self.clear()
-        for rec in records:
-            item = QListWidgetItem(rec.get("title", ""))
-            item.setData(Qt.UserRole, rec)
-            item.setToolTip(rec.get("title", ""))
-            self.addItem(item)
-            if picked and rec.get("url") == picked:
-                self.setCurrentItem(item)
-        self.relabel(sub, new)
-
-    def relabel(self, sub, new=None) -> None:
-        """只更新小字與新話標示，不動順序和選取。"""
-        for i in range(self.count()):
-            item = self.item(i)
-            rec = item.data(Qt.UserRole)
-            item.setData(SUB_ROLE, sub(rec))
-            item.setData(NEW_ROLE, new(rec) if new else 0)
-
-    def current(self) -> dict | None:
-        items = self.selectedItems()
-        return items[0].data(Qt.UserRole) if items else None
-
-
-class _CoverDelegate(_CellDelegate):
-    def paint(self, p: QPainter, opt, index):
-        wall: CoverWall = self.parent()
-        t = theme.color
-        cell = QRectF(opt.rect).adjusted(4.5, 4.5, -4.5, -4.5)
-        rec = index.data(Qt.UserRole) or {}
-        size = CoverWall.COVER
-        p.save()
-        p.setRenderHint(QPainter.Antialiasing)
-        if opt.state & QStyle.State_Selected:
-            p.setPen(QPen(t("accent"), 1))
-            p.setBrush(t("accent_soft"))
-            p.drawRoundedRect(cell, 9, 9)
-        elif opt.state & QStyle.State_MouseOver:
-            p.setPen(Qt.NoPen)
-            p.setBrush(t("sunken"))
-            p.drawRoundedRect(cell, 9, 9)
-        x = int(cell.center().x() - size.width() / 2)
-        y = int(cell.top() + 8)
-        pm = wall.covers.pixmap(rec.get("url", ""), index.data() or "", size, wall.devicePixelRatioF())
-        p.drawPixmap(x, y, pm)
-        if fresh := index.data(NEW_ROLE):
-            self._badge(p, opt.font, x + size.width(), y, tr("新 {n} 話", n=fresh) if fresh < 100 else tr("新 99+ 話"))
-        fm = opt.fontMetrics
-        p.setPen(t("ink"))
-        ty = y + size.height() + 6
-        p.drawText(QRect(x, ty, size.width(), fm.height()), Qt.AlignLeft | Qt.AlignVCenter,
-                   fm.elidedText(index.data() or "", Qt.ElideRight, size.width()))
-        small = QFont(opt.font)
-        small.setPixelSize(12)
-        p.setFont(small)
-        p.setPen(t("muted"))
-        p.drawText(QRect(x, ty + fm.height() + 1, size.width(), 18), Qt.AlignLeft | Qt.AlignVCenter,
-                   index.data(SUB_ROLE) or "")
-        p.restore()
-
-
-    @staticmethod
-    def _badge(p: QPainter, base: QFont, right: int, top: int, text: str) -> None:
-        font = QFont(base)
-        font.setPixelSize(12)
-        font.setBold(True)
-        w = QFontMetrics(font).horizontalAdvance(text) + 16
-        r = QRectF(right - w - 6, top + 6, w, 22)
-        p.save()
-        p.setFont(font)
-        p.setPen(QPen(theme.color("surface"), 1.5))      # 細邊框：封面顏色相近時也看得清楚
-        p.setBrush(theme.color("accent"))
-        p.drawRoundedRect(r, 11, 11)
-        p.setPen(theme.color("on_accent"))
-        p.drawText(r, Qt.AlignCenter, text)
-        p.restore()
-
-
-# ---------- 任務卡 ----------
-_TONE = {TaskState.RUNNING: "run", TaskState.DONE: "ok", TaskState.PARTIAL: "warn",
-         TaskState.ERROR: "bad", TaskState.STOPPED: "", TaskState.QUEUED: ""}
-
-
-class TaskCard(QFrame):
-    toggle = Signal(object)
-    open_folder = Signal(object)
-    move = Signal(object, int)
-    remove = Signal(object)
-    COVER = QSize(58, 82)
-
-    def __init__(self, task, covers):
-        super().__init__()
-        self.setObjectName("card")
-        self.task, self.covers = task, covers
-        self.cover = QLabel()
-        self.cover.setFixedSize(self.COVER)
-        self.title = ElidedLabel(task.title, "h2")
-        self.pill = label("", "pill")
-        self.bar = QProgressBar()
-        self.bar.setRange(0, 1000)
-        self.bar.setTextVisible(False)
-        self.detail = ElidedLabel("", "muted")
-        self.count = label("", "muted")
-
-        def flat(icon, tip, slot):
-            return button("", slot, icon=icon, name="flat", tip=tip)
-        self.run_btn = flat("play", "開始", lambda: self.toggle.emit(self.task))
-        head = QHBoxLayout()
-        head.setSpacing(4)
-        head.addWidget(self.title, 1)
-        head.addSpacing(8)
-        head.addWidget(self.pill, 0, Qt.AlignVCenter)
-        head.addSpacing(8)
-        for b in (self.run_btn,
-                  flat("folder", "開啟資料夾", lambda: self.open_folder.emit(self.task)),
-                  flat("up", "上移", lambda: self.move.emit(self.task, -1)),
-                  flat("down", "下移", lambda: self.move.emit(self.task, 1)),
-                  flat("close", "從清單移除（不會刪除檔案）", lambda: self.remove.emit(self.task))):
-            head.addWidget(b)
-        foot = QHBoxLayout()
-        foot.addWidget(self.detail, 1)
-        foot.addSpacing(12)
-        foot.addWidget(self.count)
-        body = QVBoxLayout()
-        body.setSpacing(8)
-        body.addLayout(head)
-        body.addWidget(self.bar)
-        body.addLayout(foot)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(12, 12, 12, 12)
-        row.setSpacing(14)
-        row.addWidget(self.cover)
-        row.addLayout(body, 1)
-        self.refresh_cover()
-        self.refresh()
-
-    def refresh_cover(self) -> None:
-        self.cover.setPixmap(self.covers.pixmap(
-            self.task.source_url, self.task.title, self.COVER, self.devicePixelRatioF()))
-
-    def refresh(self) -> None:
-        t = self.task
-        tone = _TONE[t.state]
-        put(self.pill, t.state.value)
-        set_tone(self.pill, tone)
-        set_tone(self.bar, tone)
-        part = t.cur_done / t.cur_total if t.state == TaskState.RUNNING and t.cur_total else 0
-        self.bar.setValue(int(1000 * min(1.0, (t.done_chapters + part) / max(1, t.total_chapters))))
-        put(self.count, "{done} / {total} 話", done=t.done_chapters, total=t.total_chapters)
-        text = t.text()
-        if t.state == TaskState.RUNNING and t.message:      # 休息中、網站要求暫停
-            pass
-        elif t.state == TaskState.RUNNING:
-            text = t.cur_chapter_title
-            text += tr("　第 {done} / {total} 張", done=t.cur_done, total=t.cur_total) if t.cur_total else tr("　查詢圖片中")
-        elif t.state == TaskState.QUEUED:
-            text = tr("等待前面的任務完成" if t._submitted else "尚未開始")
-        self.detail.set_full(text)
-        busy = t.state == TaskState.RUNNING or t._submitted
-        self.run_btn.setEnabled(t.state != TaskState.DONE)
-        icon, tip = ("stop", "停止") if busy else ("play", "補齊缺圖" if t.state == TaskState.PARTIAL else "開始")
-        if self.run_btn.property("iconName") != icon or self.run_btn.toolTip() != tr(tip):
-            theme.set_icon(self.run_btn, icon)
-            put_tip(self.run_btn, tip)

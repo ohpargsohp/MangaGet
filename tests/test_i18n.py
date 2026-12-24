@@ -22,6 +22,7 @@ NOT_SHOWN = {
     "{}話",             # 8comic 沒有話名時的備用名稱，會變成資料夾名稱，不能隨語言改變
     "抓圖", "查網址",    # 執行緒名稱，只出現在日誌檔
     "[（(]\\d+P[）)]", "(\\d+) 章未確認齊全",   # 比對用的規則，不是給人看的
+    "連續 {n} 話失敗，網站可能忙線或暫時擋下載。過一陣子再按「全部開始」", "網站要求等 {n} 分鐘，先停下來。時間到再按「全部開始」",   # v18 的舊說明，只拿來比對
     "漫畫",             # 替代封面上的字，畫在圖裡
 }
 
@@ -263,6 +264,14 @@ class SwitchTest(Case):
             "message": "2 章未確認齊全，按「全部開始」可再補"}]), encoding="utf-8")
         w = self.open("en")
         self.assertEqual(w.dl.tasks[0].text(), "2 chapters aren't confirmed complete. Click Start all to try again.")
+        w.close()
+
+    def test_v18_task_message_is_translated(self):
+        (self.dir / "tasks.json").write_text(json.dumps([{
+            "site": "fake", "title": "T", "path": "x", "chapters": [["Ch1", "u"]], "state": "PARTIAL", "args": {"n": 3},
+            "message": "連續 {n} 話失敗，網站可能忙線或暫時擋下載。過一陣子再按「全部開始」"}]), encoding="utf-8")
+        w = self.open("en")
+        self.assertIn("3 chapters in a row failed", w.dl.tasks[0].text())
         w.close()
 
     def test_dialogs(self):

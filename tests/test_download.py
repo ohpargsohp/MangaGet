@@ -189,7 +189,7 @@ class DownloadTest(Case):
         for n in range(1, 6):
             self.site.rules.update({(n, p): 404 for p in range(1, 6)})
         t = self.run_task(self.add(*range(1, 8)))
-        self.assertEqual((t.state, t.done_chapters), (TaskState.PARTIAL, 7))
+        self.assertEqual((t.state, t.done_chapters, t.ok_chapters), (TaskState.PARTIAL, 7, 2))
         self.assertEqual(len(self.files(7)), 5)
 
     def test_retry_after_pauses_the_whole_site(self):
@@ -211,6 +211,22 @@ class DownloadTest(Case):
         before = self.site.requests
         self.assertIn("網站要求等", self.run_task(t).text())
         self.assertEqual(self.site.requests, before, "時間沒到，重按開始也不該再敲門")
+
+    def test_queue_order_can_be_changed(self):
+        """排隊中上移，要真的先下載它。"""
+        self.dl.set_max_concurrent(1)
+        self.site.rules[(1, 1)] = "hang"
+        tasks = [self.dl.add_task(self.cfg, f"T{n}", [Chapter(f"{n}話", f"{self.site.url}/c/{n}")], self.dir)
+                 for n in range(1, 5)]
+        self.dl.start_all()
+        while (1, 1) not in self.site.hits:
+            time.sleep(0.01)
+        self.dl.swap(tasks[1], tasks[3])            # 1 2 3 4 → 1 4 3 2
+        self.dl.remove(tasks[2])                    # 排隊中移除的不該下載
+        self.site.rules.clear()
+        self.site.release.set()
+        self.assertTrue(self.dl.pool.waitForDone(30000))
+        self.assertEqual(list(dict.fromkeys(c for c, _ in self.site.hits)), [1, 4, 2])
 
     def test_total_limit_across_tasks(self):
         self.site.pages = 30
