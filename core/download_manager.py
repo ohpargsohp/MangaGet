@@ -36,6 +36,7 @@ from .parser_engine import (
     resolve_images_with_meta,
 )
 from .site_registry import SiteConfig
+from .trash import to_trash
 
 
 class TaskState(str, Enum):
@@ -178,6 +179,7 @@ class _TaskRunner(QRunnable):
         incomplete: list[str] = []
         gaps: list[str] = []       # 網站本來就缺圖的章節
         used: set[Path] = set()    # 本次任務已分配出去的資料夾
+        index = chapter_store.FolderIndex(t.out_dir)
         online = 0                 # 有連網處理的章數，用來決定何時重置 session
         self.images = _ImagePool(self.gw)
         try:
@@ -186,9 +188,10 @@ class _TaskRunner(QRunnable):
                 t.cur_chapter_title = chapter.title
                 t.cur_done = t.cur_total = 0
                 folder = chapter_store.pick_folder(
-                    t.out_dir, chapter_store.safe_name(chapter.title), chapter.url, used)
+                    t.out_dir, chapter_store.safe_name(chapter.title), chapter.url, used, index)
 
-                if chapter_store.is_complete(folder):
+                if chapter_store.is_complete(folder) and not (
+                        chapter.redo and not chapter_store.from_same_page(folder, chapter.url)):
                     self._say("跳過已下載: {title}", title=chapter.title)
                     ok = True
                 else:
@@ -196,7 +199,7 @@ class _TaskRunner(QRunnable):
                         self._rest(chapter)
                     troubles = self.gate.troubles
                     try:
-                        ok = self._process(chapter, folder)
+                        ok = self._fetch_chapter(chapter, folder)
                     except _Stopped:
                         raise
                     except Cancelled:
@@ -301,6 +304,25 @@ class _TaskRunner(QRunnable):
             raise _SiteTrouble("連續 {n} 話失敗，網站可能忙線或擋下載，晚點再繼續", n=gate.streak)
 
     # ---------- 章節層 ----------
+    def _fetch_chapter(self, chapter, folder: Path) -> bool:
+        """資料夾裡是別的網站的圖時，先抓到旁邊，抓齊了才換掉；沒抓齊就兩邊都留著，下次接著抓。"""
+        work = chapter_store.work_folder(folder, chapter.url)
+        if work == folder:
+            return self._process(chapter, folder)
+        if not chapter_store.is_complete(work) and not self._process(chapter, work):
+            return False
+        chapter_store.put_in_place(work, folder, self._discard)
+        self._say("{title}: 已換成新網站的版本，舊的在資源回收筒", title=chapter.title)
+        return True
+
+    def _discard(self, folder: Path) -> None:
+        if to_trash(folder):
+            return
+        n = 1                                   # 丟不進回收筒（例如隨身碟）：改名留著，不直接刪
+        while (kept := folder.with_name(f"{folder.name} old{n if n > 1 else ''}")).exists():
+            n += 1
+        folder.rename(kept)
+
     def _process(self, chapter, folder: Path) -> bool:
         """處理一個還沒確認齊全的章節。回傳是否已確認齊全。"""
         t, title = self.task, chapter.title
@@ -349,7 +371,7 @@ class _TaskRunner(QRunnable):
 
         t.cur_total = expected
         t.cur_done = len(have)
-        folder.mkdir(parents=True, exist_ok=True)
+        chapter_store.begin(folder, chapter.url)
         need_pp = needs_postprocess(t.cfg)
         todo = [(idx, img_url, meta) for idx, (img_url, meta) in enumerate(images, 1)
                 if img_url and idx not in have]

@@ -145,11 +145,10 @@ class WindowTest(Case):
 
     # ---------- 書架 ----------
     def shelf(self, w):
-        w.history.add({"title": "漫畫1", "url": f"{self.site.url}/m/1", "chapters": 3, "path": str(self.dir),
-                       "time": "2026-12-01 10:00:00"})
-        w._refresh_history()
+        w.shelf.add({"title": "漫畫1", "url": f"{self.site.url}/m/1", "path": str(self.dir), "time": "2026-12-01 10:00:00"})
+        w._refresh_lists()
         self.app.processEvents()
-        return w.recent_wall
+        return w.shelf_wall
 
     def click(self, wall, name):
         from PySide6.QtCore import Qt
@@ -249,7 +248,7 @@ class WindowTest(Case):
                 bottom = b.mapTo(w, b.rect().bottomRight())
                 self.assertTrue(w.rect().contains(bottom), "視窗縮到最小也要看得到")
         w.lang_buttons[1].click()
-        self.assertEqual((w.nav.button(0).text().strip(), [b.isChecked() for b in w.lang_buttons]), ("Download", [False, True]))
+        self.assertEqual((w.nav.button(0).text().strip(), [b.isChecked() for b in w.lang_buttons]), ("Shelf", [False, True]))
         w.lang_buttons[0].click()
         w.close()
 

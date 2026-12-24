@@ -119,6 +119,17 @@ def cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
     return pick_cover(resp.text, page, ("div.banner_detail_form .cover img", "div.banner_detail_form img"))
 
 
+def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
+    """章節頁最上面有回到漫畫主頁的連結（要讀一頁）。"""
+    if not re.search(r"dm5\.com/m\d+", chapter_url):
+        return ""
+    resp = gw.get(chapter_url, overrides=cfg.http, referer=HOME, description=tr("章節頁"), cookies={"isAdult": "1"})
+    if resp.status_code != 200:
+        return ""
+    a = BeautifulSoup(resp.text, "html.parser").select_one('.right-arrow a[href^="/manhua-"], .view-header-2 a[href^="/manhua-"]')
+    return urljoin(HOME, a["href"]) if a else ""
+
+
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     page = SEARCH.format(text=quote(text))
     resp = gw.get(page, overrides=cfg.http, referer=HOME, description=tr("搜尋"), cookies={"isAdult": "1"})

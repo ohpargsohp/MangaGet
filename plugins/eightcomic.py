@@ -86,6 +86,11 @@ def cover_url(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> str | None:
     return pick_cover(_fetch(gw, cfg, page, tr("封面")), page, (".item-cover img",))
 
 
+def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
+    """章節網址裡就有漫畫編號，不用連網。"""
+    return _comic_page(chapter_url) if re.search(r"onemoreplace\.tw/online/new-\d+", chapter_url) else ""
+
+
 # ---------- 搜尋 ----------
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     html = _fetch(gw, cfg, SEARCH.format(text=quote(text)), tr("搜尋"))

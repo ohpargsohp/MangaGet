@@ -1,0 +1,545 @@
+"""
+gui/shelf_page.py — 書架：篩選、排序、管理（加入、移除、刪檔案、換網站）
+
+移除和刪檔案是兩件事，按鈕、說明、結果都分開：
+  從書架移除   只拿掉紀錄，檔案不動。不問，但可以復原
+  刪除檔案     丟資源回收筒，一定先問。丟不進去就不刪，不會永久刪除
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QRunnable, Qt, QThread, QThreadPool, QTimer, Signal
+from PySide6.QtWidgets import (
+    QCheckBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox, QVBoxLayout, QWidget,
+)
+
+from core import chapter_store
+from core.download_manager import TaskState
+from core.hanzi import fold
+from core.http_gateway import HttpGateway
+from core.i18n import tr
+from core.parser_engine import Chapter, comic_of
+from core.shelf import record_id
+from core.trash import to_trash, why_not
+from gui import lang
+from gui.source_dialog import SourceDialog
+from gui.widgets import EDGE, ElidedLabel, Toast, button, choices, label, put
+
+LOOKUP_PAUSE = 1.5          # 從硬碟加入後找網址：兩部之間隔幾秒
+
+
+class _FindComics(QThread):
+    """從已經抓過的某一話，找回是哪部漫畫。一部一部來，跟下載走同一個閘門。"""
+    found = Signal(str, str)        # 書架代號, 漫畫主頁
+
+    def __init__(self, todo: list[tuple[str, str]], sites: list, win):
+        super().__init__()
+        self.todo, self.sites = todo, sites
+        self.policy, self.log, self.cancel, self.gate_of = win.gw.policy, win._log, win.gw.cancel, win.dl.gate_of
+
+    def run(self) -> None:
+        gws = {c.key: HttpGateway(self.policy, logger=self.log, cancel=self.cancel, gate=self.gate_of(c.key)) for c in self.sites}
+        try:
+            for rid, chapter in self.todo:
+                asked = time.monotonic()
+                for cfg in self.sites:
+                    try:
+                        url = comic_of(gws[cfg.key], cfg, chapter)
+                    except Exception as exc:  # noqa: BLE001  找不到就留給使用者自己配對
+                        self.log(tr("找不到這一話是哪部漫畫: {reason}", reason=exc))
+                        url = ""
+                    if url:
+                        self.found.emit(rid, url)
+                        break
+                if self.cancel.is_set():
+                    return
+                if time.monotonic() - asked > 0.05 and self.cancel.wait(LOOKUP_PAUSE):      # 有連網才要休息
+                    return
+        finally:
+            for gw in gws.values():
+                gw.close()
+
+
+class _ScanBridge(QObject):
+    done = Signal(object)
+
+
+class _Scan(QRunnable):
+    """看一個資料夾底下有哪些漫畫：[(路徑, 確認抓齊幾話, 其他幾話)]。"""
+
+    def __init__(self, bridge: _ScanBridge, root: Path):
+        super().__init__()
+        self.bridge, self.root = bridge, root
+
+    def run(self) -> None:
+        found = []
+        try:
+            for d in sorted(self.root.iterdir(), key=lambda p: p.name):
+                if d.is_dir() and not (d / "MangaKit.exe").exists():
+                    done, other = chapter_store.count_saved(d)
+                    if done or other:
+                        found.append((d, done, other))
+        except OSError:
+            pass
+        try:
+            self.bridge.done.emit(found)
+        except RuntimeError:
+            pass
+
+
+class AddFolders(QDialog):
+    """從硬碟加入：列出還不在書架上的資料夾，勾選要加的。"""
+
+    def __init__(self, win, root: Path):
+        super().__init__(win)
+        self.win, self.root = win, Path(root)
+        self.resize(min(640, win.width() - 40), min(600, win.height() - 40))
+        lang.bind(self, "setWindowTitle", "從硬碟加入")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 16, 16, 14)
+        v.setSpacing(10)
+        note = label("這些資料夾還不在書架上。加入只是讓書架看得到，不會搬動或更改任何檔案。", "muted")
+        note.setWordWrap(True)
+        v.addWidget(note)
+        row = QHBoxLayout()
+        self.where = ElidedLabel(str(self.root), "h2")
+        row.addWidget(self.where, 1)
+        row.addWidget(button("換一個資料夾", self._pick_root, name="text"))
+        self.all_btn = button("全選", self._toggle_all, name="link")
+        row.addWidget(self.all_btn)
+        v.addLayout(row)
+        self.list = QListWidget()
+        self.list.setObjectName("pickList")
+        self.list.setSpacing(2)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setTextElideMode(Qt.TextElideMode.ElideMiddle)        # 名稱太長就省略中間，後面的話數才看得到
+        self.list.itemChanged.connect(lambda _it: self._count())
+        self.list.itemActivated.connect(self._flip)
+        v.addWidget(self.list, 1)
+        foot = QHBoxLayout()
+        self.hint = ElidedLabel("", "muted")
+        foot.addWidget(self.hint, 1)
+        foot.addWidget(button("取消", self.reject))
+        self.ok_btn = button("加入", self.accept, name="primary")
+        foot.addWidget(self.ok_btn)
+        v.addLayout(foot)
+        self._bridge = _ScanBridge(self)
+        self._bridge.done.connect(self._show, Qt.QueuedConnection)
+        self.pool = QThreadPool(self)
+        self._scan()
+
+    def _scan(self) -> None:
+        self.where.set_full(str(self.root))
+        self.list.clear()
+        self.ok_btn.setEnabled(False)
+        put(self.hint, "正在看有哪些漫畫…")
+        self.pool.start(_Scan(self._bridge, self.root))
+
+    def _pick_root(self) -> None:
+        out = QFileDialog.getExistingDirectory(self, tr("選擇放漫畫的資料夾"), str(self.root))
+        if out:
+            self.root = Path(out)
+            self._scan()
+
+    def _show(self, found) -> None:
+        self.list.blockSignals(True)
+        for path, done, other in found:
+            if self.win.shelf.by_folder(path) is None:
+                it = QListWidgetItem(tr("{title}　{n} 話", title=path.name, n=done + other))
+                it.setData(Qt.UserRole, (path, done, other))
+                it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable | Qt.ItemIsSelectable)
+                it.setCheckState(Qt.Unchecked)
+                it.setToolTip(str(path))
+                self.list.addItem(it)
+        self.list.blockSignals(False)
+        self._count()
+
+    def _items(self) -> list[QListWidgetItem]:
+        return [self.list.item(i) for i in range(self.list.count())]
+
+    def _flip(self, it: QListWidgetItem) -> None:
+        it.setCheckState(Qt.Unchecked if it.checkState() == Qt.Checked else Qt.Checked)
+
+    def _toggle_all(self) -> None:
+        want = Qt.Unchecked if self.chosen() and len(self.chosen()) == self.list.count() else Qt.Checked
+        self.list.blockSignals(True)
+        for it in self._items():
+            it.setCheckState(want)
+        self.list.blockSignals(False)
+        self._count()
+
+    def chosen(self) -> list[Path]:
+        return [it.data(Qt.UserRole)[0] for it in self._items() if it.checkState() == Qt.Checked]
+
+    def _count(self) -> None:
+        n, total = len(self.chosen()), self.list.count()
+        if total:
+            put(self.hint, "已選 {n} 部，共 {total} 部", n=n, total=total)
+        else:
+            put(self.hint, "這裡的漫畫都已經在書架上了。")
+        self.all_btn.setEnabled(total > 0)
+        self.ok_btn.setEnabled(n > 0)
+
+    def done(self, code: int) -> None:
+        self.pool.waitForDone(5000)
+        super().done(code)
+
+
+class ShelfPage:
+    """MainWindow 的一部分，只是分檔寫；用到的 self.shelf、self.saved 等都在 MainWindow。"""
+
+    def _build_shelf(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(10, 0, EDGE, 0)
+        head.setSpacing(4)
+        self.shelf_title = label("書架", "h1")
+        self.shelf_hint = ElidedLabel("", "muted")
+        head.addWidget(self.shelf_title)
+        head.addSpacing(10)
+        head.addWidget(self.shelf_hint, 1)
+        self.resume_bar = QWidget()
+        r = QHBoxLayout(self.resume_bar)
+        r.setContentsMargins(0, 0, 0, 0)
+        r.setSpacing(12)
+        self.resume_label = label("")
+        r.addWidget(self.resume_label)
+        r.addWidget(button("繼續下載", self._on_resume, icon="play", name="soft"))
+        head.addWidget(self.resume_bar)
+        head.addWidget(button("從硬碟加入", self._add_from_disk, name="text"))
+        self.manage_btn = button("管理", self._toggle_manage, name="text")
+        head.addWidget(self.manage_btn)
+        v.addLayout(head)
+
+        self.shelf_tools = QWidget()
+        t = QHBoxLayout(self.shelf_tools)
+        t.setContentsMargins(10, 6, EDGE, 2)
+        t.setSpacing(12)
+        self._shelf_only, self._shelf_sort = "all", self._settings.get("shelf_sort", "time")
+        t.addWidget(choices((("all", "全部"), ("new", "有新話"), ("part", "沒抓齊")), "all", self._set_shelf_only))
+        t.addStretch()
+        t.addWidget(choices((("time", "最近的在前"), ("name", "照名稱")), self._shelf_sort, self._set_shelf_sort))
+        v.addWidget(self.shelf_tools)
+        v.addSpacing(4)
+        self.shelf_wall = self._wall("", self._shelf_menu)
+        self.shelf_wall.itemSelectionChanged.connect(self._refresh_manage)
+        self._shelf_covers = QTimer(self, singleShot=True, interval=200)
+        self._shelf_covers.timeout.connect(self._want_shelf_covers)
+        for signal in (self.shelf_wall.verticalScrollBar().valueChanged, self.shelf_wall.verticalScrollBar().rangeChanged):
+            signal.connect(lambda *_: self._shelf_covers.start())
+        v.addWidget(self.shelf_wall, 1)
+
+        self.manage_bar = QFrame()
+        self.manage_bar.setObjectName("card")
+        b = QHBoxLayout(self.manage_bar)
+        b.setContentsMargins(18, 8, 10, 8)
+        b.setSpacing(6)
+        self.manage_label = label("", "h2")
+        b.addWidget(self.manage_label)
+        b.addWidget(button("全選", self._pick_all, name="text"))
+        b.addStretch()
+        self.unshelve_btn = button("從書架移除", lambda: self._unshelve(self.shelf_wall.picked()))
+        self.trash_btn = button("刪除檔案…", lambda: self._trash(self.shelf_wall.picked()))
+        b.addWidget(self.unshelve_btn)
+        b.addWidget(self.trash_btn)
+        b.addWidget(button("完成", self._toggle_manage, name="primary"))
+        self.manage_bar.hide()
+        wrap = QHBoxLayout()
+        wrap.setContentsMargins(10, 0, EDGE, 12)
+        wrap.addWidget(self.manage_bar)
+        v.addLayout(wrap)
+        self._finder: _FindComics | None = None
+        return w
+
+    # ---------- 內容 ----------
+    def _shelf_records(self) -> list[dict]:
+        text = self.url_input.text().strip()
+        want = "" if self._is_url(text) else fold(text)         # 邊打邊篩書架；按 Enter 才上網搜尋
+        out = [r for r in self.shelf.all() if want in fold(r.get("title", ""))]
+        if self._shelf_only == "new":
+            out = [r for r in out if self._bookmark_new(r)]
+        elif self._shelf_only == "part":
+            out = [r for r in out if self._is_partial(r)]
+        if self._shelf_sort == "name":
+            return sorted(out, key=lambda r: fold(r.get("title", "")))
+        return sorted(out, key=lambda r: r.get("time", ""), reverse=True)
+
+    def _is_partial(self, rec: dict) -> bool:
+        t = self._task_for(rec)
+        if t is not None and t.state != TaskState.DONE:
+            return True
+        done, other = self.saved.get(self._folder_of(rec)) or (1, 0)
+        return other > 0 or not done
+
+    def _fill_shelf(self) -> None:
+        records, total = self._shelf_records(), len(self.shelf.all())
+        self.shelf_wall.fill(records, self._shelf_note, self._bookmark_new, self._shelf_progress)
+        typed = bool(self.url_input.text().strip()) and not self._is_url(self.url_input.text())
+        if typed:
+            put(self.shelf_hint, "書架上有 {n} 部符合，按 Enter 上網搜尋", n=len(records))
+        elif total:
+            put(self.shelf_hint, "{n} 部" if len(records) == total else "{n} 部，共 {total} 部", n=len(records), total=total)
+        else:
+            put(self.shelf_hint, "")
+        self.shelf_tools.setVisible(total > 0)
+        self.manage_btn.setEnabled(total > 0)
+        self.shelf_wall.set_empty(
+            "書架還是空的。\n在上面輸入漫畫名稱來搜尋，或按「從硬碟加入」把已經有的漫畫放上來。" if not total
+            else "書架上沒有這部，按 Enter 上網搜尋。" if typed
+            else "目前沒有新的一話。" if self._shelf_only == "new"
+            else "全部都抓齊了。")
+        self._refresh_manage()
+        self._shelf_covers.start()
+
+    def _want_shelf_covers(self) -> None:
+        if not self._closing and self.pages.currentIndex() == 0 and self.download_stack.currentIndex() == 0 \
+                and self.start_stack.currentIndex() == 0:
+            for rec in self.shelf_wall.in_view():
+                self.covers.request(record_id(rec), self._folder_of(rec))
+
+    def _set_shelf_only(self, which: str) -> None:
+        self._shelf_only = which
+        self._fill_shelf()
+        self.shelf_wall.scrollToTop()
+
+    def _set_shelf_sort(self, how: str) -> None:
+        self._shelf_sort = self._settings["shelf_sort"] = how
+        self._save_settings()
+        self._fill_shelf()
+        self.shelf_wall.scrollToTop()
+
+    # ---------- 右鍵選單與管理模式 ----------
+    def _shelf_menu(self, rec: dict) -> list:
+        url = rec.get("url", "")
+        marked = self._bookmarked(url)
+        follow = [("移除書籤" if marked else "加入書籤", lambda: self._set_followed(rec, not marked))] if url else []
+        return [*follow, ("換網站追…" if url else "找出是哪個網站的…", lambda: self._switch_source(rec)), ("", None),
+                ("從書架移除", lambda: self._unshelve([rec])), ("刪除檔案…", lambda: self._trash([rec]))]
+
+    def _toggle_manage(self) -> None:
+        on = self.manage_bar.isHidden()
+        self.manage_bar.setVisible(on)
+        self.shelf_wall.set_picking(on)
+        self.manage_btn.setVisible(not on)              # 管理列上已經有「完成」
+        self._refresh_manage()
+
+    def _pick_all(self) -> None:
+        if len(self.shelf_wall.picked()) == self.shelf_wall.count():
+            self.shelf_wall.clearSelection()
+        else:
+            self.shelf_wall.selectAll()
+
+    def _refresh_manage(self) -> None:
+        if not self.manage_bar.isHidden():
+            n = len(self.shelf_wall.picked())
+            put(self.manage_label, "已選 {n} 部", n=n)
+            self.unshelve_btn.setEnabled(n > 0)
+            self.trash_btn.setEnabled(n > 0)
+
+    # ---------- 移除 ----------
+    def _busy_titles(self, recs: list[dict]) -> list[str]:
+        """正在抓或排隊中的，要先停下來才能移除或換網站。"""
+        return [r["title"] for r in recs if any(
+            t._submitted and (t.source_url == record_id(r) or t.out_dir == self._folder_of(r)) for t in self.dl.tasks)]
+
+    def _refuse_busy(self, recs: list[dict]) -> bool:
+        if busy := self._busy_titles(recs):
+            QMessageBox.information(self, tr("正在下載"), tr("先停止下載，再來處理：\n{names}", names=busy[:8]))
+        return bool(busy)
+
+    def _unshelve(self, recs: list[dict]) -> None:
+        """從書架拿掉，書籤也一起（不在書架上就不追了）。檔案不動。"""
+        if not recs or self._refuse_busy(recs):
+            return
+        ids = {record_id(r) for r in recs}
+        shelf, marks = self.shelf.remove(ids), self.bookmarks.all()
+        books = {i: self.updates.forget(i) for i in ids}
+        self.bookmarks.set_all([b for b in marks if b.get("url") not in ids])
+        self.updates.save()
+
+        def undo() -> None:
+            self.shelf.put_back(shelf, ids)
+            here = {b.get("url") for b in self.bookmarks.all()}
+            self.bookmarks.set_all([b for b in marks if b.get("url") in here | ids]
+                                   + [b for b in self.bookmarks.all() if b not in marks])
+            for i, book in books.items():
+                self.updates.put_back(i, book)
+            self.updates.save()
+            self._refresh_lists()
+        self._log(tr("從書架移除: {names}", names=[r["title"] for r in recs]))
+        self._refresh_lists()
+        self.toast.say("已從書架移除 {n} 部，檔案都還在", undo, n=len(recs))
+
+    def _trash(self, recs: list[dict]) -> None:
+        """把整個資料夾丟到資源回收筒。"""
+        if not recs or self._refuse_busy(recs):
+            return
+        keep = [self.download_root, self.base_dir]
+        have = [r for r in recs if not why_not(self._folder_of(r), keep)]
+        if not have:
+            QMessageBox.information(self, tr("沒有可以刪的檔案"), tr("選到的漫畫在硬碟上沒有資料夾。"))
+            return
+        lines = []
+        for r in have[:8]:
+            done, other = chapter_store.count_saved(self._folder_of(r))
+            lines.append(tr("{title}　{n} 話", title=r["title"], n=done + other))
+        if len(have) > 8:
+            lines.append(tr("…還有 {n} 部", n=len(have) - 8))
+        box = QMessageBox(QMessageBox.Warning, tr("刪除檔案"), tr("把這 {n} 部的資料夾丟到資源回收筒？", n=len(have)),
+                          QMessageBox.NoButton, self)
+        box.setInformativeText("\n".join(lines) + "\n\n" + tr("反悔的話，可以到資源回收筒還原。"))
+        also = QCheckBox(tr("同時從書架移除"))
+        also.setChecked(True)
+        box.setCheckBox(also)
+        yes = box.addButton(tr("丟到資源回收筒"), QMessageBox.DestructiveRole)
+        box.setDefaultButton(box.addButton(tr("取消"), QMessageBox.RejectRole))
+        box.exec()
+        if box.clickedButton() is yes:
+            self._do_trash(have, also.isChecked())
+
+    def _do_trash(self, recs: list[dict], unshelve: bool) -> None:
+        gone = [r for r in recs if to_trash(self._folder_of(r))]
+        stuck = [r["title"] for r in recs if r not in gone]
+        if gone:
+            self._log(tr("丟到資源回收筒: {names}", names=[r["title"] for r in gone]))
+            ids = {record_id(r) for r in gone}
+            folders = {self._folder_of(r) for r in gone}
+            self.dl.tasks[:] = [t for t in self.dl.tasks if t.out_dir not in folders]
+            if unshelve:
+                self.shelf.remove(ids)
+                self.bookmarks.set_all([b for b in self.bookmarks.all() if b.get("url") not in ids])
+                for i in ids:
+                    self.updates.forget(i)
+                self.updates.save()
+            self._refresh_tasks()
+            self._refresh_lists()
+            self.toast.say("{n} 部已丟到資源回收筒", n=len(gone))
+        if stuck:
+            QMessageBox.warning(self, tr("有些刪不掉"), tr(
+                "這些沒有刪，檔案都還在。可能正被別的程式打開，或是放不進資源回收筒：\n{names}", names=stuck[:8]))
+
+    # ---------- 從硬碟加入 ----------
+    def _add_from_disk(self) -> None:
+        dlg = AddFolders(self, self.download_root)
+        if dlg.exec():
+            self._add_folders(dlg.chosen())
+        dlg.deleteLater()
+
+    def _add_folders(self, folders: list[Path]) -> None:
+        recs, todo = [], []
+        for folder in folders:
+            chapter = next((o["url"] for d in chapter_store.chapter_folders(folder)
+                            if (o := chapter_store.origin(d)).get("url")), "")
+            url = self.updates.comic_of(chapter) if chapter else ""
+            if url and self.shelf.get(url):             # 同一部已經在架上，只是放在別的資料夾
+                url = ""
+            rec = {"title": folder.name, "url": "", "site": "", "site_key": "", "path": str(folder), "chapter": chapter,
+                   "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(folder.stat().st_mtime))}
+            if url:
+                rec |= self._site_of(url)
+            elif chapter:
+                todo.append((record_id(rec), chapter))
+            recs.append(rec)
+        added = self.shelf.add_many(recs)
+        self._log(tr("從硬碟加入書架: {names}", names=[r["title"] for r in added]))
+        self._refresh_lists()
+        ids = {record_id(r) for r in added}
+        self.toast.say("已加入 {n} 部", lambda: (self.shelf.remove(ids), self._refresh_lists()), n=len(added))
+        self._find_comics([t for t in todo if t[0] in ids])
+
+    def _site_of(self, url: str) -> dict:
+        cfg = self.registry.resolve(url)
+        return {"url": url, "site": cfg.name if cfg else "", "site_key": cfg.key if cfg else ""}
+
+    def _find_comics(self, todo: list[tuple[str, str]]) -> None:
+        """在背景把網址找回來，之後才能看章節、加書籤。"""
+        if not todo or self._finder is not None:
+            return
+        f = _FindComics(todo, [c for c in self.registry.all_sites() if c.enabled], self)
+        f.found.connect(self._on_comic_found, Qt.QueuedConnection)
+        f.finished.connect(self._on_finder_done, Qt.QueuedConnection)
+        self._finder = f
+        f.start()
+
+    def _on_comic_found(self, rid: str, url: str) -> None:
+        if self.shelf.get(rid) and not self.shelf.get(url):     # 找的途中可能已經被移除或自己配對好了
+            self.shelf.change(rid, **self._site_of(url))
+            self._fill_shelf()
+
+    def _on_finder_done(self) -> None:
+        self._finder.wait()
+        self._finder = None
+
+    # ---------- 換網站 ----------
+    def _switch_source(self, rec: dict) -> None:
+        """整部改從另一個網站追。硬碟上已經有的話先對照好，不會重抓。"""
+        if self._refuse_busy([rec]):
+            return
+        dlg = SourceDialog(self, rec["title"], self._folder_of(rec), skip_url=rec.get("url", ""))
+        dlg.exec()
+        picked = dlg.picked
+        dlg.deleteLater()
+        if picked:
+            self._apply_source(rec, picked)
+
+    def _apply_source(self, rec: dict, picked: dict) -> None:
+        old, new, cfg = record_id(rec), picked["url"], picked["cfg"]
+        if self.shelf.get(new) and new != old:
+            QMessageBox.information(self, tr("已在書架"), tr(
+                "那個網站的這部漫畫已經在書架上了。先把其中一部從書架移除，再換。"))
+            return
+        shelved = self.shelf.get(old)
+        mark = next((b for b in self.bookmarks.all() if b.get("url") == old), None)
+        books = {u: self.updates.snapshot(u) for u in {rec.get("url", ""), new} if u}
+        site = {"url": new, "site": cfg.name, "site_key": cfg.key}
+        was = [*rec.get("was", []), *([rec["url"]] if rec.get("url") else [])]
+        self.shelf.change(old, **site, was=was, path=str(self._folder_of(rec)))
+        if mark:
+            self.bookmarks.set_all([b | site if b.get("url") == old else b for b in self.bookmarks.all()])
+            self.updates.move(old, new, picked["chapters"])
+        self.updates.save()
+        self._log(tr("《{title}》改從 {site} 追: {url}", title=rec["title"], site=cfg.name, url=new))
+
+        def undo() -> None:                 # 標記裡多記的網址不用拿掉，兩邊的網址都算同一話
+            self.shelf.replace(new, shelved)
+            if mark:
+                self.bookmarks.set_all([mark if b.get("url") == new else b for b in self.bookmarks.all()])
+            self.updates.forget(new)
+            for u, book in books.items():
+                self.updates.put_back(u, book)
+            self.updates.save()
+            self._refresh_lists()
+            self._leave_comic(new)
+        self._refresh_lists()
+        self._leave_comic(old)
+        self.toast.say("《{title}》已改從 {site} 追", undo, title=rec["title"], site=cfg.name)
+
+    def _borrow(self) -> None:
+        """選好的幾話改抓另一個網站的版本，這部漫畫其他話不受影響。"""
+        chosen = [it.data(Qt.UserRole) for it in self._chapter_items() if it.isSelected()]
+        rec = {"title": self._current_title, "url": self._current_url}
+        if not chosen or self._refuse_busy([rec]):
+            return
+        dlg = SourceDialog(self, self._current_title, self._current_folder(), skip_url=self._current_url, wanted=chosen)
+        dlg.exec()
+        picked = dlg.picked
+        dlg.deleteLater()
+        if picked and picked["pairs"]:
+            self._start_borrow(picked)
+
+    def _start_borrow(self, picked: dict) -> None:
+        out = self._current_folder()
+        index = chapter_store.FolderIndex(out)
+        chapters, used = [], set()
+        for mine, theirs in picked["pairs"]:
+            name = chapter_store.safe_name(mine.title)
+            folder = chapter_store.pick_folder(out, name, mine.url, used, index)
+            chapter_store.link(folder, theirs.url, known_as=mine.url)   # 抓好之後，原本網站的這一話也算抓過了
+            chapters.append(Chapter(mine.title, theirs.url, redo=True))
+        self._queue(picked["cfg"], chapters, out)

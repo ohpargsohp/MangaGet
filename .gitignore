@@ -12,6 +12,8 @@ settings.json*
 history.json*
 bookmarks.json*
 tasks.json*
+shelf.json*
+.lock
 updates.json*
 _installed.json
 cache/

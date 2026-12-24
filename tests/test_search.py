@@ -216,8 +216,8 @@ class WindowSearchTest(SearchCase):
         self.site.comics = {1: 3}
         w = self.w
         w.registry.set_enabled("sure", False)
-        w.history.add({"title": "龍珠超", "url": "https://other.example/x", "time": "2026-12-01"})
-        w.bookmarks.add({"title": "別的名稱", "url": f"{self.site.url}/m/2", "time": "2026-12-01"})
+        w.shelf.add({"title": "龍珠超", "url": "https://other.example/x", "time": "2026-12-01"})
+        w.shelf.add({"title": "別的名稱", "url": f"{self.site.url}/m/2", "time": "2026-12-01"})
         w.url_input.setText("龍珠超")
         self.assertEqual(w.parse_btn.text(), "搜尋")
         self.search("龍珠超")

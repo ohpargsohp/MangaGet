@@ -163,6 +163,14 @@ QProgressBar#big::chunk { border-radius: 4px; }
 #status[tone="ok"] { color: %(ok)s; }
 #status[tone="warn"] { color: %(warn)s; }
 #status[tone="bad"] { color: %(bad)s; }
+#toast { background: #20242c; border: 1px solid #454d5b; border-radius: 12px; }
+#toast QLabel { color: #ffffff; }
+#toast QPushButton#toastBtn { background: transparent; color: #7cc4f2; font-weight: 700; padding: 6px 12px; }
+#toast QPushButton#toastBtn:hover { background: #333944; }
+#toast QPushButton#toastBtn:focus { border-color: #7cc4f2; }
+QListWidget#pickList { background: %(surface)s; border: 1px solid %(line)s; border-radius: 12px; padding: 6px; }
+QListWidget#pickList::item { padding: 7px 8px; border-radius: 7px; color: %(ink)s; }
+QListWidget#pickList::item:hover, QListWidget#pickList::item:selected { background: %(sunken)s; color: %(ink)s; }
 #pill { border-radius: 9px; padding: 2px 9px; font-size: 12px; font-weight: 700;
         background: %(sunken)s; color: %(muted)s; }
 
@@ -215,6 +223,7 @@ _ICONS = {
     "tasks": "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
     "history": "M12 7.5V12l3 2M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4.5v3.5H8",
     "bookmark": "M7 4h10v16l-5-4-5 4z",
+    "shelf": "M4.500 5h4v14h-4zM8.500 5h4v14h-4zM13.800 6.200l3.600-1 3.500 13-3.600 1z",
     "sites": "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M4 12h16M12 4c2.6 2.3 3.8 5 3.8 8s-1.2 5.700-3.800 8c-2.600-2.300-3.800-5-3.800-8S9.400 6.300 12 4",
     "settings": "M4 8h9M18 8h2M4 16h2M11 16h9M15.500 5.700a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600M8.500 13.700a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600",
     "folder": "M4 7a1.500 1.500 0 0 1 1.500-1.500H10l2 2.500h6.500A1.500 1.500 0 0 1 20 9.500V17a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17z",

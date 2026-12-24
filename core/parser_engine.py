@@ -53,6 +53,7 @@ def _load_plugin(name: str):
 class Chapter:
     title: str
     url: str
+    redo: bool = False    # 已經抓齊了也要換成這個網址的版本（使用者指定「換一站抓」）
 
 
 @dataclass
@@ -126,6 +127,14 @@ def reading_order(chapters: list[Chapter]) -> list[Chapter]:
     pairs = [(a, b) for a, b in zip(numbers, numbers[1:]) if a is not None and b is not None]
     old_first = sum(a < b for a, b in pairs) > sum(a > b for a, b in pairs)
     return list(chapters) if old_first else chapters[::-1]
+
+
+def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
+    """從某一話的網址找回漫畫主頁；plugin 沒提供 comic_of()，或不是這個站的網址，回空字串。"""
+    if not cfg.image_plugin:
+        return ""
+    plugin = _load_plugin(cfg.image_plugin)
+    return plugin.comic_of(gw, cfg, chapter_url) if hasattr(plugin, "comic_of") else ""
 
 
 def can_search(cfg: SiteConfig) -> bool:

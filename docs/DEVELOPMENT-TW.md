@@ -38,6 +38,7 @@ python -m unittest discover -s tests -t .
 | `tests/test_window.py` | 主視窗：任務清單關掉再開、書籤標示、檢查途中關閉 |
 | `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
 | `tests/test_search.py` | 名稱搜尋：簡繁轉換、兩種寫法都問、排序、搜尋頁解析、畫面 |
+| `tests/test_manage.py` | 書架管理、換網站、整話換一站抓、只能開一個 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
 
@@ -173,6 +174,32 @@ v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不
 漏翻時 `tests/test_i18n.py` 會列出檔名和行號。plugin 可以 `from core.i18n import tr`；沒有對照的文字會原樣顯示，不會出錯。
 改了內建 plugin，記得把舊檔的 SHA-256（換行用 LF 算）加進 `main.py` 的 `_OLD_BUILTIN`，使用者蓋上新版時才會換新。
 
+## 書架、換網站（v22 起）
+
+三份清單各管各的，說明在 `core/shelf.py` 開頭。v21 以前書架是借用歷史，清掉歷史書架就空了；第一次開 v22 時會把歷史和書籤搬進 `shelf.json`。
+
+**刪東西的規則**
+
+- 移除紀錄和刪檔案是兩個動作，不要合成一個。移除紀錄不問、但可以復原；刪檔案一定先問。
+- 刪檔案只走 `core/trash.py`。丟不進資源回收筒就不刪；`why_not()` 擋掉磁碟根目錄、下載根目錄、使用者資料夾這些。
+
+**一話的圖從哪裡來**
+
+`.done`（抓齊）或 `.from`（還沒抓齊）裡記著 `url`（圖是從哪抓的）和 `also`（其他也算這一話的網址）。
+
+| 情況 | 程式怎麼做 |
+|------|------------|
+| 換網站追 | `chapters.match()` 逐話對照，在對得上的標記裡加一個 `also`。圖不動，之後用新網址也找得到 |
+| 資料夾裡是別的網站的圖 | `work_folder()` 改抓到旁邊的「話名 ~new」，抓齊才由 `put_in_place()` 換過去 |
+| 已經抓齊、使用者要換一站 | `Chapter.redo=True`，抓完標記的 `url` 變成新的，就不會再換一次 |
+| 不知道來源（v21 以前抓到一半的） | 照話名認，接著補 |
+
+`chapters.py` 寧可說認不出來，也不要猜：同一份清單有兩話長得一樣時，兩個都不對照。
+
+plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫主頁，不是自己網站的網址要直接回空字串、不要連網。「從硬碟加入」靠它認出是哪部漫畫。
+
+**只能開一個**：`core/one_copy.py` 用資料夾裡的 `.lock`，兩個一起開會互相蓋掉存檔。
+
 ## 用名稱搜尋（v21 起）
 
 | 檔案 | 負責什麼 |
@@ -216,6 +243,8 @@ GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看�
 | `gui/shelf.py` | 書架（封面牆）和漫畫頁最上面的橫幅 |
 | `gui/task_cards.py` | 任務卡：正在抓的大卡、排隊中和已結束的一行卡 |
 | `gui/search_page.py` | 下載頁的搜尋結果 |
+| `gui/shelf_page.py` | 書架頁：篩選、管理、從硬碟加入、換網站之後要改哪些資料 |
+| `gui/source_dialog.py` | 換網站的視窗：搜尋、選一部、對照章節 |
 | `gui/saved.py` | 背景數「硬碟上有幾話」（看 `.done` 標記），書架用 |
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定與站台管理兩頁 |

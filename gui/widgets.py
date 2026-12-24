@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QRectF, QSize, Qt, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QRectF, QSize, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget,
@@ -248,6 +248,46 @@ class UrlBar(QFrame):
         if e.type() in (QEvent.FocusIn, QEvent.FocusOut):
             set_look(self, "focus", "true" if e.type() == QEvent.FocusIn else "false")
         return super().eventFilter(obj, e)
+
+
+class Toast(QFrame):
+    """視窗下方浮出來的一行話，帶一個「復原」。過一陣子自己消失；又做了別的事時，換成新的那一句。"""
+
+    def __init__(self, parent: QWidget, seconds: int = 15):
+        super().__init__(parent)
+        self.setObjectName("toast")
+        self._undo = None
+        self._timer = QTimer(self, singleShot=True, interval=seconds * 1000)
+        self._timer.timeout.connect(self.hide)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(18, 10, 10, 10)
+        h.setSpacing(14)
+        self.words = label("")
+        self.btn = button("復原", self._on_undo, name="toastBtn")
+        h.addWidget(self.words)
+        h.addWidget(self.btn)
+        self.hide()
+
+    def say(self, text: str, undo=None, **args) -> None:
+        put(self.words, text, **args)
+        self._undo = undo
+        self.btn.setVisible(undo is not None)
+        self.show()
+        self.place()
+        self.raise_()
+        self._timer.start()
+
+    def _on_undo(self) -> None:
+        undo, self._undo = self._undo, None
+        self.hide()
+        if undo:
+            undo()
+
+    def place(self) -> None:
+        """放在上層元件的中間偏下。"""
+        self.adjustSize()
+        box = self.parentWidget().rect()
+        self.move((box.width() - self.width()) // 2, box.height() - self.height() - 26)
 
 
 class ElidedLabel(QLabel):

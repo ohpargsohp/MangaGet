@@ -71,7 +71,7 @@ class ShelfTest(_Window):
     """借用 WindowTest 的準備工作；它自己的測試不要再跑一次。"""
 
     def note(self, w):
-        return w._shelf_note(w.history.all()[0])
+        return w._shelf_note(w.shelf.all()[0])
 
     def parse(self, w, comic):
         w._open_comic({"url": f"{self.site.url}/m/{comic}"})
@@ -103,10 +103,10 @@ class ShelfTest(_Window):
         self.pump(lambda: self.note(w).endswith("4 話"))
         old = self.dir / "Comic" / "漫畫1" / "舊的"            # 別的工具抓的，沒有標記
         old.mkdir()
-        w._go(2)
+        w._go(0)
         self.pump(lambda: self.note(w) == "4 話，1 話待核對")
         old.rmdir()
-        w._go(2)
+        w._go(0)
         self.pump(lambda: self.note(w).endswith("　4 話"))
         w.dl.clear_finished()
         self.assertTrue(self.note(w).endswith("4 話"), "清掉任務，話數也要在")
@@ -117,8 +117,8 @@ class ShelfTest(_Window):
         w = self.open()
         self.pump(lambda: self.note(w).endswith("3 話"))
         shutil.rmtree(self.dir / "Comic")
-        w._go(2)
-        self.pump(lambda: self.note(w).endswith("沒有檔案"))
+        w._go(0)
+        self.pump(lambda: self.note(w) == "還沒下載")
         w.close()
 
     def test_newest_first_can_be_chosen(self):

@@ -31,6 +31,7 @@ dynamic_plugins = sorted(
 core_imports = [
     "core.applog",
     "core.chapter_store",
+    "core.chapters",
     "core.download_manager",
     "core.hanzi",
     "core.hanzi_data",
@@ -40,11 +41,14 @@ core_imports = [
     "core.json_store",
     "core.lang_en",
     "core.minijs",
+    "core.one_copy",
     "core.parser_engine",
     "core.safe_json",
     "core.search",
+    "core.shelf",
     "core.site_registry",
     "core.task_store",
+    "core.trash",
     "core.updates",
     "core.version",
 ]

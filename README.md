@@ -1,6 +1,6 @@
 # MangaKit
 
-[![Release: v21](https://img.shields.io/badge/Release-v21-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![Release: v22](https://img.shields.io/badge/Release-v22-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -24,6 +24,8 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 - **Find Manga by Title**: Type a title to search DM5 and 8comic together. **Simplified and Traditional Chinese give the same results**, and manga already on your shelf is marked.
 - **Verify Every Page**: A chapter is marked complete only after every image is on disk and checked for a proper beginning and end. Interrupted downloads resume by fetching **only the missing or damaged pages**.
 - **Go Easy on Sites, at Your Own Pace**: For each site, set how many images to download at once and how long to rest between chapters. If a site says it is busy, MangaKit waits as long as it asks, and stops if chapters keep failing.
+- **Manage Your Shelf**: Add manga you already have on disk, filter, sort, and remove several at once. Removing can be undone, and deleted files only ever go to the Recycle Bin.
+- **Keep Going When a Site Goes Down**: Move a manga to another site without downloading everything again, or replace just one bad chapter.
 - **Know When a New Chapter Is Out**: MangaKit checks your bookmarks and marks the ones with new chapters. Open one and the new chapters are already selected.
 - **Pick Up Where You Left Off**: Close the app in the middle of a download and the unfinished tasks are still there next time, one click away.
 - **A Bookshelf, Covers First**: Large covers fill the window and show how much is downloaded and how many chapters are new. Each manga page takes its colors from its cover. Light and dark themes included.
@@ -123,12 +125,27 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 - **Weak matches stay hidden**: Some sites fill the page with vaguely similar titles. Click **N less similar** to see them.
 - **If nothing turns up**: Try a shorter title. Only the first page of each site's results is used. MangaKit converts characters, not translations, so a manga with different names in Taiwan and China needs the other name.
 
-### Using the Bookshelf
+### The Shelf
 
-- **Open a manga**: Everything you have downloaded is on the **Download** page. Double-click a cover, or point at it and click **Chapters**, to reload its chapters.
+- **What is on it**: Manga you downloaded, bookmarked, or added from disk. Only you can remove them. Clearing the history does not touch the shelf.
+- **Find something**: Type in the box at the top and the shelf filters right away, in either Chinese script. Press `Enter` to search online. You can also show only **New chapters** or **Incomplete** ones.
+- **Open a manga**: Double-click a cover, or point at it and click **Chapters**, to reload its chapters.
 - **See the progress**: The blue line at the bottom of a cover shows how much is downloaded, and the text under the title says how many chapters are left. Once everything is complete, it shows how many chapters are on your disk, even if you moved or deleted some yourself.
 - **More actions**: Right-click a cover for the full menu. With the keyboard, use the arrow keys and `Enter`.
 - **Hidden buttons**: On the **Tasks** page, point at a queued or finished task to open its folder or remove it. Queued tasks can also be moved up or down.
+
+### Managing the Shelf
+
+- **Add from disk**: Lists folders that are not on the shelf yet. Adding them does not move any files. Manga downloaded with MangaKit get their site back automatically. For others, right-click the cover and choose **Find its site**.
+- **Remove from shelf**: Removes the entry and its bookmark. **The files stay.** Click **Undo** if you change your mind.
+- **Delete files**: Moves the whole folder to the **Recycle Bin**, after asking. If it does not fit there, nothing is deleted.
+- **Several at once**: Click **Manage**, pick covers, then choose what to do.
+
+### Changing Sites
+
+- **The whole manga**: Right-click a cover and choose **Follow on another site**, or click **Change site** on the manga page. MangaKit first shows how many of your chapters match, and nothing changes until you click **Switch**. Matching chapters are not downloaded again, and the bookmark moves too.
+- **Only some chapters**: If a chapter never completes or looks bad, select it and click **Other site**. Your old copy is replaced only when the new one is complete, and goes to the Recycle Bin.
+- **Pages from different sites are never mixed in one chapter**, because their page counts and cropping differ.
 
 ### Following New Chapters
 
@@ -162,6 +179,7 @@ The tests use a fake site on your own computer and never connect to a real one.
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangakit.log`.
 - **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
 - **If the bookshelf says "to check"**: The folders exist, but MangaKit has not confirmed that every page is there. They usually come from very old versions or other tools. Open the manga, select those chapters, and click **Download**. Only missing pages are fetched.
+- **If starting MangaKit brings up a window that was already open**: Only one copy can run per folder, because two would overwrite each other's files. Copies in different folders can run together.
 - **If you want to know your version**: Look at the bottom of the sidebar, or **Version** in **Settings**.
 - **If you report a problem**: Attach both `mangakit.log` and `mangakit_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
 - **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
@@ -177,7 +195,7 @@ The tests use a fake site on your own computer and never connect to a real one.
 
 | Data | Where It Stays |
 | :--- | :--- |
-| **Settings, history, bookmarks, unfinished tasks** | JSON files next to the app |
+| **Settings, shelf, history, bookmarks, unfinished tasks** | JSON files next to the app |
 | **Cover cache and logs** | `cache/` and `*.log` next to the app |
 | **Downloaded images** | `Comic/` next to the app, or a folder you choose |
 

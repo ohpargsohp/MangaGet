@@ -17,7 +17,7 @@ from core.parser_engine import Chapter
 
 CJK = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]")
 FILES = [p for d in ("core", "gui", "plugins") for p in sorted((ROOT / d).glob("*.py"))
-         if p.name not in ("i18n.py", "lang_en.py", "hanzi.py", "hanzi_data.py")]
+         if p.name not in ("i18n.py", "lang_en.py", "hanzi.py", "hanzi_data.py", "chapters.py")]
 NOT_SHOWN = {
     "{}話",             # 8comic 沒有話名時的備用名稱，會變成資料夾名稱，不能隨語言改變
     "抓圖", "查網址",    # 執行緒名稱，只出現在日誌檔
@@ -124,15 +124,16 @@ class SwitchTest(Case):
         for i in range(4):
             w.bookmarks.add({"title": f"B{i}", "url": f"{url}/m/{i}", "time": "2026-12-01 10:00:00"})
         w.history.add({"title": "H", "url": f"{url}/m/9", "chapters": 3, "path": str(self.dir / "x"), "time": "2026-12-01 10:00:00"})
+        w.shelf.add({"title": "H", "url": f"{url}/m/9", "path": str(self.dir / "x"), "time": "2026-12-01 10:00:00"})
+        w.shelf.add({"title": "I", "url": "", "path": str(self.dir / "y"), "time": "2026-12-01 10:00:00"})
         old, new = Chapter("Ch1", "/c/1"), Chapter("Ch2", "/c/2")
         for i in (0, 1):
             w.updates.record(f"{url}/m/{i}", [old])
         w.updates.record(f"{url}/m/0", [new, old])
         w.updates.fail(f"{url}/m/2", "HTTP 500")
-        w._refresh_history()
+        w._refresh_lists()
         self.pump(lambda: w.saved.get(self.dir / "x"))      # 話數是背景數的，等它數完再比文字
-        w._refresh_history()
-        w._refresh_bookmarks()
+        w._refresh_lists()
         cfg = w.registry.sites["fake"]
         w._pending_url = f"{url}/m/7"
         w._on_parsed(ParseResult("Title 7", [new, old], {}), cfg)

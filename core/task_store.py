@@ -24,7 +24,7 @@ _RENAMED = {    # v18 存的說明 → v19 縮短後的，否則切到英文時�
 def dump(tasks: list[DownloadTask]) -> list[dict]:
     return [{
         "site": t.cfg.key, "title": t.title, "url": t.source_url, "path": str(t.out_dir),
-        "chapters": [[c.title, c.url] for c in t.chapters],
+        "chapters": [[c.title, c.url, *([True] if c.redo else [])] for c in t.chapters],
         "state": t.state.name, "message": t.message, "args": t.message_args, "done": t.done_chapters, "ok": t.ok_chapters,
         # 還原後沒有按繼續就又關掉的，也算還沒接續，下次仍要提醒
         "interrupted": t.state == TaskState.RUNNING or t._submitted or t.message == INTERRUPTED,
@@ -46,7 +46,7 @@ def restore(records: list, sites: dict, log=None) -> tuple[list[DownloadTask], l
                 log(tr("任務《{title}》的網站設定「{site}」不見了，先保留，設定回來後重開就會出現",
                        title=r["title"], site=r["site"]))
                 continue
-            t = DownloadTask(cfg=cfg, title=str(r["title"]), chapters=[Chapter(str(a), str(b)) for a, b in r["chapters"]],
+            t = DownloadTask(cfg=cfg, title=str(r["title"]), chapters=[Chapter(str(c[0]), str(c[1]), len(c) > 2 and bool(c[2])) for c in r["chapters"]],
                              out_dir=Path(r["path"]), source_url=str(r.get("url", "")))
             t.done_chapters = max(0, min(int(r.get("done", 0)), t.total_chapters))
             state = TaskState[r.get("state", "QUEUED")]
@@ -62,6 +62,6 @@ def restore(records: list, sites: dict, log=None) -> tuple[list[DownloadTask], l
             missed = t.message_args.get("n", 0) if t.message == "{n} 章未確認齊全，按「全部開始」可再補" else 0
             t.ok_chapters = max(0, min(int(r.get("ok", t.done_chapters - int(missed))), t.total_chapters))
             tasks.append(t)
-        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
             log(tr("[警告] 有一筆任務記錄讀不懂，已略過: {reason}", reason=repr(exc)))
     return tasks, interrupted, orphans

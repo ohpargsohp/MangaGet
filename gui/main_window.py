@@ -20,19 +20,22 @@ from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import LANGUAGES, language, tr
 from core.json_store import JsonListStore
-from core.parser_engine import parse_chapter_list, reading_order
+from core.parser_engine import reading_order
+from core.shelf import Shelf, record_id
 from core.site_registry import SiteRegistry
 from core.updates import UpdateBook, UpdateChecker
 from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
 from gui import lang, theme
 from gui.covers import CoverStore
+from gui.parse_thread import ParseThread
 from gui.saved import SavedCounts
 from gui.search_page import SearchPage, looks_like_url
 from gui.settings_pages import SettingsPages
 from gui.shelf import CoverWall, Hero
+from gui.shelf_page import ShelfPage
 from gui.task_cards import TaskCard, group_of, make_card
 from gui.widgets import (
-    EDGE, STATUS_ROLE, ChapterGrid, ElidedLabel, NavButton, UrlBar, button, choices, label, put, scroll_area,
+    EDGE, STATUS_ROLE, ChapterGrid, ElidedLabel, NavButton, Toast, UrlBar, button, choices, label, put, scroll_area,
 )
 
 PAGE_DOWNLOAD, PAGE_TASKS, PAGE_HISTORY, PAGE_BOOKMARKS, PAGE_SITES, PAGE_SETTINGS = range(6)
@@ -55,36 +58,7 @@ class _UiLogBridge(QObject):
     line = Signal(str)
 
 
-class _ParseThread(QThread):
-    """在背景執行章節清單解析，避免凍結 UI。"""
-    done = Signal(object, object)   # (ParseResult, SiteConfig)
-    failed = Signal(str)
-
-    def __init__(self, gw, registry, url, gate_of):
-        super().__init__()
-        self.gw, self.registry, self.url, self.gate_of = gw, registry, url, gate_of
-
-    def run(self):
-        cfg = self.registry.resolve(self.url)
-        if not cfg:
-            self.failed.emit(tr("找不到能處理此網址的站台設定"))
-            return
-        gate = self.gate_of(cfg.key)                # 跟下載走同一個閘門
-        gw = HttpGateway(self.gw.policy, logger=self.gw.log, cancel=self.gw.cancel, gate=gate)
-        try:
-            gate.refuse_if_busy()
-            result = parse_chapter_list(gw, cfg, self.url)
-            if not result.chapters:
-                self.failed.emit(tr("未解析到章節。診斷: {debug}", debug=result.debug))
-                return
-            self.done.emit(result, cfg)
-        except Exception as exc:  # noqa: BLE001
-            self.failed.emit(str(exc))
-        finally:
-            gw.close()
-
-
-class MainWindow(QMainWindow, SettingsPages, SearchPage):
+class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
 
     def __init__(self, base_dir: Path):
         super().__init__()
@@ -97,7 +71,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         # 以 self 為 parent，生命週期跟著視窗、住在主執行緒。
         self._log_bridge = _UiLogBridge(self)
         self._log_bridge.line.connect(self._append_log_box, Qt.QueuedConnection)
-        self._parse_thread: _ParseThread | None = None
+        self._parse_thread: ParseThread | None = None
         self._current_url = ""
         self._current_title = ""
         self._current_cfg = None
@@ -123,6 +97,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         # 歷史與書籤：共用 JSON 清單持久化，存在 exe 旁邊
         self.history = JsonListStore(base_dir / "history.json", logger=self._log)
         self.bookmarks = JsonListStore(base_dir / "bookmarks.json", logger=self._log)
+        self.shelf = Shelf(base_dir / "shelf.json", logger=self._log)
         self.updates = UpdateBook(base_dir / "updates.json", logger=self._log)
         self._checker: UpdateChecker | None = None
         self.covers = CoverStore(base_dir / "cache" / "covers", self.gw, self.registry, self, self.dl.gate_of)
@@ -133,6 +108,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         self._version_checker: VersionChecker | None = None
 
         self.download_root = Path(self._settings.get("download_root") or (base_dir / "Comic"))
+        if self.shelf.first_time:                   # v21 以前書架是借用歷史，第一次用 v22 時搬過來
+            self.shelf.move_in(self.history.all(), self.bookmarks.all(), self._folder_of)
         self._concurrent = max(1, min(8, int(self._settings.get("max_concurrent", 2))))
         self.dl.set_max_concurrent(self._concurrent)
         # v12-v13 只有一個全域張數：當作各站的起始值，之後各站分開調整
@@ -168,10 +145,11 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         h.addWidget(self._build_side())
         h.addWidget(self.pages, 1)
         self.setCentralWidget(root)
+        self.toast = Toast(root)
+        self._leftovers: list = []                  # 視窗已經不需要、但還在等網站回應的執行緒
 
         self._refresh_sites()
-        self._refresh_history()
-        self._refresh_bookmarks()
+        self._refresh_lists()
         self._refresh_tasks()
         self._refresh_version()
         self._go(PAGE_DOWNLOAD)
@@ -214,7 +192,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         v.addLayout(brand)
         v.addSpacing(16)
         self.nav = QButtonGroup(self)
-        for i, icon in enumerate(("download", "tasks", "history", "bookmark", "sites", "settings")):
+        for i, icon in enumerate(("shelf", "tasks", "history", "bookmark", "sites", "settings")):
             b = NavButton(icon)
             self.nav.addButton(b, i)
             if i == PAGE_SITES:
@@ -237,7 +215,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
 
     def _set_nav(self, page: int, n: int = 0) -> None:
         """側欄文字；n 大於 0 時在右邊標數量。"""
-        self.nav.button(page).show_text(tr(("下載", "下載任務", "歷史", "書籤", "站台管理", "設定")[page]), n)
+        self.nav.button(page).show_text(tr(("書架", "下載任務", "歷史", "書籤", "站台管理", "設定")[page]), n)
 
     def _go(self, page: int) -> None:
         self.nav.button(page).setChecked(True)
@@ -258,7 +236,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         if hasattr(self, "hero"):
-            self.hero.fit(self.height())
+            self.hero.fit(self.height(), self.width())
+        if hasattr(self, "toast"):
+            self.toast.place()
 
     # ---------- 新版 ----------
     def _auto_check_version(self) -> None:
@@ -322,13 +302,21 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
 
     # ---------- 封面 ----------
     def _folder_of(self, rec: dict) -> Path:
-        return Path(rec["path"]) if rec.get("path") else self.download_root / safe_name(rec.get("title", ""))
+        """這部漫畫放在哪。書架上記的為準；記的那個磁碟或上層資料夾不見了，才照名稱放到下載根目錄。"""
+        path = rec.get("path") or (self.shelf.get(rec.get("url", "")) or {}).get("path")
+        if path and Path(path).parent.is_dir():
+            return Path(path)
+        return self.download_root / safe_name(rec.get("title", ""))
+
+    def _current_folder(self) -> Path:
+        """正在看的這部漫畫放在哪。"""
+        return self._folder_of({"title": self._current_title, "url": self._current_url})
 
     def _count_saved(self) -> None:
-        self.saved.count(self._folder_of(r) for r in self.history.all())
+        self.saved.count(self._folder_of(r) for r in self.shelf.all())
 
     def _want_cover(self, url: str, title: str, path: str | None = None, *, again: bool = False) -> None:
-        self.covers.request(url, self._folder_of({"path": path, "title": title}), again=again)
+        self.covers.request(url, self._folder_of({"path": path, "title": title, "url": url}), again=again)
 
     def _on_cover_ready(self, url: str) -> None:
         if url == self._current_url:
@@ -371,37 +359,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         v.addSpacing(18)
 
         self.start_stack = QStackedWidget()
-        self.start_stack.addWidget(self._build_recent())
+        self.start_stack.addWidget(self._build_shelf())
         self.start_stack.addWidget(self._build_results())
         v.addWidget(self.start_stack, 1)
-        return w
-
-    def _build_recent(self) -> QWidget:
-        w = QWidget()
-        v = QVBoxLayout(w)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(0)
-        head = QHBoxLayout()
-        head.setContentsMargins(10, 0, EDGE, 0)
-        head.setSpacing(14)
-        self.start_title = label("最近下載", "h1")
-        self.start_hint = ElidedLabel("", "muted")
-        put(self.start_hint, "點兩下封面看章節")
-        head.addWidget(self.start_title)
-        head.addWidget(self.start_hint, 1)
-        self.resume_bar = QWidget()
-        r = QHBoxLayout(self.resume_bar)
-        r.setContentsMargins(0, 0, 0, 0)
-        r.setSpacing(12)
-        self.resume_label = label("")
-        r.addWidget(self.resume_label)
-        r.addWidget(button("繼續下載", self._on_resume, icon="play", name="soft"))
-        head.addWidget(self.resume_bar)
-        v.addLayout(head)
-        v.addSpacing(6)
-        self.recent_wall = self._wall(
-            "在上面輸入漫畫名稱來搜尋，或貼上漫畫主頁的網址。\n下載過的漫畫之後會出現在這裡。")
-        v.addWidget(self.recent_wall, 1)
         return w
 
     def _wall(self, empty: str, menu=()) -> CoverWall:
@@ -416,8 +376,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
         self.hero = Hero(self.covers, self._on_add_bookmark,
-                         lambda: self._open_folder(self.download_root / safe_name(self._current_title)),
-                         self._close_comic)
+                         lambda: self._open_folder(self._current_folder()), self._close_comic,
+                         lambda: self._switch_source({"title": self._current_title, "url": self._current_url}))
         self.title_label, self.info_label, self.bookmark_btn = self.hero.title, self.hero.info, self.hero.bookmark_btn
         v.addWidget(self.hero)
 
@@ -452,11 +412,18 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         self.download_btn = button("下載", self._on_download, name="primary")
         b.addWidget(self.selected_count_label)
         b.addWidget(self.root_label, 1)
-        b.addWidget(button("變更目錄", self._on_change_root, name="text"))
+        self.change_root_btn = button("變更目錄", self._on_change_root, name="text")
+        self.borrow_btn = button("換一站抓", self._borrow, name="text", tip="選好的幾話，改抓另一個網站的版本")
+        b.addWidget(self.change_root_btn)
+        b.addWidget(self.borrow_btn)
         b.addWidget(self.download_btn)
         v.addWidget(footer)
-        self._show_root()
         return w
+
+    def _leave_comic(self, url: str) -> None:
+        """這部漫畫換了網站或移除了，還開著的話就關掉。"""
+        if self._current_url == url and self.download_stack.currentIndex() == 1:
+            self._close_comic()
 
     def _close_comic(self) -> None:
         self.download_stack.setCurrentIndex(0)
@@ -469,6 +436,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         self._refresh_go()
         if not text and self.start_stack.currentIndex() == 1:       # 按叉叉清空：回到書架
             self._leave_search()
+        elif self.start_stack.currentIndex() == 0:
+            self._fill_shelf()
 
     def _refresh_go(self) -> None:
         """按鈕寫清楚按下去會做什麼。"""
@@ -491,7 +460,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
             return
         self._pending_url = url
         self._log(tr("開始解析: {url}", url=url))
-        t = _ParseThread(self.gw, self.registry, url, self.dl.gate_of)
+        t = ParseThread(self.gw, self.registry, url, self.dl.gate_of)
         # 一律接到 bound method + QueuedConnection（不用 lambda）：保證槽在主執行緒跑
         t.done.connect(self._on_parsed, Qt.QueuedConnection)
         t.failed.connect(self._on_parse_failed, Qt.QueuedConnection)
@@ -514,7 +483,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
     def _on_parsed(self, result, cfg):
         self._current_url = self._pending_url
         self._current_cfg = cfg
-        self._current_title = result.comic_title or "untitled"
+        # 在書架上的用書架的名稱：那就是資料夾名，換過網站後新網站寫的名稱可能不一樣
+        self._current_title = (self.shelf.get(self._current_url) or {}).get("title") or result.comic_title or "untitled"
+        self._show_root()
         self.hero.set_comic(self._current_url, self._current_title)
         self.chapter_grid.clear()
         for ch in result.chapters:
@@ -560,12 +531,13 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         items = self._chapter_items()
         if not items:
             return
-        out = self.download_root / safe_name(self._current_title)
+        out = self._current_folder()
         exists = out.is_dir()
+        index = chapter_store.FolderIndex(out)
         done = some = 0
         for it in items:
             ch = it.data(Qt.UserRole)
-            s = chapter_store.quick_status(out, safe_name(ch.title), ch.url) if exists else ""
+            s = chapter_store.quick_status(out, safe_name(ch.title), ch.url, index) if exists else ""
             it.setData(STATUS_ROLE, s)
             it.setToolTip(ch.title + tr({"done": "　已下載", "some": "　有檔案，尚未核對是否齊全"}.get(s, "")))
             done += s == "done"
@@ -597,6 +569,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         put(self.selected_count_label, "已選 {n} 話", n=n)
         put(self.download_btn, "下載 {n} 話" if n else "下載", **({"n": n} if n else {}))
         self.download_btn.setEnabled(n > 0)
+        self.borrow_btn.setEnabled(n > 0)
 
     def _on_download(self):
         picked = {id(it.data(Qt.UserRole)) for it in self._chapter_items() if it.isSelected()}
@@ -606,27 +579,30 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         if self._settings.get("oldest_first", True):
             chapters = reading_order(chapters)      # 看整份清單才知道哪一頭是第 1 話，所以先排再挑
         chapters = [c for c in chapters if id(c) in picked]
-        # 自動用「下載根目錄 / 漫畫名」，不每次彈對話框
-        target = self.download_root / safe_name(self._current_title)
+        self._queue(self._current_cfg, chapters, self._current_folder())     # 自動決定位置，不每次彈對話框
+
+    def _queue(self, cfg, chapters: list, target: Path) -> None:
+        """加入任務並開始，同時放上書架、記進歷史。"""
         self._log(tr("加入任務：{title}（{n} 章）→ {path}", title=self._current_title, n=len(chapters), path=target))
-        task = self.dl.add_task(self._current_cfg, self._current_title, chapters, target,
+        task = self.dl.add_task(cfg, self._current_title, chapters, target,
                                 source_url=self._current_url)
         self.dl.start_task(task)
-        self.history.add({
-            "title": self._current_title,
-            "url": self._current_url,
-            "site": self._current_cfg.name,
-            "site_key": self._current_cfg.key,
-            "chapters": len(chapters),
-            "path": str(target),
-            "time": time.strftime("%Y-%m-%d %H:%M:%S"),
-        }, dedup_key="url")
-        self._refresh_history()
+        rec = self._current_record() | {"path": str(target)}
+        self.shelf.add(rec)
+        self.history.add(rec | {"chapters": len(chapters)}, dedup_key="url")
+        self._refresh_lists()
         self.chapter_grid.clearSelection()
         self._go(PAGE_TASKS)
 
+    def _current_record(self) -> dict:
+        return {"title": self._current_title, "url": self._current_url, "site": self._current_cfg.name,
+                "site_key": self._current_cfg.key, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+
     def _show_root(self) -> None:
-        put(self.root_label, "存到 {path}", path=self.download_root)
+        """在書架上的已經有固定的資料夾，改下載根目錄對它沒有作用，按鈕就不顯示。"""
+        shelved = self.shelf.get(self._current_url) is not None
+        put(self.root_label, "存到 {path}", path=self._current_folder() if shelved else self.download_root)
+        self.change_root_btn.setVisible(not shelved)
 
     def _on_change_root(self):
         out = QFileDialog.getExistingDirectory(self, tr("選擇下載根目錄"), str(self.download_root))
@@ -833,10 +809,10 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         return w, hint
 
     def _build_history_page(self) -> QWidget:
-        self.history_wall = self._wall("還沒有下載紀錄。")
+        self.history_wall = self._wall("還沒有下載紀錄。", lambda rec: [("", None), ("從歷史移除", lambda: self._forget_history(rec))])
         page, hint = self._build_wall_page(
             "歷史", self.history_wall, button("清空歷史", self._on_clear_history, name="text"))
-        put(hint, "點兩下重新讀取章節")
+        put(hint, "什麼時候抓了什麼。清掉不影響書架和檔案")
         return page
 
     def _task_for(self, rec: dict):
@@ -852,6 +828,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
             if group == "wait":
                 return tr("排隊中")
             return tr("還差 {n} 話", n=t.total_chapters - t.ok_chapters)
+        if not rec.get("url"):
+            n = sum(self.saved.get(self._folder_of(rec)) or (0, 0))
+            return tr("{n} 話，還不知道是哪個網站", n=n)
         date = rec.get("time", "")[:10]
         saved = self.saved.get(self._folder_of(rec))
         if saved is None:                           # 還在數，通常不到一秒
@@ -861,7 +840,11 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
             return tr("{n} 話，{more} 話待核對", n=done, more=other)
         if done:
             return tr("{date}　{n} 話", date=date, n=done)
-        return tr("{date}　{n} 話待核對", date=date, n=other) if other else tr("{date}　沒有檔案", date=date)
+        return tr("{date}　{n} 話待核對", date=date, n=other) if other else tr("還沒下載")
+
+    def _history_note(self, rec: dict) -> str:
+        """歷史只說當時的事：哪天、抓了幾話。"""
+        return tr("{date}　抓了 {n} 話", date=rec.get("time", "")[:16], n=rec.get("chapters", 1))
 
     def _shelf_progress(self, rec: dict) -> float | None:
         t = self._task_for(rec)
@@ -880,27 +863,48 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         elif page == PAGE_BOOKMARKS:
             self.bookmarks_wall.relabel()
         elif page == PAGE_DOWNLOAD and self.download_stack.currentIndex() == 0 and not self.start_stack.currentIndex():
-            self.recent_wall.relabel()
+            if self._shelf_only == "all":
+                self.shelf_wall.relabel()
+            else:                                   # 篩選中：抓完了要從「沒抓齊」裡消失
+                self._fill_shelf()
 
     def _refresh_history(self):
-        records = self.history.all()
-        self.history_wall.fill(records, self._shelf_note, None, self._shelf_progress)
-        self.recent_wall.fill(records[:12], self._shelf_note, self._bookmark_new, self._shelf_progress)
-        self.start_title.setVisible(bool(records))
-        self.start_hint.setVisible(bool(records))
+        self.history_wall.fill(self.history.all(), self._history_note)
+
+    def _refresh_lists(self) -> None:
+        """書架、歷史、書籤有任何一個變了，三個都重畫。"""
         self._count_saved()
-        for rec in records[:12]:
-            self._want_cover(rec.get("url", ""), rec.get("title", ""), rec.get("path"))
+        self._refresh_history()
+        self._refresh_bookmarks()
+        self._fill_shelf()
+        if self._current_cfg is not None:
+            self._refresh_bookmark_btn()
+            self._show_root()
 
     def _on_clear_history(self):
-        if QMessageBox.question(self, tr("清空歷史"), tr("清空所有下載歷史？已下載的檔案不會被刪除。")) == QMessageBox.Yes:
+        if QMessageBox.question(self, tr("清空歷史"), tr("清空所有下載歷史？書架和已下載的檔案都不受影響。")) == QMessageBox.Yes:
+            before = self.history.all()
             self.history.clear()
+            self._log(tr("已清空歷史，共 {n} 筆", n=len(before)))
+            self._undo_history("已清空歷史", before)
+
+    def _forget_history(self, rec: dict) -> None:
+        before = self.history.all()
+        self.history.set_all([r for r in before if r is not rec and record_id(r) != record_id(rec)])
+        self._undo_history("已從歷史移除", before)
+
+    def _undo_history(self, text: str, before: list[dict]) -> None:
+        def undo() -> None:
+            here = {record_id(r) for r in self.history.all()}
+            self.history.set_all(self.history.all() + [r for r in before if record_id(r) not in here])
             self._refresh_history()
+        self._refresh_history()
+        self.toast.say(text, undo)
 
     def _build_bookmarks_page(self) -> QWidget:
         self.bookmarks_wall = self._wall(
             "還沒有書籤。\n讀取漫畫後按「加入書籤」，有新的一話就會在這裡標出來。",
-            (("移除書籤", self._on_bookmark_delete),))
+            lambda rec: [("移除書籤", self._on_bookmark_delete), ("換網站追…", lambda: self._switch_source(rec))])
         self.remove_btn = button("移除書籤", self._on_bookmark_delete, name="text")
         self.check_btn = button("檢查更新", self._on_check_clicked, name="primary")
         page, self.bookmark_hint = self._build_wall_page(
@@ -916,7 +920,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         """有新話的排前面，其餘維持加入順序。"""
         records = sorted(self.bookmarks.all(), key=lambda r: not self.updates.new(r.get("url", "")))
         self.bookmarks_wall.fill(records, self._bookmark_note, self._bookmark_new, self._shelf_progress)
-        self.recent_wall.relabel()
+        self._refresh_shelf()
         self._refresh_bookmark_status()
 
     def _bookmark_new(self, rec: dict) -> int:
@@ -928,7 +932,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         if fresh:
             return tr("新：{title}", title=fresh[0].title)
         if self.updates.error(url):
-            return tr("上次檢查失敗")
+            n = self.updates.fails(url)
+            return tr("連續 {n} 次檢查失敗，可以換網站", n=n) if n >= 3 else tr("上次檢查失敗")
         return tr("沒有新的") if self.updates.checked(url) else tr("{date} 加入", date=rec.get("time", "")[:10])
 
     def _refresh_bookmark_status(self, step: int = 0, total: int = 0) -> None:
@@ -999,18 +1004,25 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
     def _on_add_bookmark(self):
         if not self._current_url:
             return
-        self.bookmarks.add({
-            "title": self._current_title,
-            "url": self._current_url,
-            "site": self._current_cfg.name,
-            "site_key": self._current_cfg.key,
-            "time": time.strftime("%Y-%m-%d %H:%M:%S"),
-        }, dedup_key="url")
+        rec = self._current_record()
+        self.bookmarks.add(rec, dedup_key="url")
+        self.shelf.add(rec | {"path": str(self._current_folder())})        # 在追的一定在書架上
         self.updates.seen(self._current_url, [it.data(Qt.UserRole) for it in self._chapter_items()])
         self.updates.save()
-        self._refresh_bookmarks()
-        self._refresh_bookmark_btn()
+        self._refresh_lists()
         self._log(tr("已加入書籤: {title}", title=self._current_title))
+
+    def _set_followed(self, rec: dict, on: bool) -> None:
+        """從書架加入或移除書籤。加入時還沒讀過章節，第一次檢查會先記住目前有哪些話。"""
+        if on:
+            self.bookmarks.add({k: rec.get(k, "") for k in ("title", "url", "site", "site_key")}
+                               | {"time": time.strftime("%Y-%m-%d %H:%M:%S")}, dedup_key="url")
+            self._start_check([rec["url"]])
+        else:
+            self.bookmarks.remove("url", rec["url"])
+            self.updates.forget(rec["url"])
+            self.updates.save()
+        self._refresh_lists()
 
     def _on_bookmark_delete(self):
         rec = self.bookmarks_wall.current()
@@ -1018,11 +1030,13 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
             self.bookmarks.remove("url", rec.get("url"))
             self.updates.forget(rec.get("url"))
             self.updates.save()
-            self._refresh_bookmarks()
-            self._refresh_bookmark_btn()
+            self._refresh_lists()
 
     def _open_comic(self, rec: dict | None) -> None:
         """從封面牆回到下載頁並自動讀取章節。"""
+        if rec and not rec.get("url"):              # 從硬碟加入、還沒找到網址：先配對，配好了直接打開
+            self._switch_source(rec)
+            rec = self.shelf.by_folder(self._folder_of(rec))
         if rec and rec.get("url"):
             self.download_stack.setCurrentIndex(0)      # 讀取中看得到「解析中…」，不會停在上一部漫畫
             self._go(PAGE_DOWNLOAD)
@@ -1046,8 +1060,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         for page in range(self.pages.count()):
             self._set_nav(page)
         self._refresh_sites()
-        self._refresh_history()
-        self._refresh_bookmarks()
+        self._refresh_lists()
         self._refresh_tasks()
         self._mark_downloaded()
         if self.searcher.text:
@@ -1085,6 +1098,10 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         if box is not None:
             box.appendPlainText(msg)
 
+    def _keep_until_done(self, thread: QThread) -> None:
+        """視窗已經不要結果了，但執行緒還卡在等網站：留著參考等它自己結束，中途銷毀 Qt 會直接 abort。"""
+        self._leftovers = [t for t in self._leftovers if not t.isFinished()] + [thread]
+
     def closeEvent(self, event):
         """
         關窗時先叫所有下載任務停下、等背景執行緒結束，最多等幾秒。
@@ -1114,6 +1131,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
                 self.updates.save()
             if self._version_checker is not None:
                 self._version_checker.wait(300)
+            if self._finder is not None:
+                self._finder.wait(300)
             self.saved.pool.waitForDone(300)
         except Exception:  # noqa: BLE001
             pass
@@ -1124,4 +1143,4 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage):
         return (any(p.activeThreadCount() > 0 for p in (
                     self.dl.pool, self.covers.pool, self.saved.pool, self.search_covers.pool, self.searcher.pool))
                 or any(th is not None and th.isRunning()
-                       for th in (self._parse_thread, self._checker, self._version_checker)))
+                       for th in (self._parse_thread, self._checker, self._version_checker, self._finder, *self._leftovers)))

@@ -87,7 +87,7 @@ class SearchPage:
         if not looks_like_url(self.url_input.text()):
             self.url_input.clear()
         self.url_input.setFocus()
-        self._refresh_shelf()
+        self._fill_shelf()
 
     def _toggle_all_hits(self) -> None:
         self._show_all_hits = not self._show_all_hits
@@ -101,7 +101,7 @@ class SearchPage:
         others = len(found) - len(alike)
         shown = found if self._show_all_hits else alike
 
-        records = self.history.all() + self.bookmarks.all()
+        records = self.shelf.all()
         self._shelf_urls = {_key(r["url"]) for r in records if r.get("url")}
         self._shelf_titles = {fold(r.get("title", "")) for r in records} - {""}
         self.result_wall.fill([{"title": f.hit.title, "url": f.hit.url, "cover": f.hit.cover, "info": f.hit.info,

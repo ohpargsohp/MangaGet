@@ -9,8 +9,9 @@ from PySide6.QtWidgets import (
 )
 
 from core.i18n import tr
+from core.shelf import record_id
 from gui import theme
-from gui.widgets import _CellDelegate, _Grid, ElidedLabel, button, label
+from gui.widgets import _CellDelegate, _Grid, ElidedLabel, button, label, put
 
 SUB_ROLE = Qt.UserRole + 2        # 標題下方的小字
 NEW_ROLE = Qt.UserRole + 3        # 封面右上角的標示：有幾話是新的，或直接給文字；0 和空字串不顯示
@@ -27,10 +28,12 @@ class CoverWall(_Grid):
     open_folder = Signal(object)
 
     def __init__(self, covers, empty: str, menu=(), folder: bool = True):
-        """menu 是右鍵選單多出來的項目 [(文字, 函式)]；folder=False 不顯示開資料夾（搜尋結果還沒有資料夾）。"""
+        """menu 是右鍵選單多出來的項目 [(文字, 函式)]，或是給 rec、回傳這種清單的函式；folder=False 不顯示開資料夾（搜尋結果還沒有資料夾）。"""
         super().__init__(172, 300, empty)
         self.covers = covers
         self._menu, self._folder = menu, folder
+        self.open_text = "看章節"
+        self._picking = False
         self._hot: tuple[int, str] = (-1, "")        # 滑鼠底下是第幾本、哪個按鈕
         self._cover = QSize(150, 200)
         self._notes = (lambda rec: "", None, None)
@@ -53,7 +56,7 @@ class CoverWall(_Grid):
         sub(rec) 是標題下方的小字；new(rec) 是新話數；progress(rec) 是抓到幾成，抓完了回 None。
         重填後保留原本的選取。
         """
-        picked = (self.current() or {}).get("url")
+        picked = {record_id(r) for r in self.picked()}
         self._notes = (sub, new, progress)
         self._hot = (-1, "")
         self.clear()
@@ -62,8 +65,8 @@ class CoverWall(_Grid):
             item.setData(Qt.UserRole, rec)
             item.setToolTip(rec.get("title", ""))
             self.addItem(item)
-            if picked and rec.get("url") == picked:
-                self.setCurrentItem(item)
+            if record_id(rec) in picked:
+                item.setSelected(True)
         self.relabel()
 
     def relabel(self) -> None:
@@ -80,6 +83,18 @@ class CoverWall(_Grid):
     def current(self) -> dict | None:
         items = self.selectedItems()
         return items[0].data(Qt.UserRole) if items else None
+
+    # ---------- 一次選很多本 ----------
+    def set_picking(self, on: bool) -> None:
+        """管理模式：點一下就選、再點一下取消，封面左上角有勾選圈；不會打開漫畫。"""
+        self._picking = on
+        self.clearSelection()
+        self.setSelectionMode(QAbstractItemView.MultiSelection if on else QAbstractItemView.SingleSelection)
+        self._set_hot((-1, ""))
+        self.viewport().update()
+
+    def picked(self) -> list[dict]:
+        return [it.data(Qt.UserRole) for it in self.selectedItems()]
 
     # ---------- 封面上的按鈕 ----------
     def cover_rect(self, cell: QRect) -> QRect:
@@ -103,6 +118,8 @@ class CoverWall(_Grid):
         index = self.indexAt(pos)
         if not index.isValid():
             return -1, ""
+        if self._picking:
+            return index.row(), ""
         cover = self.cover_rect(self.visualRect(index)).translated(0, -LIFT)
         for name, r in self.action_rects(cover).items():
             if r.contains(pos):
@@ -132,16 +149,25 @@ class CoverWall(_Grid):
             (self.open_comic if name == "open" else self.open_folder).emit(rec)
 
     def mouseDoubleClickEvent(self, e):
-        if not self._what(e.position().toPoint())[1]:        # 按鈕上連點兩下，不要再多開一次
+        if not self._picking and not self._what(e.position().toPoint())[1]:     # 按鈕上連點兩下，不要再多開一次
             super().mouseDoubleClickEvent(e)
+
+    def keyPressEvent(self, e):
+        if self._picking and e.key() in (Qt.Key_Return, Qt.Key_Enter):
+            return
+        super().keyPressEvent(e)
 
     def contextMenuEvent(self, e):
         rec = self.current()
-        if rec is None:
+        if rec is None or self._picking:
             return
         menu = QMenu(self)
         folder = [("開啟資料夾", lambda: self.open_folder.emit(rec))] if self._folder else []
-        for text, slot in (("看章節", lambda: self.open_comic.emit(rec)), *folder, *self._menu):
+        for text, slot in ((self.open_text, lambda: self.open_comic.emit(rec)), *folder,
+                           *(self._menu(rec) if callable(self._menu) else self._menu)):
+            if not text:
+                menu.addSeparator()
+                continue
             menu.addAction(tr(text)).triggered.connect(lambda _=False, s=slot: s())
         at = e.globalPos() if e.reason() == e.Reason.Mouse else self.viewport().mapToGlobal(
             self.visualItemRect(self.selectedItems()[0]).center())
@@ -167,7 +193,7 @@ class _CoverDelegate(_CellDelegate):
         p.setRenderHint(QPainter.Antialiasing)
         blur, alpha, drop = (18, 110, 8) if hot else (9, 70, 2)
         p.drawPixmap(cover.topLeft() - QPoint(blur, blur - drop), theme.shadow(cover.size(), 10, blur, alpha, dpr))
-        p.drawPixmap(cover.topLeft(), wall.covers.pixmap(rec.get("url", ""), index.data() or "", cover.size(), dpr, 10))
+        p.drawPixmap(cover.topLeft(), wall.covers.pixmap(record_id(rec), index.data() or "", cover.size(), dpr, 10))
         clip = QPainterPath()
         clip.addRoundedRect(QRectF(cover), 10, 10)
         part = index.data(PROGRESS_ROLE)
@@ -179,7 +205,9 @@ class _CoverDelegate(_CellDelegate):
             bar.setWidth(cover.width() * max(0.0, min(1.0, part)))
             p.fillRect(bar, QColor("#63b7ee"))
             p.restore()
-        if hot:
+        if wall._picking:
+            self._check(p, cover, bool(opt.state & QStyle.State_Selected))
+        elif hot:
             self._actions(p, wall, cover, opt.font)
         if opt.state & QStyle.State_Selected:
             p.setPen(QPen(t("accent"), 2.5))
@@ -217,9 +245,19 @@ class _CoverDelegate(_CellDelegate):
         font.setBold(True)
         p.setFont(font)
         p.setPen(QColor("#14181f"))
-        p.drawText(rects["open"], Qt.AlignCenter, tr("看章節"))
+        p.drawText(rects["open"], Qt.AlignCenter, tr(wall.open_text))
         if "folder" in rects:
             p.drawPixmap(rects["folder"].center() - QPoint(9, 9), theme.pixmap("folder", "#14181f", 20))
+
+    @staticmethod
+    def _check(p: QPainter, cover: QRect, on: bool) -> None:
+        c = QPoint(cover.left() + 22, cover.top() + 22)
+        p.setPen(QPen(QColor("#ffffff"), 2))
+        p.setBrush(theme.color("accent") if on else QColor(20, 24, 31, 120))
+        p.drawEllipse(c, 13, 13)
+        if on:
+            p.setPen(QPen(theme.color("on_accent"), 2.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawPolyline([c + QPoint(-6, 0), c + QPoint(-2, 4), c + QPoint(6, -4)])
 
     @staticmethod
     def _badge(p: QPainter, base: QFont, cover: QRect, text: str) -> None:
@@ -241,7 +279,7 @@ class _CoverDelegate(_CellDelegate):
 class Hero(QWidget):
     """漫畫頁最上面：背景是模糊放大的封面，所以每部漫畫的顏色都不一樣。文字一律用白色，不分深淺。"""
 
-    def __init__(self, covers, bookmark, folder, close):
+    def __init__(self, covers, bookmark, folder, close, switch=None):
         super().__init__()
         self.setObjectName("hero")
         self.covers = covers
@@ -270,6 +308,9 @@ class Hero(QWidget):
         acts.setSpacing(10)
         acts.addWidget(self.bookmark_btn)
         acts.addWidget(folder_btn)
+        self.switch_btn = button("換網站", switch, icon="sites", name="hero", tip="改從別的網站追這部漫畫") if switch else None
+        if self.switch_btn:
+            acts.addWidget(self.switch_btn)
         acts.addStretch()
         text = QVBoxLayout()
         text.setSpacing(7)
@@ -286,8 +327,10 @@ class Hero(QWidget):
         self._row.addWidget(close_btn, 0, Qt.AlignTop)
         self.fit(740)
 
-    def fit(self, window_height: int) -> None:
-        """視窗矮的時候封面縮小，位置留給章節。"""
+    def fit(self, window_height: int, window_width: int = 1180) -> None:
+        """視窗矮的時候封面縮小，位置留給章節；窄的時候「換網站」只留圖示（滑鼠停留有說明）。"""
+        if self.switch_btn:
+            put(self.switch_btn, "換網站" if window_width >= 1000 else "")
         size = QSize(168, 224) if window_height >= 780 else QSize(126, 168)
         if size != self._size:
             self._size = size

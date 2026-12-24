@@ -8,6 +8,10 @@ v15 起「齊全」也包含每張圖的頭尾都完整。標記內容：
   images        應有幾張
   checked       這章已用 v15 的方式檢查過（舊標記沒有，第一次遇到時會補檢查）
   site_missing  網站本來就缺的頁碼（一直回 404），這些不算沒下載完
+  url, also     圖是從哪一話的網址抓的；also 是其他也算這一話的網址（v22：換網站後，新網站的那一話）
+
+還沒抓齊的資料夾，v22 起用 .from 記同樣的 url 和 also。這樣才分得出「上次抓到一半，接著補」
+和「這是別的網站的圖」：不同網站的頁數和裁切不一樣，混在一起整話就壞了，所以絕不補在同一個資料夾。
 
 本檔只碰檔案系統，不碰網路也不碰 Qt，方便單獨測試。
 """
@@ -17,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -25,6 +30,8 @@ from urllib.parse import urlsplit
 from .image_check import HEAD, check_file, looks_like_image
 
 MARKER = ".done"
+ORIGIN = ".from"
+FRESH = " ~new"         # 換網站重抓時先放這裡，抓齊了才換掉舊的
 _IMAGE = re.compile(r"^(\d+)\.(jpe?g|png|webp|gif)$", re.IGNORECASE)
 _PART = re.compile(r"^\d+\.\w+\.part$")
 _BAD_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -38,20 +45,37 @@ def safe_name(name: str) -> str:
     return _RESERVED.sub(r"\1_", name) or "untitled"
 
 
+def _write_hidden(path: Path, data: dict) -> None:
+    # Windows 不允許用 "w" 模式覆寫「隱藏」檔（PermissionError），所以先刪再寫
+    path.unlink(missing_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x2)  # FILE_ATTRIBUTE_HIDDEN
+        except Exception:  # noqa: BLE001  隱藏只是美觀，失敗無妨
+            pass
+
+
 def count_saved(folder: Path) -> tuple[int, int]:
     """這部漫畫在硬碟上（確認抓齊幾話, 有資料夾但還沒確認的幾話）。只看標記檔在不在，不讀圖。"""
     done = other = 0
+    loose = False
     try:
         with os.scandir(folder) as entries:
             for d in entries:
                 if d.is_dir():
+                    if d.name.endswith(FRESH):
+                        continue
                     if os.path.exists(os.path.join(d.path, MARKER)):
                         done += 1
                     else:
                         other += 1
+                elif not loose and d.name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                    loose = True
     except OSError:
         pass
-    return done, other
+    return done, other or int(loose and not done)       # 別的工具抓的，圖直接放在最外層：算一話
 
 
 def scan(folder: Path) -> tuple[set[int], set[int]]:
@@ -107,6 +131,108 @@ def site_missing(folder: Path) -> list[int]:
     return [p for p in pages if isinstance(p, int)] if isinstance(pages, list) else []
 
 
+def origin(folder: Path) -> dict:
+    """這個資料夾的圖是哪裡來的：{"url": …, "also": […]}；不知道（v21 以前抓到一半的）回 {}。"""
+    marker = read_marker(folder)
+    if marker is None:
+        try:
+            marker = json.loads((folder / ORIGIN).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+    if not isinstance(marker, dict):
+        return {}
+    also = marker.get("also")
+    return {"url": str(marker.get("url") or ""), "also": [u for u in also if isinstance(u, str)] if isinstance(also, list) else []}
+
+
+def _pages(folder: Path) -> list[str]:
+    o = origin(folder)
+    return [u for u in (o.get("url", ""), *o.get("also", [])) if u]
+
+
+def from_same_page(folder: Path, url: str) -> bool:
+    """這個資料夾裡的圖，就是從這個網址抓的嗎？"""
+    mine = origin(folder).get("url", "")
+    return bool(mine) and _same_page(mine, url)
+
+
+def link(folder: Path, url: str, known_as: str = "") -> None:
+    """
+    記下「這個網址也是這一話」，之後用新網站的網址也找得到這個資料夾，不會整部重抓。圖完全不動。
+    known_as：這一話原本的網址，資料夾自己沒記時才用。
+    """
+    pages = _pages(folder) or ([known_as] if known_as else [])
+    if any(_same_page(p, url) for p in pages):
+        return
+    path = folder / (MARKER if read_marker(folder) else ORIGIN)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    folder.mkdir(parents=True, exist_ok=True)
+    o = origin(folder)
+    data["url"] = o.get("url") or known_as
+    data["also"] = [*o.get("also", []), url]
+    _write_hidden(path, data)
+
+
+def begin(folder: Path, url: str) -> None:
+    """開始抓之前先記下來源。已經記過的不動。"""
+    folder.mkdir(parents=True, exist_ok=True)
+    if not origin(folder).get("url"):
+        _write_hidden(folder / ORIGIN, {"url": url, "also": [u for u in origin(folder).get("also", []) if not _same_page(u, url)]})
+
+
+def work_folder(folder: Path, url: str) -> Path:
+    """
+    這一話的圖要抓到哪裡。平常就是它自己的資料夾；裡面已經有別的網站的圖時，另外開一個，
+    抓齊後再用 put_in_place() 換過去。
+    """
+    o = origin(folder)
+    if not o or (o["url"] and _same_page(o["url"], url)) or not any(True for _ in _image_files(folder)):
+        return folder
+    fresh = folder.with_name(folder.name + FRESH)
+    if fresh.exists() and not from_same_page(fresh, url):       # 上次想換的是另一個網站，那些圖不能接著用
+        shutil.rmtree(fresh, ignore_errors=True)
+    return fresh
+
+
+def put_in_place(fresh: Path, folder: Path, discard) -> None:
+    """新的抓齊了：舊的交給 discard（丟資源回收筒），新的改成正式名稱，並記得原本的網址也是這一話。"""
+    for url in _pages(folder):
+        link(fresh, url)
+    discard(folder)
+    for wait in (0.1, 0.3, 1.0, None):          # 檔案總管或防毒可能短暫佔住
+        try:
+            fresh.rename(folder)
+            return
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
+def chapter_folders(out_dir: Path) -> list[Path]:
+    """一部漫畫底下的每一話（不含換到一半的）。"""
+    try:
+        return [Path(d.path) for d in os.scandir(out_dir) if d.is_dir() and not d.name.endswith(FRESH)]
+    except OSError:
+        return []
+
+
+class FolderIndex:
+    """章節網址 → 資料夾。換過網站的漫畫，話名和資料夾名稱會不一樣，要靠標記裡的網址找。"""
+
+    def __init__(self, out_dir: Path):
+        self._by_page: dict[tuple, Path] = {}
+        for folder in chapter_folders(out_dir):
+            for url in _pages(folder):
+                self._by_page.setdefault(_page(url), folder)
+
+    def find(self, url: str) -> Path | None:
+        return self._by_page.get(_page(url))
+
+
 def is_complete(folder: Path) -> bool:
     """有標記、而且圖片真的還在（事後被刪掉幾張的話，會重新補齊）。純本機檢查，不連網。"""
     marker = read_marker(folder)
@@ -122,14 +248,16 @@ def is_complete(folder: Path) -> bool:
     return True
 
 
-def quick_status(out_dir: Path, name: str, url: str) -> str:
+def quick_status(out_dir: Path, name: str, url: str, index: FolderIndex | None = None) -> str:
     """給畫面用的快速狀態："done" 已確認齊全／"some" 有檔案但未確認／"" 沒下載。只看標記，不逐張檢查。"""
+    if index and (folder := index.find(url)):
+        return "done" if read_marker(folder) else "some"
     n = 1
     while (folder := out_dir / (name if n == 1 else f"{name} ({n})")).is_dir():
         marker = read_marker(folder)
         if marker is None:
             return "some"
-        if not marker.get("url") or _same_page(marker["url"], url):
+        if not marker.get("url") or any(_same_page(p, url) for p in _pages(folder)):
             return "done"
         n += 1
     return ""
@@ -137,40 +265,42 @@ def quick_status(out_dir: Path, name: str, url: str) -> str:
 
 def mark_complete(folder: Path, images: int, url: str, missing=()) -> None:
     """蓋上完成標記。missing 是確認過網站本來就缺的頁碼。"""
-    path = folder / MARKER
-    # Windows 不允許用 "w" 模式覆寫「隱藏」檔（PermissionError），所以先刪再寫
-    path.unlink(missing_ok=True)
+    also = [u for u in _pages(folder) if not _same_page(u, url)]
     data = {"images": images, "url": url, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "checked": True}
+    if also:
+        data["also"] = also
     if missing:
         data["site_missing"] = sorted(missing)
-    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    _write_hidden(folder / MARKER, data)
+    (folder / ORIGIN).unlink(missing_ok=True)
     for f in folder.iterdir():          # 清掉當機留下的半成品
         if _PART.match(f.name):
             f.unlink(missing_ok=True)
-    if sys.platform == "win32":
-        try:
-            import ctypes
-            ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x2)  # FILE_ATTRIBUTE_HIDDEN
-        except Exception:  # noqa: BLE001  隱藏只是美觀，失敗無妨
-            pass
 
 
-def pick_folder(out_dir: Path, name: str, url: str, used: set[Path]) -> Path:
+def pick_folder(out_dir: Path, name: str, url: str, used: set[Path], index: FolderIndex | None = None) -> Path:
     """
     決定章節要放哪個資料夾。兩個不同章節剛好同名時，後者改用「名稱 (2)」，
     避免把 B 章的圖補進 A 章的資料夾。
     """
+    if index and (folder := index.find(url)) and folder not in used:
+        used.add(folder)
+        return folder
     n = 1
     while True:
         folder = out_dir / (name if n == 1 else f"{name} ({n})")
-        owner = (read_marker(folder) or {}).get("url")
-        if folder not in used and (not owner or _same_page(owner, url)):
+        # 不知道來源的（v21 以前抓到一半的）照名稱認
+        if folder not in used and (not origin(folder).get("url") or any(_same_page(p, url) for p in _pages(folder))):
             used.add(folder)
             return folder
         n += 1
 
 
+def _page(url: str) -> tuple[str, str]:
+    """只看路徑，http/https 或網域換了仍算同一章。"""
+    u = urlsplit(url)
+    return u.path.rstrip("/"), u.query
+
+
 def _same_page(a: str, b: str) -> bool:
-    """只比路徑，http/https 或網域換了仍算同一章。"""
-    pa, pb = urlsplit(a), urlsplit(b)
-    return (pa.path.rstrip("/"), pa.query) == (pb.path.rstrip("/"), pb.query)
+    return _page(a) == _page(b)

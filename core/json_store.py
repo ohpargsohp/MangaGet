@@ -1,7 +1,7 @@
 """
 json_store.py — 共用的 JSON 清單持久化
 
-歷史（history.json）與書籤（bookmarks.json）都是「一串記錄、存成 JSON、
+書架（shelf.json）、歷史（history.json）與書籤（bookmarks.json）都是「一串記錄、存成 JSON、
 關掉重開不消失」的東西，共用同一套讀寫邏輯，避免重複實作。
 
 檔案存在 base_dir（exe 旁邊），與 sites/ 同層，符合 portable 設計。
@@ -54,6 +54,11 @@ class JsonListStore:
         self.items = []
         self._save()
         safe_json.forget_backup(self.path)
+
+    def set_all(self, items: list[dict]) -> None:
+        """整批換掉（復原、換網站時用），只寫一次檔。"""
+        self.items = list(items)
+        self._save()
 
     def all(self) -> list[dict]:
         return list(self.items)

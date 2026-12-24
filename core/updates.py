@@ -11,6 +11,7 @@ UpdateChecker 背景執行緒，一部一部去讀章節清單，把結果用 si
 
 from __future__ import annotations
 
+import copy
 import threading
 import time
 from dataclasses import replace
@@ -20,6 +21,7 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import QThread, Signal
 
 from . import safe_json
+from .chapters import newest_number
 from .http_gateway import Cancelled, HttpGateway, HttpPolicy
 from .i18n import tr
 from .parser_engine import Chapter, parse_chapter_list
@@ -69,21 +71,51 @@ class UpdateBook:
             self._remember(book, chapters)
         urls, titles = set(book["urls"]), set(book["titles"])
         fresh = [c for c in chapters if _key(c.url) not in urls and c.title not in titles]
-        book.update(new=[[c.title, c.url] for c in fresh], checked=time.time(), error="")
+        book.update(new=[[c.title, c.url] for c in fresh], checked=time.time(), error="", fails=0)
         return fresh
 
     def fail(self, url: str, reason: str) -> None:
         """檢查失敗：保留原本知道的新話，只記下原因。"""
-        self._books.setdefault(url, {}).update(checked=time.time(), error=reason)
+        book = self._books.setdefault(url, {})
+        book.update(checked=time.time(), error=reason, fails=book.get("fails", 0) + 1)
+
+    def fails(self, url: str) -> int:
+        """連續幾次檢查都失敗。"""
+        return self._books.get(url, {}).get("fails", 0) if self.error(url) else 0
 
     def seen(self, url: str, chapters: list[Chapter]) -> None:
         """使用者打開了這部漫畫，目前列出的話都算看過。"""
         book = self._books.setdefault(url, {})
         self._remember(book, chapters)
-        book.update(new=[], checked=time.time(), error="")
+        book.update(new=[], checked=time.time(), error="", fails=0)
 
-    def forget(self, url: str) -> None:
-        self._books.pop(url, None)
+    def forget(self, url: str) -> dict | None:
+        """不再記得這部漫畫。回傳原本的內容，復原時交給 put_back()。"""
+        return self._books.pop(url, None)
+
+    def snapshot(self, url: str) -> dict | None:
+        return copy.deepcopy(self._books.get(url))
+
+    def put_back(self, url: str, book: dict | None) -> None:
+        if book:
+            self._books[url] = book
+
+    def move(self, old: str, new: str, chapters: list[Chapter]) -> dict | None:
+        """
+        換網站追：chapters 是新網站現在的章節。舊網站看過的話不要全部又變成「新的」，
+        只有號碼比看過的還大的才算新。回傳舊的內容，復原用。
+        """
+        before = self.forget(old)
+        reached = newest_number((before or {}).get("titles", []))
+        fresh = [c for c in chapters if reached >= 0 and newest_number([c.title]) > reached]
+        self.seen(new, [c for c in chapters if c not in fresh])
+        self.record(new, chapters)
+        return before
+
+    def comic_of(self, chapter_url: str) -> str:
+        """這一話是哪部漫畫的（只查看過的，不連網）；不知道回空字串。"""
+        key = _key(chapter_url)
+        return next((url for url, b in self._books.items() if key in b.get("urls", [])), "")
 
     @staticmethod
     def _remember(book: dict, chapters: list[Chapter]) -> None:
