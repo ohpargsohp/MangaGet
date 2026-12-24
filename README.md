@@ -38,7 +38,7 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 
 | Site | Status | Example URL | Notes |
 | :--- | :---: | :--- | :--- |
-| **DM5 動漫屋** | ✅ | `https://www.dm5.com/manhua-…/` | Verified 2026-10 |
+| **DM5 動漫屋** | ✅ | `https://www.dm5.com/manhua-…/` | Verified 2026-12 |
 | **8comic 無限動漫** | ✅ | `https://www.8comic.com/html/….html` | Verified 2026-12; public reader only, the VIP reader is not supported |
 
 > **OS note**: MangaKit is built for **Windows**. The code has few Windows-specific parts, but **macOS** and **Linux** are not supported targets and there is no packaging for them.
@@ -114,6 +114,13 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 2. Select chapters: `Shift` for a range, `Ctrl` to add, or drag across them.
 3. Click **Download** and follow progress on the **Tasks** page. Move queued tasks up or down to choose what downloads first.
 
+### Using the Bookshelf
+
+- **Open a manga**: Everything you have downloaded is on the **Download** page. Double-click a cover, or point at it and click **Chapters**, to reload its chapters.
+- **See the progress**: The blue line at the bottom of a cover shows how much is downloaded, and the text under the title says how many chapters are left. Both disappear when everything is complete.
+- **More actions**: Right-click a cover for the full menu. With the keyboard, use the arrow keys and `Enter`.
+- **Hidden buttons**: On the **Tasks** page, point at a queued or finished task to open its folder or remove it. Queued tasks can also be moved up or down.
+
 ### Following New Chapters
 
 1. Open a manga and click **Add bookmark**.
@@ -142,12 +149,12 @@ The tests use a fake site on your own computer and never connect to a real one.
 
 ## Good to Know
 
-- **If a task shows Partially done**: Some chapters could not be confirmed complete. Click **Start all** to fetch only what is missing.
+- **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangakit.log`.
 - **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
 - **If you report a problem**: Attach both `mangakit.log` and `mangakit_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
 - **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
-- **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Start all** later and it continues with what is left.
+- **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Get missing pages** on that row later and it continues with what is left.
 - **If you want to turn a site off for a while**: On the **Settings** page, use the switch on that site's card.
 - **If downloads start failing**: On the **Settings** page, lower **Images at once** and raise **Rest per chapter** for that site. Going too fast can get you blocked temporarily.
 
