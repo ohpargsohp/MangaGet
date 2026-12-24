@@ -76,6 +76,8 @@ QToolTip { background: %(surface)s; color: %(ink)s; border: 1px solid %(line)s; 
 #side QPushButton:hover { color: %(side_on)s; }
 #side QPushButton:checked { background: %(side_sel)s; color: %(side_on)s; font-weight: 600; }
 #side QPushButton:focus { border: 1px solid %(side_ink)s; padding: 9px 11px; }
+#side QPushButton#lang { text-align: center; padding: 6px 4px; font-size: 13px; border: 1px solid %(side_sel)s; }
+#side QPushButton#lang:focus { border-color: %(side_ink)s; padding: 6px 4px; }
 
 #h1 { font-size: 22px; font-weight: 700; }
 #h2 { font-size: 15px; font-weight: 600; }

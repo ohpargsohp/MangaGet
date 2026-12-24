@@ -17,7 +17,8 @@ class WindowTest(Case):
         self.app = qt_app()
         self.site = FakeSite()
         self.addCleanup(self.site.close)
-        (self.dir / "settings.json").write_text('{"language": "zh"}', encoding="utf-8")   # 不受電腦語言影響
+        (self.dir / "settings.json").write_text(
+            '{"language": "zh", "site_speed": {"fake": {"rest": 0}}}', encoding="utf-8")   # 不受電腦語言影響
         (self.dir / "sites").mkdir()
         self.yaml = self.dir / "sites" / "fake.yaml"
         self.yaml.write_text("name: 假站\nurl_patterns: ['127']\nlist_item: a\ntitle_selector: h1\n", encoding="utf-8")
@@ -115,6 +116,44 @@ class WindowTest(Case):
         (self.dir / "tasks.json").write_text(json.dumps(
             ["?", {}, {**good, "state": "???"}, {**good, "chapters": 5}, good]), encoding="utf-8")
         self.assertEqual([t.title for t in self.open().dl.tasks], ["好的"])
+
+    # ---------- 設定與側欄 ----------
+    def test_rest_is_set_per_site_and_remembered(self):
+        from PySide6.QtWidgets import QPushButton, QWidget
+        (self.dir / "sites" / "other.yaml").write_text("name: 別站\nurl_patterns: ['x']\n", encoding="utf-8")
+        w = self.open()
+        self.assertEqual((w.dl.speed_of("fake").rest, w.dl.speed_of("other").rest), (0, 2), "沒設定過的用預設 2 秒")
+        plus = w.findChild(QWidget, "speed_other").findChildren(QPushButton)[-1]
+        for _ in range(3):
+            plus.click()
+        self.assertEqual((w.dl.speed_of("fake").rest, w.dl.speed_of("other").rest), (0, 5))
+        w.close()
+        w = self.open()
+        self.assertEqual((w.dl.speed_of("fake").rest, w.dl.speed_of("other").rest), (0, 5))
+        w.close()
+
+    def test_v17_settings_get_default_rest(self):
+        (self.dir / "settings.json").write_text(
+            '{"language": "zh", "site_speed": {"fake": {"images": 8, "lookups": 6}}}', encoding="utf-8")
+        w = self.open()
+        sp = w.dl.speed_of("fake")
+        self.assertEqual((sp.images, sp.lookups, sp.rest), (8, 6, 2))
+        w.close()
+
+    def test_language_switch_is_visible_on_every_page(self):
+        w = self.open()
+        w.resize(w.minimumSize())
+        for page in range(w.pages.count()):
+            w._go(page)
+            self.app.processEvents()
+            for b in w.lang_buttons:
+                self.assertTrue(b.isVisible())
+                bottom = b.mapTo(w, b.rect().bottomRight())
+                self.assertTrue(w.rect().contains(bottom), "視窗縮到最小也要看得到")
+        w.lang_buttons[1].click()
+        self.assertEqual((w.nav.button(0).text().strip(), [b.isChecked() for b in w.lang_buttons]), ("Download", [False, True]))
+        w.lang_buttons[0].click()
+        w.close()
 
     # ---------- 書籤更新 ----------
     def parse(self, w, comic):

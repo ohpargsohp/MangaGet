@@ -82,6 +82,14 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "{n} 章未確認齊全，按「全部開始」可再補":
         ("{n} chapter isn't confirmed complete. Click Start all to try again.",
          "{n} chapters aren't confirmed complete. Click Start all to try again."),
+    "休息 {n} 秒，接著下載 {title}": "Resting {n}s, then {title}",
+    "網站忙線，約 {n} 秒後繼續": "The site is busy. Continuing in about {n}s.",
+    "網站要求等 {n} 分鐘": ("the site asked us to wait {n} minute", "the site asked us to wait {n} minutes"),
+    "網站要求等 {n} 分鐘，先停下來。時間到再按「全部開始」":
+        ("Stopped: the site asked us to wait {n} minute. Click Start all after that.",
+         "Stopped: the site asked us to wait {n} minutes. Click Start all after that."),
+    "連續 {n} 話失敗，網站可能忙線或暫時擋下載。過一陣子再按「全部開始」":
+        "{n} chapters in a row failed. The site may be busy or blocking downloads. Click Start all later.",
     "完成，全部章節已確認齊全": "Done. Every chapter is complete.",
     "完成；有 {n} 話網站本身缺圖（{title} 第 {pages} 張）":
         "Done. The site itself is missing pages in {n} chapter: {title}, page {pages}",
@@ -118,10 +126,11 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "變更": "Change",
     "同時下載幾部漫畫": "Manga at the same time",
     "建議 1–3。": "1–3 works best.",
-    "各站台的下載速度": "Download speed for each site",
-    "越多越快，但太高可能被網站暫時封鎖；被擋時程式會自動調低。調整後從下一話開始生效。":
-        "Higher is faster, but too high can get you blocked for a while. "
-        "MangaKit slows down by itself if a site pushes back. Changes apply from the next chapter.",
+    "各網站的下載速度": "Download speed for each site",
+    "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。數字是整個網站合計，不管同時下載幾部。":
+        "More at once and shorter rests are faster, but they load the site more and can get you blocked for a while. "
+        "The numbers are totals for the whole site, however many manga are downloading.",
+    "每話休息（秒）": "Rest per chapter (s)",
     "同時查網址": "Lookups at once",
     "同時抓圖": "Images at once",
     "減少": "Less",
@@ -136,7 +145,6 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "跟隨系統": "System",
     "淺色": "Light",
     "深色": "Dark",
-    "切換後馬上生效，下載不會中斷。": "Changes right away. Downloads keep running.",
 
     # ---------- 站台管理 ----------
     "重新載入": "Reload",
@@ -180,7 +188,8 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
         ("\"{title}\" has {n} new chapter: {names}", "\"{title}\" has {n} new chapters: {names}"),
     "已加入書籤: {title}": "Bookmarked: {title}",
     "同時下載 {n} 部漫畫": "Downloading {n} manga at the same time",
-    "{site}：同時抓圖 {images} 張，同時查網址 {lookups} 個": "{site}: {images} images at once, {lookups} lookups at once",
+    "{site}：同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒":
+        "{site}: {images} images at once, {lookups} lookups at once, {rest}s rest per chapter",
     "已重新載入站台設定": "Sites reloaded",
     "[警告] 儲存設定失敗: {reason}": "[Warning] Couldn't save settings: {reason}",
     "[警告] 儲存任務清單失敗: {reason}": "[Warning] Couldn't save the task list: {reason}",
@@ -216,6 +225,9 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
         "Pages missing: {title} should have {total}, {n} missing. Getting them now.",
     "解析章節圖片: {title}": "Finding pages: {title}",
     "X {title}: 未解析到圖片": "X {title}: no images found",
+    "《{title}》先停下來：{reason}": "\"{title}\" stopped: {reason}",
+    "{title}: 連續 {n} 張都抓不到，這話先放棄": "{title}: {n} images in a row failed. Giving up on this chapter for now.",
+    "網站忙線，請我們等 {n} 秒，這個網站的下載全部暫停": "The site is busy and asked us to wait {n}s. All its downloads are paused.",
     "{title}: {failed} 張失敗，改為逐張補抓；之後每話同時抓 {images} 張":
         "{title}: {failed} failed. Retrying one by one, then {images} at once from here on.",
     "X {title}: 還缺 {n}/{total} 張（第 {pages} 張）": "X {title}: still missing {n} of {total} (page {pages})",
@@ -241,6 +253,12 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     # ---------- 日誌：DM5 ----------
     "DM5 章節頁": "DM5 chapter page",
     "DM5 封面": "DM5 cover",
+    "DM5 手機版": "DM5 mobile page",
+    "DM5: 手機版給 {got} 張、一般版標示 {total} 張，這個任務改用一般版":
+        "DM5: the mobile page gave {got} images but the site says {total}. Using the regular pages for this task.",
+    "DM5: 手機版拿不到這部漫畫的圖片，這個任務改用一般版":
+        "DM5: the mobile page has no images for this manga. Using the regular pages for this task.",
+    "DM5: 只查缺的 {n} 張（網站標示 {total} 張）": "DM5: looked up only the {n} missing (the site says {total})",
     "DM5: 章節頁未找到 DM5_CID，可能被反爬阻擋或頁面結構已變更":
         "DM5: no DM5_CID on the chapter page. The site may be blocking us or its pages have changed.",
     "DM5: 缺少簽章參數 sign={sign} dt={dt}，無法請求 chapterfun":

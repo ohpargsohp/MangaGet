@@ -41,7 +41,8 @@ _OLD_BUILTIN = {
     "dm5.py": {"4a26d3af96fe5ddfcff499caecba6a16dce79050b6cd1eaf0850f3a779c674c0",   # v6-v8
                "4b7ecefddaebc0f47a1169ecdc5743563edd9f01783fe280527924513c5dfa22",   # v9
                "7e05311d0aab434725ae68245dd3ec4e439ec0693d6be1a21f751f1b6b4e5abb",   # v10-v13
-               "4c6cf5cb40fbea66a429e91aba703b1987cdc847490c5f8c59dab2eef27f6991"},  # v14-v16
+               "4c6cf5cb40fbea66a429e91aba703b1987cdc847490c5f8c59dab2eef27f6991",   # v14-v16
+               "b3d3bad2f022608f8d74e4417e7cf795a21be9d6e88197e042b15f57ee92aab7"},  # v17
     "eightcomic.py": {"16914f9213abf888b72a0b1120f588cdb6a1dd0f91c803dc77e10865beef88e9"},  # v14-v16
 }
 

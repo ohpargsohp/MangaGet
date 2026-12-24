@@ -4,20 +4,20 @@ from __future__ import annotations
 
 import threading
 import time
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
+    QAbstractItemView, QApplication, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
     QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from core import chapter_store, safe_json, task_store
 from core.download_manager import (
-    MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, DownloadManager, SiteSpeed, TaskState,
+    MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, DownloadManager, SiteSpeed, TaskState,
 )
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import LANGUAGES, language, tr
@@ -125,9 +125,8 @@ class MainWindow(QMainWindow):
         # v12-v13 只有一個全域張數：當作各站的起始值，之後各站分開調整
         self.dl.default_speed = SiteSpeed(images=self._settings.get("image_workers", 4)).clamped()
         for key, sp in self._settings.get("site_speed", {}).items():
-            self.dl.site_speed[key] = SiteSpeed(
-                sp.get("images", self.dl.default_speed.images),
-                sp.get("lookups", self.dl.default_speed.lookups)).clamped()
+            self.dl.site_speed[key] = replace(self.dl.default_speed, **{
+                k: sp[k] for k in ("images", "lookups", "rest") if k in sp}).clamped()
         theme.apply(QApplication.instance(), self._settings.get("theme", "system"))
 
         # 上次沒下載完的任務：先放回清單，不自動開始
@@ -210,6 +209,14 @@ class MainWindow(QMainWindow):
             v.addWidget(b)
             self._set_nav(i)
         self.nav.idClicked.connect(self._go)
+        v.addSpacing(10)
+        langs = QHBoxLayout()
+        langs.setSpacing(4)
+        # 兩種語言都用自己的寫法，看不懂目前語言的人也找得到
+        self.lang_buttons = self._choices(LANGUAGES.items(), language(), self._set_language, name="lang")
+        for b in self.lang_buttons:
+            langs.addWidget(b, 1)
+        v.addLayout(langs)
         return side
 
     def _set_nav(self, page: int, n: int = 0) -> None:
@@ -862,10 +869,6 @@ class MainWindow(QMainWindow):
                 row.addWidget(x)
             v.addWidget(c)
 
-        # 標題兩種語言都寫，看不懂目前語言的人也找得到
-        card("語言 Language", "切換後馬上生效，下載不會中斷。",
-             *self._choices(LANGUAGES.items(), language(), self._set_language))
-
         self.settings_root_label = ElidedLabel(str(self.download_root), "muted")
         card("下載位置", self.settings_root_label,
              button("開啟", lambda: self._open_folder(self.download_root)),
@@ -878,11 +881,13 @@ class MainWindow(QMainWindow):
         box = QVBoxLayout(speed)
         box.setContentsMargins(18, 14, 14, 14)
         box.setSpacing(3)
-        box.addWidget(label("各站台的下載速度", "h2"))
-        box.addWidget(note("越多越快，但太高可能被網站暫時封鎖；被擋時程式會自動調低。調整後從下一話開始生效。"))
+        box.addWidget(label("各網站的下載速度", "h2"))
+        box.addWidget(note(
+            "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。"
+            "數字是整個網站合計，不管同時下載幾部。"))
         box.addSpacing(8)
         self.speed_rows = QVBoxLayout()
-        self.speed_rows.setSpacing(8)
+        self.speed_rows.setSpacing(14)
         box.addLayout(self.speed_rows)
         v.addWidget(speed)
 
@@ -895,11 +900,11 @@ class MainWindow(QMainWindow):
         v.addStretch()
         return w
 
-    def _choices(self, options, current, on_pick) -> list:
+    def _choices(self, options, current, on_pick, name: str = "seg") -> list:
         """一排只能選一個的按鈕。options 是 [(值, 文字)]。"""
         group, buttons = QButtonGroup(self), []
         for value, text in options:
-            b = button(text, lambda v=value: on_pick(v), name="seg")
+            b = button(text, lambda v=value: on_pick(v), name=name)
             b.setCheckable(True)
             b.setChecked(value == current)
             group.addButton(b)
@@ -924,6 +929,10 @@ class MainWindow(QMainWindow):
             on_change(n)
         minus = button("−", lambda: step(-1), tip="減少")
         plus = button("+", lambda: step(1), tip="增加")
+        for b in (minus, plus):
+            b.setAutoRepeat(True)           # 按住不放就一直加減
+            b.setAutoRepeatDelay(400)
+            b.setAutoRepeatInterval(90)
         show(value)
         return minus, num, plus
 
@@ -945,30 +954,36 @@ class MainWindow(QMainWindow):
                 continue
             row = QWidget()
             h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(8)
+            h.setContentsMargins(0, 0, 4, 0)
+            h.setSpacing(20)
             h.addWidget(ElidedLabel(cfg.name), 1)
             sp = self.dl.speed_of(cfg.key)
-            if has_parallel_lookup(cfg):
-                h.addWidget(label("同時查網址", "muted"))
-                for x in self._stepper(sp.lookups, lambda n, k=cfg.key: self._set_speed(k, lookups=n),
-                                       high=MAX_LOOKUP_WORKERS):
-                    h.addWidget(x)
-                h.addSpacing(18)
-            h.addWidget(label("同時抓圖", "muted"))
-            for x in self._stepper(sp.images, lambda n, k=cfg.key: self._set_speed(k, images=n),
-                                   high=MAX_IMAGE_WORKERS):
-                h.addWidget(x)
+            fields = [("同時抓圖", "images", 1, MAX_IMAGE_WORKERS), ("每話休息（秒）", "rest", 0, MAX_REST)]
+            if has_parallel_lookup(cfg):                    # 不是每站都有，放最左邊，其他欄才會上下對齊
+                fields.insert(0, ("同時查網址", "lookups", 1, MAX_LOOKUP_WORKERS))
+            for text, field, low, high in fields:
+                col = QGridLayout()                         # 標題放數字上面，視窗縮到最小才放得下
+                col.setHorizontalSpacing(4)
+                col.setVerticalSpacing(4)
+                title = label(text, "muted")
+                title.setAlignment(Qt.AlignCenter)
+                title.setMinimumWidth(124)
+                col.addWidget(title, 0, 0, 1, 3)
+                for i, x in enumerate(self._stepper(
+                        getattr(sp, field), lambda n, k=cfg.key, f=field: self._set_speed(k, **{f: n}),
+                        low=low, high=high)):
+                    col.addWidget(x, 1, i, Qt.AlignCenter)
+                h.addLayout(col)
             row.setObjectName(f"speed_{cfg.key}")
             self.speed_rows.addWidget(row)
 
     def _set_speed(self, key: str, **change) -> None:
         sp = replace(self.dl.speed_of(key), **change)
         self.dl.site_speed[key] = sp        # 下一話開始生效
-        self._settings.setdefault("site_speed", {})[key] = {"images": sp.images, "lookups": sp.lookups}
+        self._settings.setdefault("site_speed", {})[key] = asdict(sp)
         self._save_settings()
-        self._log(tr("{site}：同時抓圖 {images} 張，同時查網址 {lookups} 個",
-                     site=key, images=sp.images, lookups=sp.lookups))
+        self._log(tr("{site}：同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒",
+                     site=key, **asdict(sp)))
 
     def _first_language(self) -> str:
         """還沒選過語言時：全新安裝看系統語言；從舊版升級的維持中文，不要突然變掉。"""

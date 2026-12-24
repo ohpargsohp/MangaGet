@@ -1,6 +1,6 @@
 # MangaKit
 
-[![Release: v17](https://img.shields.io/badge/Release-v17-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![Release: v18](https://img.shields.io/badge/Release-v18-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -22,11 +22,11 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 ## What It Can Do
 
 - **Verify Every Page**: A chapter is marked complete only after every image is on disk and checked for a proper beginning and end. Interrupted downloads resume by fetching **only the missing or damaged pages**.
-- **Tune Speed per Site**: Set how many images to download at once for each site. If a site starts rejecting requests, MangaKit slows down by itself.
+- **Go Easy on Sites, at Your Own Pace**: For each site, set how many images to download at once and how long to rest between chapters. If a site says it is busy, MangaKit waits as long as it asks, and stops if chapters keep failing.
 - **Know When a New Chapter Is Out**: MangaKit checks your bookmarks and marks the ones with new chapters. Open one and the new chapters are already selected.
 - **Pick Up Where You Left Off**: Close the app in the middle of a download and the unfinished tasks are still there next time, one click away.
 - **Keep Your Library Handy**: Cover shelf, bookmarks, download history, and light / dark themes.
-- **Use It in English or Chinese**: Switch on the **Settings** page. It changes right away, even in the middle of a download.
+- **Use It in English or Chinese**: Switch at the bottom of the sidebar. It changes right away, even in the middle of a download.
 - **Add Sites Without Rebuilding**: Drop a YAML file into `sites/`. Sites that hide their image URLs get a small Python plugin in `plugins/`.
 - **Stay Portable**: Settings, history, and downloads all live next to the app by default. Nothing is written to `AppData`.
 
@@ -55,6 +55,7 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 - **Site Configs as Data**: URL routing and chapter lists are described in `sites/*.yaml`. Copy a file to add a site, set `enabled: false` to pause it, or delete the file to remove it for good.
 - **Hot-Loaded Plugins**: Put a new `.py` file in the built app's `plugins/` folder and it works without repackaging, as long as it only uses the standard library and packages already bundled.
 - **No Browser or Node.js Needed**: DM5's packed JavaScript is unpacked in pure Python, and 8comic's page script runs in a built-in mini JavaScript interpreter ([`core/minijs.py`](core/minijs.py)).
+- **Fewer Requests**: A DM5 chapter takes one page to find every image URL, instead of one lookup for every two pages. A missing page costs only that page. The older method is kept as a fallback.
 - **Wrong-Image Protection**: For 8comic, every image URL is checked against the comic ID, chapter, and page number. A mismatch counts as a failure instead of being saved.
 - **Damaged-File Checks**: Truncated files and error pages returned in place of images are rejected and retried, including half-finished images left by older versions.
 - **Missing on the Site?**: If the site itself has lost a page or two, the chapter still completes and the task tells you which pages are gone.
@@ -145,8 +146,9 @@ The tests use a fake site on your own computer and never connect to a real one.
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangakit.log`.
 - **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
 - **If you report a problem**: Attach both `mangakit.log` and `mangakit_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
-- **If the app is in the wrong language**: Go to **Settings** (設定), the last item on the left, and pick one under **語言 Language**. Chapter and site names always stay as the site writes them, so they keep matching your folders.
-- **If downloads start failing**: Lower that site's speed on the **Settings** page. High values can get you blocked temporarily.
+- **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
+- **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Start all** later and it continues with what is left.
+- **If downloads start failing**: On the **Settings** page, lower **Images at once** and raise **Rest per chapter** for that site. Going too fast can get you blocked temporarily.
 
 ---
 

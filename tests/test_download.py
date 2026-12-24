@@ -22,7 +22,7 @@ class DownloadTest(Case):
         self.logs: list[str] = []
         self.dl = DownloadManager(HttpGateway(HttpPolicy(backoff_base=0.01), logger=self.logs.append))
         self.dl.signals.log.connect(self.logs.append, Qt.DirectConnection)
-        self.dl.default_speed = SiteSpeed(images=4)
+        self.dl.default_speed = SiteSpeed(images=4, rest=0)
         self.cfg = SiteConfig.from_dict("fake", {"name": "假站", "url_patterns": ["127"]})
 
     def add(self, *chapters):
@@ -124,6 +124,118 @@ class DownloadTest(Case):
         self.assertEqual(t.state, TaskState.STOPPED)
         self.site.rules.clear()                     # 停止後可以再開始
         self.assertEqual(self.run_task(t).state, TaskState.DONE)
+
+    # ---------- 對網站溫和（v18） ----------
+    def test_only_missing_page_is_fetched(self):
+        """缺一張：章節頁只讀一次（v17 會讀兩次），圖只抓那一張。"""
+        self.run_task(self.add(1))
+        folder = self.dir / "1話"
+        (folder / cs.MARKER).unlink()
+        (folder / "004.jpg").unlink()
+        self.site.requests = 0
+        self.assertEqual(self.run_task(self.add(1)).state, TaskState.DONE)
+        self.assertEqual(self.site.requests, 2)
+
+    def test_whole_old_folder_costs_one_request(self):
+        self.run_task(self.add(1))
+        (self.dir / "1話" / cs.MARKER).unlink()
+        self.site.requests = 0
+        self.assertEqual(self.run_task(self.add(1)).state, TaskState.DONE)
+        self.assertEqual(self.site.requests, 1)
+        self.assertTrue(cs.read_marker(self.dir / "1話"))
+
+    def test_rest_between_chapters(self):
+        self.dl.site_speed["fake"] = SiteSpeed(images=4, rest=1)
+        self.run_task(self.add(1, 2, 3))
+        pages = [t for t, path in self.site.times if path.startswith("/c/")]
+        for a, b in zip(pages, pages[1:]):
+            self.assertGreaterEqual(b - a, 1.0)
+        started = time.monotonic()
+        self.run_task(self.add(1, 2, 3))
+        self.assertLess(time.monotonic() - started, 0.9, "已下載的話直接跳過，不必休息")
+
+    def test_stop_while_resting(self):
+        self.dl.site_speed["fake"] = SiteSpeed(images=4, rest=60)
+        t = self.add(1, 2)
+        self.dl.start_task(t)
+        while not t.message:
+            time.sleep(0.01)
+        self.assertIn("休息 60 秒", t.text())
+        started = time.monotonic()
+        self.dl.stop_task(t)
+        self.assertTrue(self.dl.pool.waitForDone(5000))
+        self.assertLess(time.monotonic() - started, 1)
+
+    def test_site_down_stops_after_three_chapters(self):
+        self.site.down = True
+        t = self.run_task(self.add(*range(1, 11)))
+        self.assertEqual((t.state, t.done_chapters), (TaskState.PARTIAL, 2))
+        self.assertIn("連續 3 話失敗", t.text())
+        self.assertEqual(self.site.requests, 9, "3 話 × 重試 3 次")
+        self.site.down = False
+        self.assertEqual(self.run_task(t).state, TaskState.DONE, "網站好了再按開始就能繼續")
+
+    def test_images_down_gives_up_early(self):
+        """章節頁正常、圖片全壞：v17 這樣 130 張會送出六百多次請求。"""
+        self.site.pages = 130
+        self.site.rules = {(1, p): 500 for p in range(1, 131)}
+        t = self.run_task(self.add(1))
+        self.assertEqual(t.state, TaskState.PARTIAL)
+        self.assertLess(self.site.requests, 40)
+        self.assertTrue([m for m in self.logs if "這話先放棄" in m])
+
+    def test_missing_chapters_do_not_stop_the_task(self):
+        """網站沒放的話（不是網站有狀況）連續好幾話，後面的還是要下載。"""
+        for n in range(1, 6):
+            self.site.rules.update({(n, p): 404 for p in range(1, 6)})
+        t = self.run_task(self.add(*range(1, 8)))
+        self.assertEqual((t.state, t.done_chapters), (TaskState.PARTIAL, 7))
+        self.assertEqual(len(self.files(7)), 5)
+
+    def test_retry_after_pauses_the_whole_site(self):
+        self.site.pages = 12
+        self.site.rules[(1, 2)] = ("wait", 2, 1)
+        t = self.run_task(self.add(1))
+        self.assertEqual(t.state, TaskState.DONE)
+        first = next(at for at, path in self.site.times if path == "/i/1/2.jpg")
+        # 被擋的當下可能還有幾張已經送出，之後兩秒內不能再有新的
+        quiet = [path for at, path in self.site.times if first + 0.3 < at < first + 1.9]
+        self.assertEqual(quiet, [])
+        self.assertTrue([m for m in self.logs if "請我們等 2 秒" in m])
+
+    def test_very_long_retry_after_stops_the_task(self):
+        self.site.rules[(1, 1)] = ("wait", 3600, 99)
+        t = self.run_task(self.add(1, 2, 3))
+        self.assertEqual((t.state, t.done_chapters), (TaskState.PARTIAL, 0))
+        self.assertIn("網站要求等 60 分鐘", t.text())
+        before = self.site.requests
+        self.assertIn("網站要求等", self.run_task(t).text())
+        self.assertEqual(self.site.requests, before, "時間沒到，重按開始也不該再敲門")
+
+    def test_total_limit_across_tasks(self):
+        self.site.pages = 30
+        self.dl.set_max_concurrent(4)
+        self.dl.default_speed = SiteSpeed(images=3, rest=0)
+        tasks = [self.dl.add_task(self.cfg, f"T{n}", [Chapter(f"{n}話", f"{self.site.url}/c/{n}")], self.dir)
+                 for n in range(1, 5)]
+        self.dl.start_all()
+        self.assertTrue(self.dl.pool.waitForDone(30000))
+        self.assertEqual({t.state for t in tasks}, {TaskState.DONE})
+        self.assertLessEqual(self.site.busiest, 3)
+
+
+class RetryAfterTest(unittest.TestCase):
+    def test_values(self):
+        from email.utils import format_datetime
+        from datetime import datetime, timedelta, timezone
+        from types import SimpleNamespace
+        from core.http_gateway import retry_after
+
+        def ask(value):
+            return retry_after(SimpleNamespace(headers={"Retry-After": value} if value is not None else {}))
+        self.assertEqual((ask("30"), ask(None), ask(""), ask("soon")), (30, None, None, None))
+        self.assertAlmostEqual(ask(format_datetime(datetime.now(timezone.utc) + timedelta(seconds=90))), 90, delta=2)
+        self.assertEqual(ask("Wed, 21 Oct 2015 07:28:00 GMT"), 0)
 
 
 if __name__ == "__main__":

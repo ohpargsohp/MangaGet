@@ -30,6 +30,8 @@ class FakeSite:
       "cut"    不說檔案多大，只送一半就斷線；("cut", n) 只有前 n 次這樣
       "odd"    不說檔案多大，內容完整但本來就沒有結尾記號
       "hang"   一直不回應
+      ("wait", 秒, n)  前 n 次回 429，並說請等幾秒（Retry-After）
+    down=True 時全部回 503。requests 是所有請求的總數，busiest 是同時處理中的圖片最多幾張。
     """
 
     def __init__(self, pages: int = 5):
@@ -38,6 +40,9 @@ class FakeSite:
         self.listed: list[int] = []
         self.hits: list[tuple[int, int]] = []
         self.connections: set = set()
+        self.down = False
+        self.requests = self.active = self.busiest = 0
+        self.times: list[tuple[float, str]] = []
         self.release = threading.Event()
         self._lock = threading.Lock()
         site = self
@@ -66,6 +71,11 @@ class FakeSite:
         self.server.server_close()
 
     def _answer(self, h) -> None:
+        with self._lock:
+            self.requests += 1
+            self.times.append((time.monotonic(), h.path))
+        if self.down:
+            return self._send(h, 503, b"")
         parts = h.path.strip("/").split("/")
         if parts[0] == "m":
             comic = int(parts[1])
@@ -83,9 +93,17 @@ class FakeSite:
             self.hits.append(key)
             self.connections.add(h.client_address)
             seen = self.hits.count(key)
+            self.active += 1
+            self.busiest = max(self.busiest, self.active)
         time.sleep(0.02)
+        with self._lock:
+            self.active -= 1
         rule = self.rules.get(key)
-        if isinstance(rule, tuple):
+        if isinstance(rule, tuple) and rule[0] == "wait":
+            if seen <= rule[2]:
+                return self._send(h, 429, b"", retry_after=rule[1])
+            rule = None
+        elif isinstance(rule, tuple):
             rule = rule[0] if seen <= rule[1] else None
         if rule == "hang":
             self.release.wait(60)
@@ -102,8 +120,10 @@ class FakeSite:
             self._send(h, 200, JPG)
 
     @staticmethod
-    def _send(h, code: int, body: bytes, kind: str = "") -> None:
+    def _send(h, code: int, body: bytes, kind: str = "", retry_after=None) -> None:
         h.send_response(code)
+        if retry_after is not None:
+            h.send_header("Retry-After", str(retry_after))
         if kind:
             h.send_header("Content-Type", kind)
         h.send_header("Content-Length", str(len(body)))

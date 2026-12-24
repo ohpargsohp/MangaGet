@@ -334,7 +334,9 @@ class TaskCard(QFrame):
         self.bar.setValue(int(1000 * min(1.0, (t.done_chapters + part) / max(1, t.total_chapters))))
         put(self.count, "{done} / {total} 話", done=t.done_chapters, total=t.total_chapters)
         text = t.text()
-        if t.state == TaskState.RUNNING:
+        if t.state == TaskState.RUNNING and t.message:      # 休息中、網站要求暫停
+            pass
+        elif t.state == TaskState.RUNNING:
             text = t.cur_chapter_title
             text += tr("　第 {done} / {total} 張", done=t.cur_done, total=t.cur_total) if t.cur_total else tr("　查詢圖片中")
         elif t.state == TaskState.QUEUED:

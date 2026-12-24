@@ -18,7 +18,7 @@
 | 2 章節清單 | 抓頁面 → 標題+連結 | `parser_engine` 讀 yaml（rss / html selector） | 多數宣告式 |
 | 3 圖片位址 | 破解反爬、還原圖片直鏈 | `plugins/<site>.py` | 命令式，需寫程式 |
 
-第 3 層是設定檔的能力天花板。像 DM5 的 `chapterfun.ashx` + 混淆 JS 這種反爬，沒有任何 schema 表達得了，所以保留 plugin 機制。`plugins/dm5.py` 內含一個純 Python 的 Dean-Edwards packer 解包器，免 JS 引擎依賴。
+第 3 層是設定檔的能力天花板。像 DM5 這種把圖片網址包在混淆 JS 裡的，沒有任何 schema 表達得了，所以保留 plugin 機制。`plugins/dm5.py` 內含一個純 Python 的 Dean-Edwards packer 解包器，免 JS 引擎依賴。
 
 ## 自動測試（v15 起）
 
@@ -33,6 +33,7 @@ python -m unittest discover -s tests -t .
 | `tests/test_storage.py` | 書籤、歷史、設定寫到一半斷電能不能救回 |
 | `tests/test_images.py` | 壞圖判斷、`.done` 標記、舊標記升級 |
 | `tests/test_download.py` | 完整下載流程：斷線、404、降速、停止、連線重用 |
+| `tests/test_dm5.py` | DM5 三種拿網址的方法、什麼時候換下一種，並數每種情況送出幾次請求 |
 | `tests/test_updates.py` | 書籤更新：怎樣才算新的一話、失敗處理、檢查間隔 |
 | `tests/test_window.py` | 主視窗：任務清單關掉再開、書籤標示、檢查途中關閉 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
@@ -90,10 +91,22 @@ v6 的「下載到一半視窗消失」正是因為第 2 條路當時沒有做�
 
 | 項目 | 範圍 | 預設 | 說明 |
 |------|------|------|------|
-| 同時抓圖 | 1–16 | 4 | 每話同時下載幾張圖 |
-| 同時查網址 | 1–8 | 3 | 只有要逐頁查網址的站（DM5）才有 |
+| 同時抓圖 | 1–16 | 4 | 整個網站合計同時下載幾張圖，不管同時下載幾部 |
+| 同時查網址 | 1–8 | 3 | 同上，只有要逐頁查網址的站（DM5 的老方法）才有 |
+| 每話休息 | 0–60 秒 | 2 | 下載完一話，休息多久再下載下一話；已下載過而跳過的話不用休息 |
 
 有失敗時會先逐一補做，並把這個任務之後的數量減半（404 除外，那是網站沒有這張圖）。`mangakit.log` 的「章節完成」會分別記錄查網址與下載各花幾秒。
+
+## 對網站溫和（v18 起）
+
+同一個網站的所有任務共用一個 `core/http_gateway.py` 的 `SiteGate`，下載的每個請求都從這裡過：
+
+| 狀況 | 程式怎麼做 |
+|------|------------|
+| 網站回 429／503 並附 `Retry-After` | 照它說的時間等，期間整個網站暫停（`gate.hold`） |
+| 要等超過 5 分鐘（`MAX_HOLD`） | 不在原地等，任務直接停下來並說明要等多久；時間沒到，重按開始也不會再敲門 |
+| 一話裡連續 5 張抓失敗（`IMAGE_GIVE_UP`） | 剩下的不再送出，這話先放棄 |
+| 連續 3 話失敗（`GIVE_UP_AFTER`） | 任務先停在「部分完成」。只算連不上、忙線、403；網站沒放某幾話不算，後面照常下載 |
 
 plugin 作者：要同時查多頁時，宣告 `PARALLEL_LOOKUP = True` 並用 `gw.map(fn, items)`（`fn(gw, item)`），不要自己開執行緒；
 被網站拒絕時呼叫 `gw.slow_down()`。`postprocess()` 可能被多條執行緒同時呼叫，請勿共用可變狀態。
@@ -117,7 +130,9 @@ plugin 作者：要同時查多頁時，宣告 `PARALLEL_LOOKUP = True` 並用 `
 圖片是否完整由 `core/image_check.py` 判斷：只看頭尾、不解碼。網站沒說檔案多大、結尾又不見時會重抓一次；兩次完全相同，代表網站上的原檔就是那樣，照存。
 
 plugin 作者：`resolve()` 可回傳 `core.parser_engine.ImageList(urls, expected=總張數)`，核心才分得出「查到一半斷掉」；
-另可提供 `count_images(gw, cfg, chapter_url)`，讓舊資料夾只花一次請求就能核對。兩者都是選用，回傳一般 list 的舊 plugin 照常可用。
+
+`resolve()` 多收一個 `have=frozenset()` 參數的話，核心會傳入硬碟上已有的頁碼：這些頁可以不查，網址放空字串（位置要留著），`expected` 一定要給。
+v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不需要。這些都是選用，回傳一般 list 的舊 plugin 照常可用。
 
 ## 存檔與內建檔案（v15 起）
 
@@ -168,6 +183,16 @@ plugin 作者：`resolve()` 可回傳 `core.parser_engine.ImageList(urls, expect
 封面來源依序是：網站封面 → 已下載的第一頁 → 自動畫的網點封面。新站台不必設定就會自動猜；
 猜不到時在 yaml 填 `cover_selector`，或在 plugin 提供 `cover_url(gw, cfg, comic_url)`。
 
+## DM5（動漫屋）
+
+依請求數由少到多有三種拿法，前一種不行才用下一種（`plugins/dm5.py`）：
+
+1. **手機版網頁**：一頁就有整話的圖片網址，每話 1 次請求。
+2. **一般版章節頁直接附圖**：條漫類才有。
+3. **`chapterfun.ashx`**：老方法，每兩頁問一次；只缺幾頁時只問那幾頁。
+
+手機版沒寫總頁數，所以每個任務的第一話、張數突然少一半以上的話、以及檔名不是從 1 開始的話，會多讀一次一般版來核對；對不上就整個任務不用手機版。
+
 ## 8comic（無限動漫）
 
 貼漫畫頁網址即可，例如 `https://www.8comic.com/html/21689.html`。
@@ -181,4 +206,4 @@ plugin 作者：`resolve()` 可回傳 `core.parser_engine.ImageList(urls, expect
 
 ## 已知限制
 
-`plugins/dm5.py`（2026-10）與 `plugins/eightcomic.py`（2026-12）都已在實站驗證可下載。第 3 層本質脆弱，會隨站台改版失效，這是所有漫畫爬蟲的共同宿命，非本架構特有。圖片數變成 0 時，日誌會印出診斷資訊。
+`plugins/dm5.py` 與 `plugins/eightcomic.py`（2026-12）都已在實站驗證可下載。第 3 層本質脆弱，會隨站台改版失效，這是所有漫畫爬蟲的共同宿命，非本架構特有。圖片數變成 0 時，日誌會印出診斷資訊。

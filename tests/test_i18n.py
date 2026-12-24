@@ -23,7 +23,6 @@ NOT_SHOWN = {
     "抓圖", "查網址",    # 執行緒名稱，只出現在日誌檔
     "[（(]\\d+P[）)]", "(\\d+) 章未確認齊全",   # 比對用的規則，不是給人看的
     "漫畫",             # 替代封面上的字，畫在圖裡
-    "語言 Language",    # 刻意兩種語言都寫
 }
 
 
@@ -101,7 +100,8 @@ class SwitchTest(Case):
     def open(self, language=None):
         from gui.main_window import MainWindow
         if language:
-            (self.dir / "settings.json").write_text(json.dumps({"language": language, "auto_check": False}), encoding="utf-8")
+            (self.dir / "settings.json").write_text(json.dumps(
+                {"language": language, "auto_check": False, "site_speed": {"fake": {"rest": 0}}}), encoding="utf-8")
         w = MainWindow(self.dir)
         w.gw.policy.backoff_base = 0.01
         w.show()
@@ -163,7 +163,8 @@ class SwitchTest(Case):
                 full += [x.horizontalHeaderItem(c).text() for c in range(x.columnCount())]
                 full += [x.item(r, c).text() for r in range(x.rowCount()) for c in range(x.columnCount())]
             out += [*full, x.toolTip(), x.accessibleName()]
-        return sorted(t for t in out if t)
+        # 「幾點幾分檢查過」：測試剛好跨過整分鐘時會不同，不比
+        return sorted(re.sub(r"\d\d-\d\d \d\d:\d\d", "MM-DD hh:mm", t) for t in out if t)
 
     def test_switching_equals_opening_in_that_language(self):
         seen = {}
@@ -176,7 +177,7 @@ class SwitchTest(Case):
             w.dl.tasks.clear()
             w.close()
             (self.dir / "tasks.json").unlink(missing_ok=True)
-        self.assertEqual([t for t in seen["en"] if CJK.search(t) and t not in ("中文", "語言 Language")], [])
+        self.assertEqual([t for t in seen["en"] if CJK.search(t) and t != "中文"], [])
         self.assertGreater(len(seen["en"]), 100)
 
         w = self.open("zh")
@@ -226,6 +227,8 @@ class SwitchTest(Case):
         if not QFontDatabase.families():
             self.skipTest("沒有字型，量出來的寬度不準（Windows 的 offscreen 模式就是這樣）。"
                           "想在 Windows 上量，先設 QT_QPA_PLATFORM=windows")
+        (self.dir / "sites" / "wide.yaml").write_text(       # 能同時查網址的站，設定頁多一個數字，最寬
+            "name: A site with quite a long name\nurl_patterns: ['x']\nimage_plugin: dm5\n", encoding="utf-8")
         for code in ("zh", "en"):
             w = self.open(code)
             self.fill(w)

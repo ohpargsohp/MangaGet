@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import inspect
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,6 +67,7 @@ class ImageList(list):
     plugin.resolve() 的回傳值，可多帶一個 expected（網站標示這章應有幾張）。
     這樣核心才分得出「這章就是 9 張」和「有 30 張但查到第 9 張就斷了」。
     用一般 list 回傳也可以，此時視為 expected 未知、以清單長度為準。
+    不必下載的頁（見 resolve 的 have）放空字串，位置要留著，頁碼才不會錯。
     """
 
     def __init__(self, items=(), expected: int | None = None):
@@ -255,17 +257,25 @@ def has_parallel_lookup(cfg: SiteConfig) -> bool:
         return False
 
 
+def needs_count_first(cfg: SiteConfig) -> bool:
+    """
+    核對舊資料夾前，要不要先用 count_images 問張數。
+    resolve 收得下 have（已有哪幾頁）的 plugin，一次就能同時知道張數和缺頁的網址，不必先問；
+    只有較舊、另外提供 count_images 的 plugin 才需要。
+    """
+    if not cfg.image_plugin:
+        return False
+    plugin = _load_plugin(cfg.image_plugin)
+    return hasattr(plugin, "count_images") and not _takes_have(plugin)
+
+
+def _takes_have(plugin) -> bool:
+    return "have" in inspect.signature(plugin.resolve).parameters
+
+
 def count_images(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> int | None:
-    """
-    用最少的請求問出「這章應有幾張圖」，供核對舊資料夾。
-    plugin 有 count_images 就用它；沒有就完整解析一次。不確定時回 None。
-    """
-    if cfg.image_plugin:
-        plugin = _load_plugin(cfg.image_plugin)
-        if hasattr(plugin, "count_images"):
-            return plugin.count_images(gw, cfg, chapter_url)
-    images = resolve_images_with_meta(gw, cfg, chapter_url)
-    return images.expected or len(images) or None
+    """這章應有幾張圖（plugin 的 count_images）；不確定時回 None。"""
+    return _load_plugin(cfg.image_plugin).count_images(gw, cfg, chapter_url)
 
 
 def resolve_images(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
@@ -273,16 +283,17 @@ def resolve_images(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[s
     return [u for u, _meta in resolve_images_with_meta(gw, cfg, chapter_url)]
 
 
-def resolve_images_with_meta(gw: HttpGateway, cfg: SiteConfig, chapter_url: str):
+def resolve_images_with_meta(gw: HttpGateway, cfg: SiteConfig, chapter_url: str, have=frozenset()):
     """
-    回傳 [(image_url, meta_dict), ...]。
+    回傳 [(image_url, meta_dict), ...]，第 1 項是第 1 頁。
+    have 是硬碟上已有的頁碼；plugin 可以不查這些頁，該頁網址回空字串即可。
     plugin.resolve 可回傳 list[str]（DM5：無後處理）或 list[dict]（JMComic：
     含 scramble_num 等後處理所需 meta）。統一在此正規化為 (url, meta) 對，
     讓下載端一致處理、並把 meta 交給 postprocess。
     """
     if cfg.image_plugin:
         module = _load_plugin(cfg.image_plugin)
-        raw = module.resolve(gw, cfg, chapter_url)
+        raw = module.resolve(gw, cfg, chapter_url, **({"have": have} if have and _takes_have(module) else {}))
         out = ImageList(expected=getattr(raw, "expected", None))
         for item in raw:
             if isinstance(item, dict):
