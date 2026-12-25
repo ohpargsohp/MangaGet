@@ -1,0 +1,6 @@
+# 推上 main 時 GitHub 會跑 ruff check。只開「真的會出錯」的規則，不管排版
+target-version = "py310"
+
+[lint]
+select = ["E9", "F", "B", "PLE"]
+ignore = ["B905"]           # zip() 長度不同是故意的

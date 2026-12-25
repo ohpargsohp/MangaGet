@@ -31,6 +31,7 @@ dynamic_plugins = sorted(
 core_imports = [
     "core.aes",
     "core.applog",
+    "core.by_name",
     "core.chapter_store",
     "core.chapters",
     "core.download_manager",
@@ -49,6 +50,7 @@ core_imports = [
     "core.safe_json",
     "core.search",
     "core.shelf",
+    "core.site_match",
     "core.site_registry",
     "core.task_store",
     "core.trash",
@@ -96,6 +98,8 @@ a = Analysis(
     datas=[
         (str(ROOT / "sites"), "sites"),
         (str(ROOT / "plugins"), "plugins"),
+        (str(ROOT / "assets" / "tick-light.png"), "assets"),
+        (str(ROOT / "assets" / "tick-dark.png"), "assets"),
     ],
     hiddenimports=all_hidden_imports,
     hookspath=[],

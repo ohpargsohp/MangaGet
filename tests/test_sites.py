@@ -13,7 +13,7 @@ from tests.helper import JPG, ROOT, Case
 from tests.test_manage import ManageCase
 from tests.test_search import SearchCase
 from core.aes import _BOX, _round_keys, decrypt_cbc
-from core.http_gateway import Cancelled, HttpGateway, HttpPolicy, SiteGate
+from core.http_gateway import Cancelled, HttpPolicy, SiteGate
 from core.intros import IntroBook, IntroFinder
 from core.parser_engine import About, pick_intro
 from core.site_registry import SiteConfig, SiteRegistry
@@ -325,7 +325,7 @@ class IntroFinderTest(IntroCase):
     def test_quiet_sites_and_traditional_first(self):
         def site(key, **kw):
             return SiteConfig.from_dict(key, {"name": key, "image_plugin": "fakeplug", **kw})
-        with mock.patch("core.intros.is_simplified", lambda c: c.key == "simp"):
+        with mock.patch("core.by_name.is_simplified", lambda c: c.key == "simp"):
             f = IntroFinder([], [site("slow", page_interval=10), site("simp"), site("trad")], HttpPolicy(), None)
         self.assertEqual([c.key for c in f.sites], ["trad", "simp", "slow"])
 
@@ -349,7 +349,7 @@ class IntroPageTest(IntroCase):
             (self.dir / "Comic" / name / "001" / "001.jpg").write_bytes(JPG)
         w.shelf.add({"title": "甲", "url": self.url(1), "path": "", "time": "2"})
         w._add_folders([self.dir / "Comic" / "漫畫2", self.dir / "Comic" / "沒人知道的"])
-        with mock.patch("core.intros.PAUSE", 0.0):
+        with mock.patch("core.by_name.PAUSE", 0.0):
             w._find_intros()
             self.pump(lambda: w._intro_finder is None)
         ids = {r["title"]: r.get("url") or r["path"] for r in w.shelf.all()}
@@ -395,7 +395,7 @@ class IntroPageTest(IntroCase):
         w = self.w
         w.shelf.add({"title": "甲", "url": self.url(1), "path": "", "time": "2"})
         w.shelf.add({"title": "乙", "url": self.url(2), "path": "", "time": "1"})
-        with mock.patch("core.intros.PAUSE", 60):
+        with mock.patch("core.by_name.PAUSE", 60):
             w._find_intros()
             self.pump(lambda: w.intros.text(self.url(1)))
             w.close()

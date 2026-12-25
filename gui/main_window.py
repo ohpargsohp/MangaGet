@@ -32,7 +32,7 @@ from gui.saved import SavedCounts
 from gui.search_page import SearchPage, looks_like_url
 from gui.settings_pages import SettingsPages
 from gui.shelf import CoverWall, Hero
-from gui.shelf_page import ShelfPage
+from gui.shelf_page import GrabDialog, ShelfPage
 from gui.task_cards import TaskCard, group_of, make_card
 from gui.widgets import (
     EDGE, STATUS_ROLE, ChapterGrid, ElidedLabel, NavButton, Toast, UrlBar, button, choices, label, put, scroll_area,
@@ -590,21 +590,24 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self._queue(self._current_cfg, chapters, self._current_folder())     # 自動決定位置，不每次彈對話框
 
     def _queue(self, cfg, chapters: list, target: Path) -> None:
-        """加入任務並開始，同時放上書架、記進歷史。"""
-        self._log(tr("加入任務：{title}（{n} 章）→ {path}", title=self._current_title, n=len(chapters), path=target))
-        task = self.dl.add_task(cfg, self._current_title, chapters, target,
-                                source_url=self._current_url)
-        self.dl.start_task(task)
-        rec = self._current_record() | {"path": str(target)}
-        self.shelf.add(rec)
-        self.history.add(rec | {"chapters": len(chapters)}, dedup_key="url")
+        self._enqueue(cfg, self._current_record(), chapters, target)
         self._refresh_lists()
         self.chapter_grid.clearSelection()
         self._go(PAGE_TASKS)
 
+    def _enqueue(self, cfg, rec: dict, chapters: list, target: Path) -> None:
+        self._log(tr("加入任務：{title}（{n} 章）→ {path}", title=rec["title"], n=len(chapters), path=target))
+        self.dl.start_task(self.dl.add_task(cfg, rec["title"], chapters, target, source_url=rec["url"]))
+        rec = rec | {"path": str(target)}
+        self.shelf.add(rec)
+        self.history.add(rec | {"chapters": len(chapters)}, dedup_key="url")
+
     def _current_record(self) -> dict:
-        return {"title": self._current_title, "url": self._current_url, "site": self._current_cfg.name,
-                "site_key": self._current_cfg.key, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+        return self._new_record(self._current_title, self._current_url, self._current_cfg)
+
+    @staticmethod
+    def _new_record(title: str, url: str, cfg) -> dict:
+        return {"title": title, "url": url, "site": cfg.name, "site_key": cfg.key, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
 
     def _show_root(self) -> None:
         """在書架上的已經有固定的資料夾，改下載根目錄對它沒有作用，按鈕就不顯示。"""
@@ -915,9 +918,10 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
             "還沒有書籤。\n讀取漫畫後按「加入書籤」，有新的一話就會在這裡標出來。",
             lambda rec: [("移除書籤", self._on_bookmark_delete), ("換網站追…", lambda: self._switch_source(rec))])
         self.remove_btn = button("移除書籤", self._on_bookmark_delete, name="text")
-        self.check_btn = button("檢查更新", self._on_check_clicked, name="primary")
+        self.check_btn = button("檢查更新", self._on_check_clicked)
+        self.grab_btn = button("抓全部新話", self._on_grab_new, name="primary")
         page, self.bookmark_hint = self._build_wall_page(
-            "書籤", self.bookmarks_wall, self.remove_btn, self.check_btn)
+            "書籤", self.bookmarks_wall, self.remove_btn, self.check_btn, self.grab_btn)
 
         def sync():
             self.remove_btn.setEnabled(self.bookmarks_wall.current() is not None)
@@ -955,6 +959,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         elif records and (last := max(self.updates.checked(r.get("url", "")) for r in records)):
             text += tr("　{time} 檢查過", time=time.strftime("%m-%d %H:%M", time.localtime(last)))
         self.bookmark_hint.set_full(text)
+        self.grab_btn.setEnabled(n > 0)
         put(self.check_btn, "停止檢查" if busy else "檢查更新")
         self.check_btn.setEnabled(not self._checker.cancel.is_set() if busy else bool(records))
         if hasattr(self, "nav"):
@@ -1004,6 +1009,47 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self._checker = None
         self.updates.save()
         self._refresh_bookmarks()
+
+    # ---------- 抓全部新話 ----------
+    def _new_jobs(self) -> list[tuple]:
+        """有新話的書籤：[(名稱, 還沒下載的新話, 網址, 站台設定, 資料夾)]。"""
+        jobs = []
+        for mark in self.bookmarks.all():
+            url = mark.get("url", "")
+            fresh, cfg = self.updates.new(url), self.registry.resolve(url)
+            if not fresh or cfg is None:            # 網站被關掉的先不管，打開後還會在
+                continue
+            rec = self.shelf.get(url) or mark
+            folder = self._folder_of(rec)
+            index = chapter_store.FolderIndex(folder)
+            left = [c for c in fresh if chapter_store.quick_status(folder, safe_name(c.title), c.url, index) != "done"]
+            if left:
+                jobs.append((rec["title"], left, url, cfg, folder))
+            else:
+                self.updates.seen(url, fresh)       # 已經用別的方式抓好了，不用再提醒
+        return jobs
+
+    def _on_grab_new(self) -> None:
+        jobs = self._new_jobs()
+        if jobs:
+            dlg = GrabDialog(self, jobs)
+            if dlg.exec():
+                self._grab(dlg.chosen())
+            dlg.deleteLater()
+        else:
+            self.toast.say("新的話都已經抓好了")
+            self.updates.save()
+            self._refresh_bookmarks()
+
+    def _grab(self, jobs: list[tuple]) -> None:
+        for title, chapters, url, cfg, folder in jobs:
+            self.updates.seen(url, self.updates.new(url))
+            if self._settings.get("oldest_first", True):
+                chapters = reading_order(chapters)
+            self._enqueue(cfg, self._new_record(title, url, cfg), chapters, folder)
+        self.updates.save()
+        self._refresh_lists()
+        self._go(PAGE_TASKS)
 
     def _refresh_bookmark_btn(self) -> None:
         have = self._bookmarked(self._current_url)

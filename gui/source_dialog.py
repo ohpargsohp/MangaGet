@@ -9,7 +9,6 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout
 
 from core import chapter_store
 from core.chapters import match
-from core.i18n import tr
 from core.search import NOT_ALIKE, Searcher, is_searchable
 from core.updates import _key
 from gui import lang
@@ -19,7 +18,7 @@ from gui.shelf import CoverWall
 from gui.widgets import ElidedLabel, UrlBar, button, label, put
 
 
-class _LinkThread(QThread):
+class LinkThread(QThread):
     """在每一話的標記裡記下新網站的網址。只寫標記，不碰圖。"""
 
     def __init__(self, pairs: list[tuple[Path, str]]):
@@ -44,11 +43,11 @@ class SourceDialog(QDialog):
 
     def __init__(self, win, title: str, folder: Path, skip_url: str = "", wanted: list | None = None):
         super().__init__(win)
-        self.win, self.folder, self.skip_url, self.wanted = win, Path(folder), skip_url, wanted
+        self.win, self.comic, self.folder, self.skip_url, self.wanted = win, title, Path(folder), skip_url, wanted
         self.picked: dict | None = None
         self._ready: dict | None = None
         self._reader: ParseThread | None = None
-        self._linker: _LinkThread | None = None
+        self._linker: LinkThread | None = None
         self.resize(min(860, win.width() - 40), min(640, win.height() - 40))
         lang.bind(self, "setWindowTitle", "換一站抓" if wanted else "換網站追" if skip_url else "找出是哪個網站的")
 
@@ -144,7 +143,7 @@ class SourceDialog(QDialog):
         self._ready = {"url": self._reader.url, "title": result.comic_title, "cfg": cfg, "chapters": theirs}
         site = short_name(cfg)
         if self.wanted is not None:
-            found = match([c.title for c in self.wanted], names)
+            found = match([c.title for c in self.wanted], names, self.comic)
             self._ready["pairs"] = [(self.wanted[i], theirs[j]) for i, j in sorted(found.items())]
             missing = [c.title for i, c in enumerate(self.wanted) if i not in found]
             if missing:
@@ -156,7 +155,7 @@ class SourceDialog(QDialog):
             self.ok_btn.setEnabled(bool(found))
             return
         folders = chapter_store.chapter_folders(self.folder)
-        found = match([f.name for f in folders], names)
+        found = match([f.name for f in folders], names, self.comic)
         self._ready["pairs"] = [(folders[i], theirs[j]) for i, j in found.items()]
         if not folders:
             put(self.result, "{site} 有 {total} 話，最新是 {last}。硬碟上還沒有這部漫畫。", site=site, total=len(theirs), last=names[0])
@@ -182,7 +181,7 @@ class SourceDialog(QDialog):
             return
         self.ok_btn.setEnabled(False)
         put(self.result, "正在記下對照結果…")
-        self._linker = _LinkThread([(folder, ch.url) for folder, ch in self._ready["pairs"]])
+        self._linker = LinkThread([(folder, ch.url) for folder, ch in self._ready["pairs"]])
         self._linker.finished.connect(self._linked, Qt.QueuedConnection)
         self._linker.start()
 

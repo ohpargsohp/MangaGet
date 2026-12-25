@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import textwrap
@@ -17,7 +16,7 @@ from core import chapter_store as cs, task_store
 from core.chapters import chapter_key, match, newest_number
 from core.one_copy import OneCopy
 from core.parser_engine import Chapter
-from core.shelf import Shelf, record_id
+from core.shelf import Shelf
 from core.trash import why_not
 from core.updates import UpdateBook
 
@@ -27,18 +26,28 @@ OTHER = JPG.replace(b"JFIF", b"JFXX")          # 另一個網站的圖：一樣�
 class MatchTest(unittest.TestCase):
     def test_same_chapter_written_differently(self):
         for a, b in (("第73话", "73話"), ("第073集", "第73话 烈海王"), ("第97.2话", "97.2話"), ("番外3", "番外第3話"),
-                     ("第12话(上)", "第12話 上"), ("17卷", "第17卷"), ("Vol.3", "第3卷"), ("第5話 特別的一天", "5话"), ("第44话 试看", "44話")):
+                     ("第12话(上)", "第12話 上"), ("17卷", "第17卷"), ("Vol.3", "第3卷"), ("第5話 特別的一天", "5话"), ("第44话 试看", "44話"),
+                     ("第038_1話", "第38.1话"), ("第002_1話 向著城鎮出發吧！（1）", "第2.1話"), ("第027_10話 試看版", "27.10話")):
             self.assertEqual(chapter_key(a), chapter_key(b), (a, b))
 
     def test_different_chapters_stay_apart(self):
         for a, b in (("第3卷", "第3话"), ("外传：第3话  莲华", "第3話"), ("第1卷附录", "第1卷"), ("006_小圖", "6話"),
-                     ("第12话(上)", "第12话(下)"), ("動畫化2", "第2话"), ("第1話", "第10話"), ("第1话", "第1.5话")):
+                     ("第12话(上)", "第12话(下)"), ("動畫化2", "第2话"), ("第1話", "第10話"), ("第1话", "第1.5话"), ("第4.5話", "第45話"), ("第4_5話", "第45話"), ("第1.5卷附录", "第15卷附录")):
             self.assertNotEqual(chapter_key(a), chapter_key(b), (a, b))
 
     def test_match_refuses_to_guess(self):
         mine = ["第1话", "第2话", "第3话", "番外", "第5话 a", "第5话 b"]
         theirs = ["3話", "2話", "1話", "番外", "5話"]
         self.assertEqual(match(mine, theirs), {0: 2, 1: 1, 2: 0, 3: 3}, "兩個第5話分不出來，就都不對照")
+
+    def test_point_is_not_dropped(self):
+        self.assertEqual(match(["第4.5話"], ["第45話", "第4話"]), {})
+
+    def test_comic_name_in_front(self):
+        self.assertEqual(match(["鬼滅之刃 001集", "鬼滅之刃 番外006", "第171話 變化"], ["171話", "6話", "1話"], "鬼滅之刃"), {0: 2, 2: 0})
+        self.assertEqual(match(["RE 001", "第012卷"], ["1话", "12话", "12卷"], "東京食屍鬼 Re"), {0: 0, 1: 2})
+        self.assertEqual(match(["鬼滅之刃 171集", "第171話"], ["171話"], "鬼滅之刃"), {1: 0}, "已經對上的不會再給另一話")
+        self.assertEqual(match(["外传：第3话"], ["第3話"], "范马刃牙"), {}, "不是漫畫名稱的前綴要留著")
 
     def test_newest(self):
         self.assertEqual(newest_number(["第1卷", "第72话", "外传：第99话", "第73話", "特别篇2"]), 73)
@@ -370,7 +379,7 @@ class ShelfPageTest(ManageCase):
         dlg = AddFolders(w, w.download_root)
         self.pump(lambda: dlg.list.count() == 2)
         self.assertFalse(dlg.ok_btn.isEnabled())
-        dlg._toggle_all()
+        dlg.list.toggle_all()
         folders = dlg.chosen()
         dlg.close()
         with mock.patch("gui.shelf_page.LOOKUP_PAUSE", 0.0):

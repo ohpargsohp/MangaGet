@@ -42,7 +42,10 @@ class CoverWall(_Grid):
         self.setSelectionMode(QAbstractItemView.SingleSelection)
         self.setItemDelegate(_CoverDelegate(self))
         self.itemActivated.connect(lambda it: self.open_comic.emit(it.data(Qt.UserRole)))
-        covers.ready.connect(lambda _url: self.viewport().update())
+        covers.ready.connect(self._on_cover)        # 要接到自己的函式：關掉視窗時 Qt 才會一起斷開，接 lambda 不會
+
+    def _on_cover(self, _url: str) -> None:
+        self.viewport().update()
 
     def resizeEvent(self, e):
         w = self.width() - 14                       # 固定預留捲軸寬度

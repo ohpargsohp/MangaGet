@@ -39,6 +39,7 @@ python -m unittest discover -s tests -t .
 | `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
 | `tests/test_search.py` | 名稱搜尋：簡繁轉換、兩種寫法都問、排序、搜尋頁解析、畫面 |
 | `tests/test_manage.py` | 書架管理、換網站、整話換一站抓、只能開一個 |
+| `tests/test_bulk.py` | 一次幫書架找網站、抓全部新話 |
 | `tests/test_sites.py` | Mangabz、拷貝漫畫、每頁間隔、漫畫說明 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
@@ -230,7 +231,10 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
 | `.github/workflows/windows.yml` | 在 GitHub 的 Windows 上做同樣的事 |
 
-發布新版：改 `VERSION` → 推到 `main` → 推同號的標籤（例如 `git tag v21`、`git push origin v21`）。
+發布新版：改 `VERSION` → 推到 `main` → **等 GitHub 測試通過** → 推同號的標籤（例如 `git tag v21`、`git push origin v21`）。
+推 `main` 就會跑 `ruff check`、全部測試和打包（只改文件的不跑）。先看到通過再打標籤，不然標籤打了才發現沒過（v22 就是這樣）。
+`ruff.toml` 只開真的會出錯的規則：重複的名稱、沒用到的匯入、沒定義的變數。自己跑：`pip install ruff`，再 `ruff check .`。
+
 GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。
 
 打包後少了某個檔案時，先看 `MangaKit.spec` 是不是把它拿掉了。用到新的 Qt 模組（例如 QtNetwork）也要從清單裡移除。
@@ -247,6 +251,8 @@ GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看�
 | `gui/shelf_page.py` | 書架頁：篩選、管理、從硬碟加入、換網站之後要改哪些資料 |
 | `gui/source_dialog.py` | 換網站的視窗：搜尋、選一部、對照章節 |
 | `gui/saved.py` | 背景數「硬碟上有幾話」（看 `.done` 標記），書架用 |
+| `gui/check_list.py` | 可以打勾的清單，和用它做的視窗（從硬碟加入、找網站、抓新話） |
+| `gui/match_dialog.py` | 一次幫好幾部找網站 |
 | `gui/intro.py` | 漫畫說明：橫幅上的一兩行、看全部的視窗、封面的提示 |
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定與站台管理兩頁 |
@@ -284,6 +290,19 @@ GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看�
 - 章節清單和圖片清單是 AES-CBC 加密的 JSON，鑰匙在同一頁，前 16 個字是起始值。`core/aes.py` 是純 Python，只有解密。
 - `robots.txt` 規定 `Crawl-delay: 10`，寫在 yaml 的 `page_interval`，由 `SiteGate` 執行：`kind="page"` 之間要隔，圖片不用；`kind="part"` 是跟剛才那一頁一起的（章節清單），也不用。
 - 每年換網址。plugin 一律把網址換成 `base_url` 的，標記檔只比對路徑，所以換網址後不用重抓。
+
+## 一次幫書架找網站（v24 起）
+
+`core/site_match.py` 的 `SiteMatcher` 在背景找，**只看不寫**；使用者按了「換上」，才由 `LinkThread` 寫標記、`ShelfPage._set_source()` 改資料。
+
+- 跟抓說明共用 `core/by_name.py` 的 `SiteAsker`：一部一部來、走同一個閘門、網站連續失敗就跳過。
+- 名稱要完全一樣，再用 `chapters.match()` 對照每一話。對得上 `SURE`（九成）以上就採用，不再問別站；都不到就留對上最多的，但不先打勾。
+- `chapters.match()` 認得檔名裡的 `038_1`（＝38.1），也會拿掉話名前面多寫的漫畫名稱（`鬼滅之刃 001集`、`RE 001`）。
+- 書架上已經有的漫畫主頁不會再配給另一部（`taken`）。
+- 網站沒回應（`answered=False`）不算找不到，下次還會再問；真的找不到或使用者沒選的，記在設定的 `match_skipped`，不再一直提醒。
+- 加書籤時用 `UpdateBook.follow()`：比已經有的最新一話（看資料夾名稱和對上的話）還後面的算新的。硬碟上看不出第幾話（只有單行本）時，不算有新話。
+
+接長期存在的物件（例如 `CoverStore.ready`）的 signal，一定要接到元件自己的函式，不能接 lambda。元件被刪掉時 Qt 只會斷開前者；v22、v23 的換網站視窗就是這樣留下錯誤的。
 
 ## 漫畫說明（v23 起）
 

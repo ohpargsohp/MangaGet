@@ -10,23 +10,18 @@ IntroFinder  背景執行緒，書架上缺說明的一部一部去找
 
 from __future__ import annotations
 
-import threading
 import time
 from collections import deque
-from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import Signal
 
 from . import safe_json
+from .by_name import SiteAsker, same_title
 from .hanzi import fold
-from .http_gateway import WAIT_QUIETLY, Cancelled, HttpGateway, HttpPolicy
 from .i18n import tr
-from .parser_engine import about_comic, can_search, is_simplified
-from .search import alikeness, ask_site
+from .parser_engine import about_comic
 
-PAUSE = 1.5                 # 兩部之間休息幾秒
-SITE_GIVE_UP = 3            # 同一個網站連續失敗幾次，這一輪就不再問
 TRY_AGAIN = 30 * 86400      # 問過了但沒有說明的，多久後再問一次
 
 
@@ -83,76 +78,44 @@ class IntroBook:
         self._all = {k: v for k, v in self._all.items() if k in rids}
 
 
-class IntroFinder(QThread):
+class IntroFinder(SiteAsker):
     """todo 的每一項是（書架代號, 名稱, 漫畫主頁, SiteConfig 或 None）；執行中可以再用 push() 插隊。"""
     found = Signal(str, str, str, bool)         # 書架代號, 說明（空的表示都沒有）, 網站名稱, 是不是照名稱找到的
 
-    def __init__(self, todo: list[tuple], sites: list, policy: HttpPolicy, gate_of, logger=None, pause: float | None = None):
-        super().__init__()
-        self.todo, self.pause = deque(todo), PAUSE if pause is None else pause
-        self.cancel = threading.Event()
-        # 照名稱找的時候：不用等的先問；繁體的比簡體的先問
-        self.sites = sorted((c for c in sites if can_search(c)), key=lambda c: (c.page_interval or 0, is_simplified(c)))
-        self.policy, self.log, self.gate_of = replace(policy, timeout=15.0, max_retry=2), logger, gate_of
-        self._gws: dict[str, HttpGateway] = {}
-        self._fails: dict[str, int] = {}
+    def __init__(self, todo: list[tuple], *args, **kw):
+        super().__init__(*args, **kw)
+        self.todo = deque(todo)
 
     def push(self, item: tuple) -> None:
         self.todo.appendleft(item)
 
-    def run(self) -> None:
-        try:
-            while self.todo and not self.cancel.is_set():
-                rid, title, url, cfg = self.todo.popleft()
-                text, site, by_name, sure = self._look(title, url, cfg)
-                if text or sure:                # 網站沒回應的不要記成「沒有說明」，下次再問
-                    self.found.emit(rid, text, site, by_name)
-                if self.todo and self.cancel.wait(self.pause):
-                    return
-        except Cancelled:
-            pass
-        finally:
-            for gw in self._gws.values():
-                gw.close()
+    def work(self) -> None:
+        while self.todo and not self.cancel.is_set():
+            rid, title, url, cfg = self.todo.popleft()
+            text, site, by_name, sure = self._look(title, url, cfg)
+            if text or sure:                # 網站沒回應的不要記成「沒有說明」，下次再問
+                self.found.emit(rid, text, site, by_name)
+            if self.todo and self.cancel.wait(self.pause):
+                return
 
     def _look(self, title: str, url: str, cfg) -> tuple[str, str, bool, bool]:
         sure = True
         if cfg is not None:
-            text, ok = self._ask(cfg, lambda gw: about_comic(gw, cfg, url).intro)
+            text, sure = self.ask(cfg, lambda gw: about_comic(gw, cfg, url).intro)
             if text:
                 return text, cfg.name, False, True
-            sure = ok
         if len(fold(title)) < 2:
             return "", "", False, sure
         for c in self.sites:
             if c is cfg:
                 continue
-            text, ok = self._ask(c, lambda gw, c=c: self._by_name(gw, c, title))
+            text, ok = self.ask(c, lambda gw, c=c: self._by_name(gw, c, title))
             if text:
                 return text, c.name, True, True
             sure = sure and ok
         return "", "", False, sure
 
     @staticmethod
-    def _by_name(gw: HttpGateway, cfg, title: str) -> str:
-        hit = next((h for h in ask_site(gw, cfg, title) if alikeness(title, h) == 0), None)
-        return about_comic(gw, cfg, hit.url).intro if hit else ""
-
-    def _ask(self, cfg, how) -> tuple[str, bool]:
-        """回傳（說明, 網站有沒有好好回答）。"""
-        gate = self.gate_of(cfg.key)
-        if self._fails.get(cfg.key, 0) >= SITE_GIVE_UP or gate.hold_left() > WAIT_QUIETLY:
-            return "", False
-        if cfg.key not in self._gws:
-            self._gws[cfg.key] = HttpGateway(self.policy, logger=self.log, cancel=self.cancel, gate=gate)
-        try:
-            text = how(self._gws[cfg.key])
-        except Cancelled:
-            raise
-        except Exception as exc:  # noqa: BLE001  說明是附加的，一部抓不到不影響別的
-            self._fails[cfg.key] = self._fails.get(cfg.key, 0) + 1
-            if self.log:
-                self.log(tr("抓說明失敗（不影響下載）: {reason}", reason=exc))
-            return "", False
-        self._fails[cfg.key] = 0
-        return text, True
+    def _by_name(gw, cfg, title: str) -> str:
+        hits = same_title(gw, cfg, title)
+        return about_comic(gw, cfg, hits[0].url).intro if hits else ""

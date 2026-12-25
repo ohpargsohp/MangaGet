@@ -7,6 +7,8 @@ theme.py — 集中管理的 UI 外觀（配色、樣式表、圖示、陰影）
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -33,6 +35,7 @@ DARK = dict(
 )
 
 _current = LIGHT
+_ASSETS = Path(__file__).resolve().parent.parent / "assets"        # 打包後在 _internal/assets
 
 
 def tokens() -> dict:
@@ -63,7 +66,7 @@ def apply(app, mode: str) -> None:
     ):
         pal.setColor(role, QColor(t[name]))
     app.setPalette(pal)
-    app.setStyleSheet(_QSS % t)
+    app.setStyleSheet(_QSS % (t | {"tick": (_ASSETS / f"tick-{'dark' if dark else 'light'}.png").as_posix()}))
 
 
 _QSS = """
@@ -171,6 +174,10 @@ QProgressBar#big::chunk { border-radius: 4px; }
 QListWidget#pickList { background: %(surface)s; border: 1px solid %(line)s; border-radius: 12px; padding: 6px; }
 QListWidget#pickList::item { padding: 7px 8px; border-radius: 7px; color: %(ink)s; }
 QListWidget#pickList::item:hover, QListWidget#pickList::item:selected { background: %(sunken)s; color: %(ink)s; }
+QCheckBox { spacing: 8px; }
+QCheckBox::indicator, QListWidget#pickList::indicator { width: 16px; height: 16px; border: 1px solid %(muted)s; border-radius: 4px; }
+QCheckBox::indicator:hover, QCheckBox::indicator:focus { border: 1px solid %(accent)s; }
+QCheckBox::indicator:checked, QListWidget#pickList::indicator:checked { background: %(accent)s; border-color: %(accent)s; image: url("%(tick)s"); }
 #pill { border-radius: 9px; padding: 2px 9px; font-size: 12px; font-weight: 700;
         background: %(sunken)s; color: %(muted)s; }
 

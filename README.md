@@ -1,6 +1,6 @@
 # MangaKit
 
-[![Release: v23](https://img.shields.io/badge/Release-v23-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
+[![Release: v24](https://img.shields.io/badge/Release-v24-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -25,7 +25,7 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 - **Every Page Checked**: If one is missing, only that page is downloaded again.
 - **Your Own Shelf**: See your downloads as covers, and add manga you saved before.
 - **Summaries Included**: Hover over a cover to see what the manga is about.
-- **New Chapter Alerts**: Covers are marked when a manga you follow has new chapters.
+- **New Chapter Alerts**: Covers are marked when a manga you follow has new chapters. Get them all in one click.
 - **Switch Sites Anytime**: If a site goes down, continue on another without starting over.
 - **Close It Whenever You Like**: Unfinished downloads are still there next time, one click away.
 - **No Installation**: Unzip and run, even from a USB stick. English and Chinese, light and dark.
@@ -125,6 +125,16 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 - **Delete files**: Moves the whole folder to the **Recycle Bin**, after asking. If it does not fit there, nothing is deleted.
 - **Several at once**: Click **Manage**, pick covers, then choose what to do.
 
+### Finding Sites for Many Manga at Once
+
+MangaKit cannot tell you about new chapters for manga saved with other tools, because it does not know their site. The shelf shows how many there are. Click **Find their sites**:
+
+1. MangaKit looks up each title, then compares the chapters with the ones on your disk.
+2. You see how many chapters match. **Manga with 90% or more matching are ticked for you**, and the rest are up to you.
+3. Nothing changes until you click **Use**. Your images are not touched, and **Undo** reverses all of it.
+
+If you also bookmark them, chapters after the newest one on your disk are marked as new right away.
+
 ### Reading Summaries
 
 - **Automatic**: Manga on your shelf get their summaries one by one in the background.
@@ -142,7 +152,7 @@ The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `
 
 1. Open a manga and click **Add bookmark**.
 2. MangaKit checks your bookmarks when it starts, then every 6 hours while it stays open. Click **Check for updates** on the **Bookmarks** page to check right away.
-3. Covers with new chapters get an **N new** label. Double-click one, then click **Download**.
+3. Covers with new chapters get an **N new** label. To get them all, click **Get All New** on the **Bookmarks** page. It lists the chapters first, so you can untick any you don't want.
 
 Bookmarks are checked one at a time with a short pause, so sites are not flooded with requests. To turn off automatic checks, go to **Settings**.
 

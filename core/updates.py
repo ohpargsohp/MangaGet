@@ -106,11 +106,15 @@ class UpdateBook:
         只有號碼比看過的還大的才算新。回傳舊的內容，復原用。
         """
         before = self.forget(old)
-        reached = newest_number((before or {}).get("titles", []))
-        fresh = [c for c in chapters if reached >= 0 and newest_number([c.title]) > reached]
-        self.seen(new, [c for c in chapters if c not in fresh])
-        self.record(new, chapters)
+        self.follow(new, chapters, (before or {}).get("titles", []))
         return before
+
+    def follow(self, url: str, chapters: list[Chapter], have: list[str]) -> None:
+        """開始追一部已經有一些話的漫畫：have 是已經有的話名，比最新的那一話還後面的才算新。"""
+        reached = newest_number(have)
+        fresh = [c for c in chapters if reached >= 0 and newest_number([c.title]) > reached]
+        self.seen(url, [c for c in chapters if c not in fresh])
+        self.record(url, chapters)
 
     def comic_of(self, chapter_url: str) -> str:
         """這一話是哪部漫畫的（只查看過的，不連網）；不知道回空字串。"""

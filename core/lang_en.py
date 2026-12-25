@@ -244,7 +244,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "{what} 已重試 {attempts} 次仍失敗": "{what}: still failing after {attempts} attempts",
     "{site} 章節清單": "{site} chapter list",
     "{site} 漫畫頁": "{site} manga page",
-    "抓說明失敗（不影響下載）: {reason}": "Couldn't get the summary (downloads are not affected): {reason}",
+    "背景問 {site} 失敗（不影響下載）: {reason}": "Asking {site} in the background failed (downloads are not affected): {reason}",
     "{site} 圖片頁": "{site} image page",
     "封面": "cover",
     "封面取得失敗（不影響下載）: {reason}": "Couldn't get the cover (downloads are not affected): {reason}",
@@ -461,6 +461,34 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "說明抓好了": "Summary added",
     "各個網站都找不到這部的說明": "No site has a summary for this manga",
     "網站沒有回應，晚點再試": "The site didn't respond. Try again later",
+
+    # ---------- 幫書架找網站 ----------
+    "有 {n} 部不知道是哪個網站的，所以不會提醒新話": (
+        "{n} manga has no known site, so new chapters are not checked", "{n} manga have no known site, so new chapters are not checked"),
+    "幫它們找網站": "Find their sites",
+    "不用了": "No thanks",
+    "幫書架找網站": "Find Sites for Your Shelf",
+    "用名稱去各個網站找，再拿硬碟上的每一話對照。九成以上對得上的先幫你打勾。圖不會動，按「換上」之前也不會改任何東西。":
+        "Looks up each title, then compares the chapters with the ones on your disk. Manga with 90% or more matching are ticked. "
+        "Your images are not touched, and nothing changes until you click Use.",
+    "換上": "Use",
+    "換上 {n} 部": "Use {n}",
+    "同時加入書籤，有新的一話會提醒": "Also bookmark them, to be told about new chapters",
+    "正在找 {i} / {total}：《{title}》": "Looking up {i} / {total}: \"{title}\"",
+    "找完了，{n} 部找到，{none} 部沒有": "Done. {n} found, {none} not found",
+    "可以先換上已經找到的，其他的下次再找。": "You can use these now and look for the rest later.",
+    "各個網站都沒有名稱完全一樣的": "No site has this exact title",
+    "有網站沒有回應，晚點再試": "A site didn't respond. Try again later",
+    "{site}，硬碟上沒有分話的資料夾，沒辦法對照": "{site} · No chapter folders on disk to compare",
+    "{site}，硬碟上 {have} 話都對得上": "{site} · All {have} chapters on disk match",
+    "{site}，硬碟上 {have} 話，對得上 {n} 話": "{site} · {n} of {have} chapters on disk match",
+    "已幫 {n} 部找到網站": "Found sites for {n} manga",
+
+    # ---------- 抓全部新話 ----------
+    "抓全部新話": "Get All New",
+    "這些漫畫有新的一話。不想抓的取消打勾，下次還會提醒。": "These manga have new chapters. Untick any you don't want. You will be reminded again.",
+    "{n} 話：{names}": ("{n} chapter: {names}", "{n} chapters: {names}"),
+    "新的話都已經抓好了": "All new chapters are already downloaded",
 
     # ---------- 網站規定的間隔 ----------
     "{site} 規定讀網頁要隔 {gap} 秒，大約再等 {n} 秒":
