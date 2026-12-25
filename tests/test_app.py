@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import textwrap
@@ -10,9 +11,12 @@ import time
 import unittest
 from unittest import mock
 
-from tests.helper import ROOT, Case, FakeSite
+from PySide6.QtGui import QImage
+
+from tests.helper import ROOT, Case, FakeSite, qt_app
 import main
 from core.site_registry import SiteRegistry
+from gui import theme
 
 
 BUILTIN = {p.stem for p in (ROOT / "sites").glob("[!_]*.yaml")}
@@ -163,6 +167,24 @@ class CloseTest(Case):
         self.assertTrue(site.hits, "下載應該已經開始")
         closed = float(out.stdout.split("CLOSE")[1].split()[0])
         self.assertLess(ended - closed, 8)
+
+
+class IconTest(unittest.TestCase):
+    def test_icon_file_matches_the_drawing(self):
+        """改了 theme._logo() 卻忘了跑 tools/icon.py，視窗和執行檔的圖示就會不一樣。"""
+        qt_app()
+        raw = (ROOT / "assets" / "icon.ico").read_bytes()
+        count = struct.unpack("<HHH", raw[:6])[2]
+        self.assertEqual(count, len(theme._LOGO_SIZES))
+        for i, size in enumerate(theme._LOGO_SIZES):
+            _w, _h, _c, _r, _p, _bits, length, at = struct.unpack("<BBBBHHII", raw[6 + 16 * i:22 + 16 * i])
+            old, new = QImage.fromData(raw[at:at + length]).convertToFormat(QImage.Format_ARGB32), theme.logo(size).toImage().convertToFormat(QImage.Format_ARGB32)
+            self.assertEqual((old.width(), old.height()), (size, size))
+            step = max(1, size // 16)
+            for x in range(0, size, step):
+                for y in range(0, size, step):
+                    a, b = old.pixelColor(x, y).getRgb(), new.pixelColor(x, y).getRgb()
+                    self.assertLess(max(abs(p - q) for p, q in zip(a, b)), 24, (size, x, y))     # 不同電腦的反鋸齒會差一點點
 
 
 if __name__ == "__main__":

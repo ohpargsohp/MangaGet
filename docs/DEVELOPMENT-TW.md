@@ -409,6 +409,7 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 | `core/updater.py` | 一鍵更新：下載、核對、換檔案、不成就退回（v29 起） |
 | `gui/update_dialog.py` | 一鍵更新的進度視窗 |
 | `MangaGet.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
+| `tools/icon.py` | 把標誌存成執行檔用的 `assets/icon.ico` |
 | `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
 | `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release |
@@ -446,6 +447,8 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定與站台管理兩頁 |
 | `gui/main_window.py` | 其他分頁與整體操作 |
+
+**標誌**（v37 起）只畫在 `theme._logo()`：一頁漫畫、往下的箭頭、代表 AI 的星星。它會照看起來的大小換畫法，24 像素以下只留箭頭。改了之後跑 `python tools/icon.py`，重做執行檔用的 `assets/icon.ico`，不然 `test_app.py` 會擋。說明圖左上角的標誌也要跟著換。
 
 書架風（v19）的幾個約定：
 

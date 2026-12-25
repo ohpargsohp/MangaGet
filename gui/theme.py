@@ -285,24 +285,50 @@ def retint(root) -> None:
             set_icon(b, b.property("iconName"), b.property("iconRole"), b.iconSize().width())
 
 
-_LOGO = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<rect x="2" y="2" width="60" height="60" rx="14" fill="#1170b4"/>
-<path d="M14 14h36a4 4 0 0 1 4 4v22a4 4 0 0 1-4 4H33l-9 9v-9H14a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" fill="#ffffff"/>
-<path d="M32 19v14M25.500 27.500l6.500 6.500 6.500-6.500M23 39h18" fill="none" stroke="#14181f" stroke-width="4"
- stroke-linecap="round" stroke-linejoin="round"/></svg>"""
+_LOGO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 
 
-def logo(size: int) -> QPixmap:
+def _star(x: float, y: float, r: float) -> str:
+    k = r * .18
+    return (f'<path d="M{x} {y - r}Q{x + k} {y - k} {x + r} {y}Q{x + k} {y + k} {x} {y + r}Q{x - k} {y + k} {x - r} {y}'
+            f'Q{x - k} {y - k} {x} {y - r}z" fill="#ffc53d"/>')
+
+
+def _logo(shown: int) -> str:
+    """
+    一頁漫畫，中間一個往下的箭頭；星星代表 AI。看起來越小，畫得越簡單：
+    太小時分格和星星只會糊掉，留下箭頭才認得出來。改了之後要跑 python tools/icon.py。
+    """
+    some, all_ = shown >= 24, shown >= 40
+    x, y, w, h = (11, 8, 42, 48) if some else (10, 7, 44, 50)
+    arrow = "M27 16a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v13h7a1.8 1.8 0 0 1 1.4 2.9L33.6 47.2a2 2 0 0 1-3.2 0L18.6 31.9A1.8 1.8 0 0 1 20 29h7z"
+    parts = [f'<rect width="64" height="64" rx="14.5" fill="url(#g)"/><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="5" fill="#ffffff"/>']
+    if some:
+        cells = "#b5d8f2" if all_ else "#c3dff4"
+        parts.append(f'<path d="M15 12h34v7L15 24.5zM15 29.5l34-5.5v14.5L15 44zM15 49l34-5.5V52H15z" fill="{cells}" stroke="{cells}" '
+                     f'stroke-width="1.6" stroke-linejoin="round"/>'
+                     f'<path d="{arrow}" fill="#ffffff" stroke="#ffffff" stroke-width="5.5" stroke-linejoin="round"/>')
+    parts.append(f'<path d="{arrow}" fill="#0f69ad"/>')
+    if some:
+        parts.append('<circle cx="51.5" cy="12.5" r="10" fill="#1f7fc6"/>' + _star(51.5, 12.5, 8.6 if all_ else 9.6))
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="0.35" y2="1">'
+            '<stop offset="0" stop-color="#2f9be2"/><stop offset="1" stop-color="#0d5b9b"/></linearGradient></defs>'
+            + "".join(parts) + "</svg>")
+
+
+def logo(size: int, shown: int = 0) -> QPixmap:
+    """size 是幾個像素；shown 是看起來多大，高解析度的螢幕上兩個不一樣。"""
     pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
-    QSvgRenderer(QByteArray(_LOGO.encode())).render(p, QRectF(0, 0, size, size))
+    p.setRenderHint(QPainter.Antialiasing)
+    QSvgRenderer(QByteArray(_logo(shown or size).encode())).render(p, QRectF(0, 0, size, size))
     p.end()
     return pm
 
 
 def app_icon() -> QIcon:
     icon = QIcon()
-    for s in (16, 24, 32, 48, 64, 128, 256):
+    for s in _LOGO_SIZES:
         icon.addPixmap(logo(s))
     return icon

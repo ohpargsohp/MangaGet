@@ -144,7 +144,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         brand = QHBoxLayout()
         brand.setSpacing(10)
         logo = QLabel()
-        pm = theme.logo(56)
+        pm = theme.logo(56, 28)
         pm.setDevicePixelRatio(2)
         logo.setPixmap(pm)
         brand.addSpacing(8)
