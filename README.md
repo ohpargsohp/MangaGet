@@ -167,7 +167,7 @@ If the site hides its image URLs, write `plugins/mysite.py` with a `resolve(gw, 
 ### Running the Tests
 
 ```
-python -m unittest discover -s tests -t .
+python -m tests
 ```
 
 The tests use a fake site on your own computer and never connect to a real one.

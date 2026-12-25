@@ -167,7 +167,7 @@ build.bat
 ### 執行測試
 
 ```
-python -m unittest discover -s tests -t .
+python -m tests
 ```
 
 測試用的是自己電腦上的假網站，不會連到真的網站。

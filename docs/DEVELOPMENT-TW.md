@@ -23,7 +23,7 @@
 ## 自動測試（v15 起）
 
 ```
-python -m unittest discover -s tests -t .
+python -m tests
 ```
 
 不需要額外套件，也不會連到真的網站（`tests/helper.py` 會在本機開一個假網站）。改完程式先跑這個，再用下面的冒煙測試確認真的網站。
@@ -229,13 +229,12 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 | `MangaKit.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
 | `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
-| `.github/workflows/windows.yml` | 在 GitHub 的 Windows 上做同樣的事 |
+| `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release |
 
-發布新版：改 `VERSION` → 推到 `main` → **等 GitHub 測試通過** → 推同號的標籤（例如 `git tag v21`、`git push origin v21`）。
-推 `main` 就會跑 `ruff check`、全部測試和打包（只改文件的不跑）。先看到通過再打標籤，不然標籤打了才發現沒過（v22 就是這樣）。
+發布新版：改 `VERSION` → 在自己電腦跑 `ruff check .` 和 `python -m tests` → 推到 `main` 和同號的標籤（例如 `git tag v21`、`git push origin main v21`）。
+GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。
+`python -m tests` 會好幾組同時跑；只跑某些：`python -m tests test_bulk test_window`。
 `ruff.toml` 只開真的會出錯的規則：重複的名稱、沒用到的匯入、沒定義的變數。自己跑：`pip install ruff`，再 `ruff check .`。
-
-GitHub 會測試、打包，建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。
 
 打包後少了某個檔案時，先看 `MangaKit.spec` 是不是把它拿掉了。用到新的 Qt 模組（例如 QtNetwork）也要從清單裡移除。
 
