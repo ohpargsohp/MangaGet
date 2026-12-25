@@ -40,7 +40,7 @@ def _tool(name: str, title: str, text: str, /, online: bool = False, change: boo
 TOOLS = [
     _tool("list_shelf", "List the shelf",
           "List the manga the user already has, newest activity first, with how many chapters are downloaded, "
-          "new chapters found, and unfinished downloads. unverified_chapters have files, but MangaGet has not confirmed "
+          "new chapters found, and unfinished downloads. held_back are new chapters that look wrong, see review_new. unverified_chapters have files, but MangaGet has not confirmed "
           "that every page is there; they are not necessarily broken. missing_in_between are chapter numbers skipped on disk; "
           "the site may not have them either, so confirm with get_manga.",
           show={"type": "string", "enum": ["all", "new", "unfinished", "gaps", "bookmarked"], "default": "all",
@@ -81,6 +81,14 @@ TOOLS = [
     _tool("download_new", "Download new chapters",
           "Queue all new chapters found for bookmarked manga, the same as the button on the Bookmarks page.",
           online=True, change=True, ids={**_IDS, "description": "Only these manga. Leave out for all."}),
+    _tool("review_new", "Review held new chapters",
+          "When a site suddenly lists many chapters, repeats old numbers, or skips far ahead, MangaGet holds them back instead of "
+          "downloading: the site may have renamed its whole list. list: which manga, how many chapters, and why. accept: they really are "
+          "new, download them; the user is always asked first. dismiss: they are not new, stop showing them. "
+          "Tell the user what was held and why, and let them decide.",
+          online=True, change=True, need=["action"],
+          action={"type": "string", "enum": ["list", "accept", "dismiss"]},
+          ids={**_IDS, "description": "Needed for accept and dismiss."}),
     _tool("manage_downloads", "Manage downloads",
           "Pause, resume, reorder, or remove downloads. Removing keeps the files that are already downloaded.",
           change=True, need=["action"],
@@ -174,6 +182,10 @@ TOOLS = [
                       "url_patterns": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20,
                                        "description": "Regular expressions that match this site's manga addresses."},
                       "page_interval": {"type": "number", "minimum": 0, "description": "Seconds between page reads that the site asks for."}}}),
+    _tool("check_health", "Check MangaGet's health",
+          "Find out why something is not working. Looks at the data files, download folder and free space, internet connection, whether each "
+          "site can be reached, unfinished downloads, held chapters, CBZ, AI connections, scheduled tasks, and recent errors. Changes "
+          "nothing and reads no pages from the sites. Use it first when the user says something is wrong."),
     _tool("show_window", "Open the MangaGet window",
           "Bring the MangaGet window up on the user's screen, for example so they can click Allow or look at something. Downloads keep going."),
     _tool("check_request", "Check a request",

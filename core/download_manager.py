@@ -12,6 +12,7 @@ GUI 的「下載任務」分頁即讀取這個佇列。
 
 對網站溫和（v18）：同一個網站的任務共用一個 SiteGate（總上限、忙線時整站暫停）；
 話與話之間休息幾秒由設定決定；連續 GIVE_UP_AFTER 話因為網站有狀況而失敗，任務就先停下來。
+一話抓失敗時會先看是不是自己的網路斷了（net.py）；是的話原地等，回來就從這一話接著抓，不算網站的錯。
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from .http_gateway import MAX_HOLD, Cancelled, HttpGateway, SiteBusy, SiteGate
 from .i18n import tr
-from . import chapter_store
+from . import chapter_store, net
 from .chapters import chapter_key, looks_huge, match
 from .planner import Lane, Pace, pick_next
 from .parser_engine import (
@@ -231,20 +232,12 @@ class _TaskRunner(QRunnable):
                 else:
                     if online:
                         self._rest(chapter)
-                    troubles = self.gate.troubles
-                    try:
-                        ok = self._fetch_chapter(chapter, folder)
-                    except _Stopped:
-                        raise
-                    except Cancelled:
-                        raise _Stopped from None
-                    except SiteBusy as busy:
-                        self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=busy)
-                        ok = False
-                    except Exception as ce:  # noqa: BLE001  單章失敗不拖垮整個任務
-                        log.exception("章節處理失敗: %s", chapter.title)
-                        self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=ce)
-                        ok = False
+                    while True:
+                        troubles, limits = self.gate.troubles, (self._image_limit, self.gw.lookup_limit)
+                        ok = self._try_chapter(chapter, folder)
+                        if ok or self.gate.troubles == troubles or net.online():
+                            break
+                        self._wait_for_net(limits)
                     if ok:
                         self.signals.chapter_ready.emit(str(folder))
                     if not ok and self.gate.troubles == troubles and self._is_typo(chapter, folder):
@@ -306,6 +299,38 @@ class _TaskRunner(QRunnable):
                 self._progress(force=True)
             except Exception:  # noqa: BLE001
                 pass
+
+    def _try_chapter(self, chapter, folder: Path) -> bool:
+        """單章失敗不拖垮整個任務，回傳有沒有抓齊。"""
+        try:
+            return self._fetch_chapter(chapter, folder)
+        except _Stopped:
+            raise
+        except Cancelled:
+            raise _Stopped from None
+        except SiteBusy as busy:
+            self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=busy)
+        except Exception as ce:  # noqa: BLE001
+            self.log.exception("章節處理失敗: %s", chapter.title)
+            self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=ce)
+        return False
+
+    def _wait_for_net(self, limits: tuple[int, int]) -> None:
+        """自己的網路斷了：等它回來。剛才因為連不上而調低的速度也還原。"""
+        t = self.task
+        t.say("網路斷了，回來會自己接著抓")
+        self._say("《{title}》網路斷了，先等著", title=t.title)
+        self._progress(force=True)
+        if not net.wait_back(t._cancel):
+            raise _Stopped
+        self._say("《{title}》網路回來了，接著抓", title=t.title)
+        self._image_limit, self.gw.lookup_limit = limits
+        self.gate.streak = 0
+        self.gw.reset_session()                     # 斷線前的連線多半已經沒用了
+        self.images.reset_sessions()
+        t.cur_done = t.cur_total = 0
+        t.say()
+        self._progress(force=True)
 
     def _is_typo(self, chapter, folder: Path) -> bool:
         """

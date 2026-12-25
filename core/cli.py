@@ -7,7 +7,7 @@ cli.py — 指令版：mangaget-cli download "漫畫名" 50-60 --wait
 權限也是同一份。能下指令的 AI 也叫得到這支程式，分不出打字的是人還是 AI，
 所以這裡沒有、也不可以加「允許」的指令，不然 AI 可以自己按同意。
 
-不載入 Qt。結束碼：0 做好了、1 做不到、2 指令寫錯、3 在等使用者允許、4 有幾話沒抓好
+不載入 Qt。結束碼：0 做好了、1 做不到、2 指令寫錯、3 在等使用者允許、4 有幾話沒抓好，或健檢有問題
 """
 
 from __future__ import annotations
@@ -29,10 +29,11 @@ OK, FAILED, USAGE, ASKING, PARTLY = range(5)
 # 短一點、好記的名字；沒列的把底線換成減號
 SHORT = {"list_shelf": "shelf", "get_manga": "show", "search_manga": "search", "get_status": "status", "check_new": "check",
          "manage_downloads": "tasks", "edit_shelf": "edit-shelf", "verify_chapters": "verify", "find_other_sites": "find-sites",
-         "use_other_site": "use-site", "rescan_sources": "rescan", "convert_cbz": "cbz", "delete_files": "delete",
+         "use_other_site": "use-site", "review_new": "review", "check_health": "doctor", "rescan_sources": "rescan", "convert_cbz": "cbz", "delete_files": "delete",
          "get_settings": "settings", "change_settings": "set", "manage_sites": "sites", "check_request": "request", "show_window": "open"}
 HELP = {"list_shelf": "看書架", "get_manga": "看一部漫畫：網站有幾話、還缺哪幾話", "search_manga": "上網搜尋", "get_status": "看下載進度",
         "check_new": "檢查書籤有沒有新話", "download": "下載指定的話", "download_new": "抓全部新話；加 --wait 會先檢查一次",
+        "review_new": "突然多出來、先沒抓的話：看、抓、或略過", "check_health": "健檢：看哪裡不對勁",
         "manage_downloads": "暫停、繼續、調順序、移除下載", "edit_shelf": "加入或移出書架、加書籤", "verify_chapters": "核對待核對的話有沒有缺頁",
         "find_other_sites": "找一部漫畫在哪些網站也有", "use_other_site": "幾話改從別的網站抓，或整部換過去", "rescan_sources": "整批重掃來源、分流",
         "convert_cbz": "轉成 CBZ", "delete_files": "把漫畫的檔案丟到資源回收筒", "get_settings": "看設定和網站清單", "change_settings": "改設定",
@@ -134,7 +135,7 @@ def _code(got: dict) -> int:
         return ASKING
     if got.get("status") in ("not_allowed", "expired", "failed", "nobody_signed_in"):
         return FAILED
-    if got.get("not_finished") or (got.get("cbz") or {}).get("failed"):
+    if got.get("problems") or got.get("not_finished") or (got.get("cbz") or {}).get("failed"):
         return PARTLY
     return OK
 

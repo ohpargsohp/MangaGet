@@ -7,6 +7,9 @@ UpdateChecker 背景執行緒，一部一部去讀章節清單，把結果用 si
 判斷方式：網址和話名都沒看過，才算新的。網站重傳舊的一話（網址變、話名沒變）
 或改話名（話名變、網址沒變）都不會誤報。「看過」只會增加不會減少，
 網站偶爾只回一半清單時，下次才不會把舊的話全部當成新的。
+
+一下子多得不對勁的（見 sudden.py）另外放在 held，不算新話，所以按鈕、AI、排程都不會自己去抓，
+等使用者看過再決定。網站自己改回來的話，下次檢查就會消失。
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import QThread, Signal
 
-from . import safe_json
+from . import net, safe_json, sudden
 from .chapters import newest_number, site_newest
 from .http_gateway import Cancelled, HttpGateway, HttpPolicy
 from .i18n import tr
@@ -30,6 +33,7 @@ from .parser_engine import Chapter, parse_chapter_list, typo_urls
 CHECK_EVERY = 6 * 3600        # 自動檢查的間隔（秒）
 SITE_PAUSE = 1.0              # 沒有另外設定時，同一個網站兩部之間隔幾秒
 SITE_GIVE_UP = 3              # 同一個網站連續失敗幾次，這一輪就不再問
+NET_WAIT = 600                # 檢查到一半網路斷了，最多等幾秒；還沒回來就留給下一輪
 
 
 def _key(url: str) -> str:
@@ -39,7 +43,8 @@ def _key(url: str) -> str:
 
 
 class UpdateBook:
-    """updates.json：{漫畫網址: {"urls": 看過的網址, "titles": 看過的話名, "new": 新的話, "checked": 時間, "error": 原因}}"""
+    """updates.json：{漫畫網址: {"urls": 看過的網址, "titles": 看過的話名, "new": 新的話,
+    "held": 先留著問的, "why": 為什麼要問, "checked": 時間, "good": 上次成功的時間, "error": 原因}}"""
 
     def __init__(self, path: Path, logger=None):
         self.path, self.log = Path(path), logger or (lambda m: None)
@@ -55,6 +60,25 @@ class UpdateBook:
     def new(self, url: str) -> list[Chapter]:
         return [Chapter(t, u) for t, u in self._books.get(url, {}).get("new", [])]
 
+    def held(self, url: str) -> list[Chapter]:
+        """多得不對勁、還沒問過使用者的。"""
+        return [Chapter(t, u) for t, u in self._books.get(url, {}).get("held", [])]
+
+    def why(self, url: str) -> str:
+        """為什麼先留著，給人看的（目前的語言）。"""
+        return tr("；").join(tr(text, **args) for text, args in self._books.get(url, {}).get("why", []))
+
+    def accept(self, url: str) -> None:
+        """使用者說真的是新的：跟其他新話一樣處理。"""
+        if book := self._books.get(url):
+            book.update(new=book.get("new", []) + book.get("held", []), held=[], why=[])
+
+    def dismiss(self, url: str) -> None:
+        """使用者說不是新的：當成看過，以後不再提。"""
+        if book := self._books.get(url):
+            self._remember(book, self.held(url))
+            book.update(held=[], why=[])
+
     def error(self, url: str) -> str:
         return self._books.get(url, {}).get("error", "")
 
@@ -65,15 +89,27 @@ class UpdateBook:
         """該自動檢查了嗎？電腦時間往回調過（上次檢查在未來）也算該檢查。"""
         return not 0 <= time.time() - self.checked(url) < CHECK_EVERY
 
-    def record(self, url: str, chapters: list[Chapter]) -> list[Chapter]:
-        """記下一次檢查結果，回傳新的話。第一次檢查沒有比較對象，只先記住目前有哪些話。"""
+    def record(self, url: str, chapters: list[Chapter], trust: bool = False) -> list[Chapter]:
+        """
+        記下一次檢查結果，回傳新的話。第一次檢查沒有比較對象，只先記住目前有哪些話。
+        trust：使用者自己換的網站，多很多話是正常的，不用懷疑。
+        """
         book = self._books.setdefault(url, {})
         if "urls" not in book:
             self._remember(book, chapters)
         urls, titles = set(book["urls"]), set(book["titles"])
         odd = typo_urls(chapters)               # 網站打錯號碼的多半沒有圖，不要當成新的一話
         fresh = [c for c in chapters if _key(c.url) not in urls and c.title not in titles and c.url not in odd]
-        book.update(new=[[c.title, c.url] for c in fresh], checked=time.time(), error="", fails=0)
+        now, waiting = time.time(), {_key(u) for _t, u in book.get("held", [])}
+        known = book.get("new", [])
+        arrived = [c for c in fresh if _key(c.url) not in waiting | {_key(u) for _t, u in known}]      # 這次才冒出來的
+        odd, why = sudden.judge(book["titles"] + [t for t, _u in known], arrived,
+                                (now - book.get("good", book.get("checked", now))) / 86400) if arrived and not trust else ([], [])
+        stop = waiting | {_key(c.url) for c in odd}
+        held = [c for c in fresh if _key(c.url) in stop]
+        fresh = [c for c in fresh if _key(c.url) not in stop]
+        book.update(new=[[c.title, c.url] for c in fresh], held=[[c.title, c.url] for c in held],
+                    why=[list(w) for w in why] or (book.get("why", []) if held else []), checked=now, good=now, error="", fails=0)
         return fresh
 
     def fail(self, url: str, reason: str) -> None:
@@ -89,13 +125,15 @@ class UpdateBook:
         """使用者打開了這部漫畫，目前列出的話都算看過。"""
         book = self._books.setdefault(url, {})
         self._remember(book, chapters)
-        book.update(new=[], checked=time.time(), error="", fails=0)
+        now = time.time()
+        book.update(new=[], held=[], why=[], checked=now, good=now, error="", fails=0)
 
     def took(self, url: str, chapters: list[Chapter]) -> None:
         """這幾話已經排進下載了，不用再提醒。其他新的話照樣留著。"""
         if book := self._books.get(url):
             keys = {_key(c.url) for c in chapters}
-            book["new"] = [n for n in book.get("new", []) if _key(n[1]) not in keys]
+            for field in ("new", "held"):
+                book[field] = [n for n in book.get(field, []) if _key(n[1]) not in keys]
             self._remember(book, chapters)
 
     def forget(self, url: str) -> dict | None:
@@ -124,7 +162,7 @@ class UpdateBook:
         reached = newest_number(have, top)
         fresh = [c for c in chapters if reached >= 0 and reached < newest_number([c.title]) <= top]
         self.seen(url, [c for c in chapters if c not in fresh])
-        self.record(url, chapters)
+        self.record(url, chapters, trust=True)
 
     def comic_of(self, chapter_url: str) -> str:
         """這一話是哪部漫畫的（只查看過的，不連網）；不知道回空字串。"""
@@ -154,6 +192,7 @@ class UpdateChecker(QThread):
         self.policy, self.log, self.gate_of = replace(policy, timeout=15.0, max_retry=2), logger, gate_of
         self._gws: dict[tuple, HttpGateway] = {}
         self._lock, self._done = threading.Lock(), 0
+        self.offline = False            # 網路斷太久，剩下的沒問
 
     def run(self) -> None:
         sites: dict[str, tuple] = {}
@@ -166,15 +205,15 @@ class UpdateChecker(QThread):
         for t in threads:
             t.join()
         for url in lost:
-            if not self.cancel.is_set():
+            if not self.cancel.is_set() and not self.offline:
                 self._step()
                 self.result.emit(url, None, tr("沒有對應的網站設定，或已停用"))
         for gw in self._gws.values():
             gw.close()
 
-    def _step(self) -> None:
+    def _step(self, more: int = 1) -> None:
         with self._lock:
-            self._done += 1
+            self._done += more
             n = self._done
         self.progress.emit(n, len(self.books))
 
@@ -185,9 +224,16 @@ class UpdateChecker(QThread):
         def one(url: str) -> bool:
             nonlocal fails
             self._step()
-            if fails >= SITE_GIVE_UP:
+            if fails >= SITE_GIVE_UP or self.offline:
                 return False                        # 網站大概掛了，別再敲門；下一輪再試
             chapters, reason = self._ask(cfg, url)
+            while chapters is None and not net.online():        # 是我們的網路斷了，不能怪網站
+                self._step(0)                       # 畫面改成「網路斷了」
+                if not net.wait_back(self.cancel, NET_WAIT):
+                    self.offline = True
+                    return False
+                self._step(0)
+                chapters, reason = self._ask(cfg, url)
             if not self.cancel.is_set():
                 fails = 0 if chapters else fails + 1
                 self.result.emit(url, chapters or None, reason)
@@ -202,11 +248,12 @@ class UpdateChecker(QThread):
                                           gate=self.gate_of(key) if self.gate_of else None)
         return self._gws[mine]
 
-    def _ask(self, cfg, url: str) -> tuple[list[Chapter], str]:
+    def _ask(self, cfg, url: str) -> tuple[list[Chapter] | None, str]:
+        """（章節, 原因）。連不上是 None；連得上、但是讀不到章節是空的。"""
         try:
             chapters = parse_chapter_list(self._gw(cfg.key), cfg, url).chapters
             return chapters, "" if chapters else tr("讀不到章節")
         except Cancelled:
             raise
         except Exception as exc:  # noqa: BLE001  一部失敗不影響其他部
-            return [], str(exc)[:200] or type(exc).__name__
+            return None, str(exc)[:200] or type(exc).__name__

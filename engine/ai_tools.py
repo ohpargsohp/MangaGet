@@ -15,7 +15,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
-from core import chapter_store
+from core import chapter_store, net
 from core.ai_desk import AiDesk
 from core.ai_port import AiPort, ToolError
 from core.ai_tools import ASK_WAIT, SHELF_MAX
@@ -24,7 +24,9 @@ from core.chapter_store import safe_name
 from core.chapters import holes, newest_number, spans
 from core.download_manager import TaskState
 from core.hanzi import fold
+from core.health import check
 from core.http_gateway import HttpGateway
+from core.i18n import tr
 from core.parser_engine import can_search, parse_chapter_list, reading_order, typo_urls
 from core.search import NOT_ALIKE, ask_site, is_searchable, rank
 from core.shelf import record_id
@@ -55,6 +57,10 @@ def _which(names: list[str], comic: str) -> dict | None:
         return None
     numbers, others = spans(names, comic)
     return _filled({"count": len(names), "numbers": numbers, "others": others[:SOME], "more_others": max(0, len(others) - SOME) or None})
+
+
+def _held(names: list[str], why: str, title: str) -> dict | None:
+    return {**_which(names, title), "why": why} if names else None
 
 
 def _texts(args: dict, key: str) -> list[str]:
@@ -102,6 +108,7 @@ class AiTools:
         self.ai = AiPort(self.base_dir, {
             "list_shelf": self._ai_shelf, "get_manga": self._ai_manga, "search_manga": self._ai_search, "get_status": self._ai_status,
             "check_new": self._ai_check, "download": self._ai_download, "download_new": self._ai_new,
+            "review_new": self._ai_review, "check_health": self._ai_health,
             "manage_downloads": self._ai_tasks, "edit_shelf": self._ai_edit, "check_request": self._ai_request, **self._ai_more()},
             logger=self._log, parent=self)
         self.desk.context, self.ai.told = lambda: self.ai.current, self.desk.told
@@ -131,15 +138,16 @@ class AiTools:
                 if want in fold(r.get("title", "")) and (show != "bookmarked" or self._bookmarked(url)):
                     folder, t = self._folder_of(r), self._task_for(r)
                     rows.append((r, folder, self._bookmarked(url), [c.title for c in self.updates.new(url)], self.updates.checked(url),
-                                 t if t is not None and t.state != TaskState.DONE else None, self.saved.get(folder)))
+                                 t if t is not None and t.state != TaskState.DONE else None, self.saved.get(folder),
+                                 [c.title for c in self.updates.held(url)], self.updates.why(url)))
             return rows
 
         def gaps(folder, title: str) -> str:
             return holes([f.name for f in chapter_store.chapter_folders(folder)], title)
         out = []
-        for r, folder, marked, fresh, checked, t, saved in self.ai.ui(look):
+        for r, folder, marked, fresh, checked, t, saved, held, why in self.ai.ui(look):
             done, other = saved or chapter_store.count_saved(folder)
-            if (show == "new" and not fresh) or (show == "unfinished" and not (t or other or not done)):
+            if (show == "new" and not fresh and not held) or (show == "unfinished" and not (t or other or not done)):
                 continue
             title = r.get("title", "")
             missing = gaps(folder, title) if show == "gaps" else ""
@@ -148,7 +156,7 @@ class AiTools:
             out.append((folder, _filled({
                 "id": record_id(r), "title": title, "site": r.get("site", ""), "downloaded_chapters": done,
                 "unverified_chapters": other or None, "missing_in_between": missing, "bookmarked": marked,
-                "new_chapters": _which(fresh, title), "checked_for_new": _clock(checked) if marked else "",
+                "new_chapters": _which(fresh, title), "held_back": _held(held, why, title), "checked_for_new": _clock(checked) if marked else "",
                 "download": f"{STATES[t.state]}, {t.ok_chapters}/{t.total_chapters}" if t else "",
                 "last_activity": r.get("time", "")[:10]})))
         page = out[offset:offset + limit]
@@ -303,6 +311,8 @@ class AiTools:
             step, total = self._check_step
             return {"downloads": rows[:SOME], "finished_downloads": len(ended),
                     **_filled({"more_downloads": max(0, len(rows) - SOME) or None, "finished": ended[-(SOME if only else 10):],
+                               "network": "Offline. Waiting downloads go on by themselves when the connection is back."
+                               if net.down.is_set() else "",
                                "no_such_tasks": [n for n in only or () if n not in {t.task_id for t in mine}], "sites_paused": held,
                                "checking_bookmarks": f"{step}/{total}" if self._checker is not None else "",
                                "cbz": self._ai_cbz_now(), "checking_pages": self._ai_verify_now() if self._verifying else None,
@@ -383,18 +393,55 @@ class AiTools:
                 want = {self._ai_find(i).get("url") for i in ids}
                 jobs = [j for j in jobs if j[2] in want]
             self.updates.save()
+            held = _filled({"held_back": [{"title": title, "count": len(c), "why": why} for title, c, _u, why in self._held_books()]})
+            if held:
+                held["note"] = "held_back chapters look wrong and were not downloaded. Tell the user, and see review_new."
             if not jobs:
                 self._refresh_bookmarks()
-                return {"status": "nothing_to_do", "next": "No known new chapters. check_new asks the sites again."}
+                return {"status": "nothing_to_do", "next": "No known new chapters. check_new asks the sites again.", **held}
             n = sum(len(j[1]) for j in jobs)
 
             def run() -> tuple:
                 tasks = self._grab(jobs)
-                return {"tasks": [{"task": t.task_id, "title": t.title, "chapters": t.total_chapters} for t in tasks]}, \
+                return {"tasks": [{"task": t.task_id, "title": t.title, "chapters": t.total_chapters} for t in tasks], **held}, \
                     lambda: [self.dl.remove(t) for t in tasks]
             return self.desk.act("download", who, run, "抓 {m} 部的新話，共 {n} 話",
                                  [f"{title} · {len(chapters)}" for title, chapters, *_ in jobs], n, m=len(jobs), n=n)
         return self.ai.ui(go)
+
+    def _ai_review(self, args: dict, who: str) -> dict:
+        action, ids = args.get("action"), _texts(args, "ids")
+        if action == "list":
+            if stop := self._ai_look(who, "看突然多出來的話"):
+                return stop
+            return self.ai.ui(lambda: {"manga": [{"id": url, "title": title, **_held([c.title for c in chapters], why, title)}
+                                                 for title, chapters, url, why in self._held_books()]})
+        if action not in ("accept", "dismiss") or not ids:
+            raise ToolError("Give an action (list, accept, dismiss), and ids for accept and dismiss.")
+
+        def go() -> dict:
+            want = {self._ai_find(i).get("url") for i in ids}
+            books = [b for b in self._held_books() if b[2] in want]
+            if not books:
+                return {"status": "nothing_to_do", "next": "Nothing is held back for these manga."}
+            n, urls = sum(len(b[1]) for b in books), [b[2] for b in books]
+            lines = [f"{title} · {len(chapters)} · {why}" for title, chapters, _u, why in books]
+            if action == "accept":
+                def run() -> tuple:
+                    tasks = self._take_held(urls)
+                    return {"tasks": [{"task": t.task_id, "title": t.title, "chapters": t.total_chapters} for t in tasks]}, \
+                        lambda: [self.dl.remove(t) for t in tasks]
+                return self.desk.confirm("download", who, run, "抓 {m} 部突然多出來的 {n} 話", lines, m=len(books), n=n)
+            return self.desk.act("shelf", who, lambda: ({"dismissed": n}, self._drop_held(urls)),
+                                 "略過 {m} 部突然多出來的 {n} 話", lines, m=len(books), n=n)
+        return self.ai.ui(go)
+
+    def _ai_health(self, _args: dict, who: str) -> dict:
+        if stop := self._ai_look(who, "健檢"):
+            return stop
+        found = check(self.ai.ui(self._health_facts))
+        return {"problems": sum(f.level != "ok" for f in found), "checks": [_filled({
+            "check": f.what, "level": f.level, "detail": tr(f.text, **f.args), "advice": tr(f.fix, **f.fix_args)}) for f in found]}
 
     # ---------- 任務 ----------
     def _ai_tasks(self, args: dict, who: str) -> dict:

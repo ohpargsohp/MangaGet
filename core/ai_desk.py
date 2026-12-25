@@ -162,6 +162,11 @@ class AiDesk(QObject):
             raise ToolError(r.result["error"])
         return r.answer()
 
+    def confirm(self, permit: str, who: str, run, text: str, lines=(), /, **args) -> dict:
+        """本來就是要人看過才算數的事：就算設成直接做，也一定問。"""
+        self.refuse(permit, who, text, **args)
+        return self._ask(Request(who, text, args, list(lines), run), permit).answer()
+
     # ---------- 申請 ----------
     def _ask(self, r: Request, permit: str) -> Request:
         call = self.context()

@@ -23,6 +23,8 @@ import gui.shelf_page  # noqa: E402
 gui.shelf_page.INTRO_DELAY = 10 ** 8                   # 不要自己去找說明，要測的時候再叫它
 import engine.base  # noqa: E402
 engine.base.CHECK_SECOND = 0.0                         # 檢查新話、重掃來源時不休息；要測的時候再改
+import core.net  # noqa: E402
+core.net.look = lambda: True                           # 測試時不要真的去看有沒有網路
 logging.getLogger("mangaget.fallback").addHandler(logging.NullHandler())      # 測試時不印日誌
 
 JPG = b"\xff\xd8\xff\xe0" + b"\x00\x10JFIF" + bytes(range(1, 200)) * 40 + b"\xff\xd9"

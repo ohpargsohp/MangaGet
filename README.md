@@ -6,7 +6,7 @@ Tell Claude or Antigravity "get the chapters I'm missing", the way you'd say it 
 
 **The app comes in English, but the manga itself is in Chinese.**
 
-- **Made for AI to use**: Instead of making AI look at the screen and click, MangaGet gives it 20 ready-made actions. Faster, and no misclicks
+- **Made for AI to use**: Instead of making AI look at the screen and click, MangaGet gives it 22 ready-made actions. Faster, and no misclicks
 - **One-click connection**: MCP is built into the app. Nothing else to install, no keys to apply for
 - **You set the limits**: Off, Ask me, or Allow, for each kind of action, with a log of everything it did
 - **No window needed**: When the AI calls, it does the work in the background instead of popping up in front of you. Open it when you want to look
@@ -42,6 +42,7 @@ You can also say:
 - "Rescan sources for my whole shelf. Should anything move?" It tells you what it would move first, and moves only when you agree
 - "Turn the whole thing into CBZ for my tablet."
 - "Check whether the unconfirmed chapters on my shelf have pages missing."
+- "MangaGet is acting up. What's wrong?" It runs a health check and tells you what to do
 
 ---
 
@@ -70,6 +71,7 @@ Most apps are made for people to look at and click, which is hard going for an A
 | Downloads take longer than an AI can wait | Returns a task number right away and keeps working. Later it can ask which chapters failed, and why |
 | It can mishear you or get ahead of itself | Permissions come first, big downloads ask you, and mistakes can be undone |
 | Several AI apps can get in each other's way | Only one MangaGet does the work, and everyone shares its queue |
+| It sees "120 new chapters" and gets them all | Anything that looks wrong is held back until you say yes |
 | It never gets tired of hitting a site | It waits and rests like anyone else. AI gets no special treatment |
 
 ---
@@ -107,7 +109,7 @@ MangaGet doesn't have to be open. When the AI needs it, it works in the backgrou
 - **Off by default**: No AI gets in until you turn it on, and the door only opens to your own computer.
 
 <details>
-<summary><b>The 20 tools an AI gets</b></summary>
+<summary><b>The 22 tools an AI gets</b></summary>
 
 <br>
 
@@ -118,6 +120,8 @@ MangaGet doesn't have to be open. When the AI needs it, it works in the backgrou
 | `search_manga` | Search four sites at once, in both Chinese scripts | Look |
 | `get_status` | See progress, which chapters failed and why, and busy sites | Look |
 | `check_new` | Check bookmarks for new chapters | Look |
+| `review_new` | See, download, or skip extra chapters that were held back | Look; downloading always asks you; skipping needs Shelf and bookmarks |
+| `check_health` | Find out what's wrong and what to do about it | Look |
 | `find_other_sites` | See which other sites have a manga, and which chapters | Look |
 | `get_settings` | See the settings and the list of sites | Look |
 | `download` | Get certain chapters, or the missing ones | Download |
@@ -163,7 +167,9 @@ A smart AI is no use with a poor tool. MangaGet could already do all of this, an
 - **Always the latest**: Type a title, and MangaGet compares four sites and uses one with the latest chapters.
 - **Missing pages fixed**: Every page is checked, and you can close the app halfway and pick up later.
 - **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf.
-- **New chapter alerts**: New chapters show up on the cover, and one click gets them all.
+- **New chapter alerts**: New chapters show up on the cover, and one click gets them all. If there are suspiciously many, it asks you first.
+- **Survives a dropped connection**: Downloads wait while you're offline, then carry on from the same chapter.
+- **Finds its own problems**: **Health check** in **Settings** looks over your disk, connection, sites, and schedule in seconds.
 - **Ready for your tablet**: Save chapters as CBZ files too. Your images stay untouched.
 
 <sub>The titles and covers in the pictures are made up.</sub>
@@ -208,7 +214,7 @@ When there's a new version, an **Update** button appears on the left. One click 
 v28 and earlier don't have this button. Close MangaGet and copy the new files over your folder once.
 
 **Does it collect my data?**<br>
-No. There is no account, and your shelf and history stay on your computer. MangaGet connects only to the manga sites, and asks GitHub at most once a day whether there is a new version. You can turn that off.<br>If you connect an AI app, whatever it looks up, such as the manga on your shelf, goes to the company behind that AI, just as if you had typed it in.
+No. There is no account, and your shelf and history stay on your computer. MangaGet normally connects only to the manga sites, and asks GitHub at most once a day whether there is a new version. You can turn that off.<br>When a download fails, or you run a health check, it opens a connection to a Microsoft, GitHub, or 1.1.1.1 server to see whether you're offline. It sends no data.<br>If you connect an AI app, whatever it looks up, such as the manga on your shelf, goes to the company behind that AI, just as if you had typed it in.
 
 **Does using AI cost extra?**<br>
 MangaGet is free. Whether the AI app costs money, and how much you can use it, depends on the one you choose.
@@ -263,6 +269,7 @@ python main.py
 
 - **8comic parsing**: Written from scratch, with reference to [WLComics](https://github.com/WebberLai/WLComics), [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **DM5 parsing**: Getting a whole chapter's images at once follows [ComicCrawler](https://github.com/eight04/ComicCrawler). Reading images directly from the chapter page, and the cover location, follow [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
+- **Holding back suspicious new chapters, waiting while offline, health check**: Ideas from [MeManga](https://github.com/meellm/MeManga). The code is our own
 - **CBZ book details**: Uses the `ComicInfo.xml` format, which originated with ComicRack
 - **MCP**: Written from the public [Model Context Protocol](https://modelcontextprotocol.io/) specification, with no one else's package in the app. Tested with the official [Python SDK](https://github.com/modelcontextprotocol/python-sdk) as the client
 - **Simplified/Traditional tables**: Based on [OpenCC](https://github.com/BYVoid/OpenCC) (Apache License 2.0)

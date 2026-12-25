@@ -166,6 +166,10 @@ QProgressBar#big::chunk { border-radius: 4px; }
 #status[tone="ok"], #muted[tone="ok"] { color: %(ok)s; }
 #status[tone="warn"], #muted[tone="warn"] { color: %(warn)s; }
 #status[tone="bad"], #muted[tone="bad"] { color: %(bad)s; }
+#mark { font-size: 17px; font-weight: 700; }
+#mark[tone="ok"] { color: %(ok)s; }
+#mark[tone="warn"] { color: %(warn)s; }
+#mark[tone="bad"] { color: %(bad)s; }
 #toast { background: #20242c; border: 1px solid #454d5b; border-radius: 12px; }
 #toast QLabel { color: #ffffff; }
 #toast QPushButton#toastBtn { background: transparent; color: #7cc4f2; font-weight: 700; padding: 6px 12px; }

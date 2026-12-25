@@ -20,6 +20,13 @@ NAME = "mangaget"
 _BLOCK = re.compile(r"(?ms)^[ \t]*\[mcp_servers\.(?:mangaget|\"mangaget\"|'mangaget')(?:\.[^\]\n]*)?\][^\n]*\n?.*?(?=^[ \t]*\[|\Z)")
 
 
+def command() -> list[str]:
+    """AI 程式要怎麼叫起這一份 MangaGet。"""
+    if getattr(sys, "frozen", False):
+        return [str(Path(sys.executable)), "--mcp"]
+    return [sys.executable, str(Path(__file__).resolve().parent.parent / "main.py"), "--mcp"]
+
+
 class Unreadable(Exception):
     """設定檔看不懂或寫不進去，沒有動它。"""
 

@@ -15,12 +15,14 @@ from __future__ import annotations
 import time
 from dataclasses import asdict, replace
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from PySide6.QtCore import Qt, QThread
 
 from core import chapter_store, safe_json, task_store
 from core.chapter_store import safe_name
 from core.download_manager import DownloadManager, DownloadTask, SiteSpeed, TaskState, group_of
+from core.health import Facts
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import tr
 from core.intros import IntroBook
@@ -28,7 +30,7 @@ from core.json_store import JsonListStore
 from core.parser_engine import Chapter, reading_order
 from core.planner import Pace
 from core.shelf import Shelf, record_id
-from core.site_registry import SiteRegistry
+from core.site_registry import SiteRegistry, site_domain
 from core.sources import SourceBook
 from core.trash import to_trash
 from core.updates import UpdateBook, UpdateChecker
@@ -395,7 +397,10 @@ class Engine:
             self.updates.fail(url, reason)
             self._log(tr("《{title}》檢查更新失敗: {reason}", title=rec.get("title", ""), reason=reason))
         else:
+            before = len(self.updates.held(url))
             fresh = self.updates.record(url, chapters)
+            if (held := len(self.updates.held(url))) > before:
+                self._log(tr("《{title}》多出來的 {n} 話不太對勁，先不抓：{why}", title=rec.get("title", ""), n=held, why=self.updates.why(url)))
             if fresh:
                 self._log(tr("《{title}》有 {n} 話新的: {names}", title=rec.get("title", ""), n=len(fresh),
                              names=[c.title for c in fresh[:10]]))
@@ -403,7 +408,9 @@ class Engine:
 
     def _on_check_finished(self) -> None:
         self._checker.wait()        # finished 發出時執行緒還在收尾，這時丟掉物件 Qt 會直接 abort
-        self._checker = None
+        offline, self._checker = self._checker.offline, None
+        if offline:
+            self._tell("網路斷了，書籤還沒檢查完。網路回來後會再檢查")
         self.updates.save()
         self._refresh_bookmarks()
 
@@ -422,20 +429,48 @@ class Engine:
             if left:
                 jobs.append((rec["title"], left, url, cfg, folder))
             else:
-                self.updates.seen(url, fresh)       # 已經用別的方式抓好了，不用再提醒
+                self.updates.took(url, fresh)       # 已經用別的方式抓好了，不用再提醒
         return jobs
 
     def _grab(self, jobs: list[tuple]) -> list[DownloadTask]:
         tasks = []
         with self.dl.batch():
             for title, chapters, url, cfg, folder in jobs:
-                self.updates.seen(url, self.updates.new(url))
+                self.updates.took(url, self.updates.new(url))
                 if self._settings.get("oldest_first", True):
                     chapters = reading_order(chapters)
                 tasks.append(self._enqueue(cfg, self._new_record(title, url, cfg), chapters, folder))
         self.updates.save()
         self._refresh_lists()
         return tasks
+
+    # ---------- 多得不對勁的新話 ----------
+    def _held_books(self) -> list[tuple]:
+        """要請使用者看一下的：[(名稱, 話, 網址, 為什麼)]。"""
+        return [(b.get("title", ""), held, b["url"], self.updates.why(b["url"]))
+                for b in self.bookmarks.all() if b.get("url") and (held := self.updates.held(b["url"]))]
+
+    def _take_held(self, urls) -> list[DownloadTask]:
+        """使用者說是新的：開始抓。"""
+        for url in urls:
+            self.updates.accept(url)
+        return self._grab([j for j in self._new_jobs() if j[2] in set(urls)])
+
+    def _drop_held(self, urls):
+        """使用者說不是新的：以後不再提。回傳復原。"""
+        before = {u: self.updates.snapshot(u) for u in urls}
+        for url in urls:
+            self.updates.dismiss(url)
+
+        def undo() -> None:
+            for url, book in before.items():
+                if self.updates.snapshot(url) is not None:      # 這段時間被移除書籤的，不要又冒出來
+                    self.updates.put_back(url, book)
+            self.updates.save()
+            self._refresh_bookmarks()
+        self.updates.save()
+        self._refresh_bookmarks()
+        return undo
 
     def _set_followed(self, rec: dict, on: bool) -> None:
         """從書架加入或移除書籤。加入時還沒讀過章節，第一次檢查會先記住目前有哪些話。"""
@@ -452,6 +487,29 @@ class Engine:
     def _task_for(self, rec: dict):
         """這部漫畫最近的一個任務（沒有就 None）。"""
         return next((t for t in reversed(self.dl.tasks) if t.source_url and t.source_url == rec.get("url")), None)
+
+    # ---------- 健檢 ----------
+    def _health_facts(self) -> Facts:
+        """主執行緒用：把狀況抄一份，交給 core/health.py 在背景慢慢看。"""
+        marks: dict[str, list[bool]] = {}
+        hosts: dict[str, str] = {}                  # 書架上真的在用的網址最準，設定檔裡的不一定是現在的
+        for r in self.shelf.all():
+            if r.get("url") and (cfg := self.registry.resolve(r["url"])):
+                u = urlsplit(r["url"])
+                hosts.setdefault(cfg.key, f"{u.scheme}://{u.netloc}")
+        for b in self.bookmarks.all():
+            if cfg := self.registry.resolve(b.get("url", "")):
+                marks.setdefault(cfg.key, []).append(bool(self.updates.error(b["url"])))
+        ended = (TaskState.PARTIAL, TaskState.ERROR)
+        return Facts(
+            base=self.base_dir, root=self.download_root, cbz_root=self._cbz_root(),
+            folders=[(r.get("title", ""), Path(r["path"])) for r in self.shelf.all() if r.get("path")],
+            sites=[(c.name, hosts.get(c.key) or c.base_url or site_domain(c), len(marks.get(c.key, ())), sum(marks.get(c.key, ())))
+                   for c in self.registry.all_sites() if c.enabled],
+            unfinished=sum(t._submitted for t in self.dl.tasks),
+            failed=[tr("{title}（{reason}）", title=t.title, reason=t.text()) for t in self.dl.tasks if t.state in ended and not t._submitted],
+            held=[title for title, *_ in self._held_books()],
+            ai_on=self._ai_on(), ai_open=self.ai.is_open, waiting=len(self.desk.waiting()))
 
     # ---------- 換網站 ----------
     def _move_source(self, rec: dict, picked: dict):

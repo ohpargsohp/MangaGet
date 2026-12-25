@@ -107,6 +107,18 @@ To go faster or gentler, open **Settings** and adjust each site on its own card:
 
 To turn off automatic checks, go to **Settings**.
 
+### When Too Many Chapters Appear at Once
+
+When a site is rebuilt, it often renames and moves every chapter, so it looks as if more than a hundred new ones came out. Downloading them would fetch the whole manga again. MangaGet holds chapters back in these cases:
+
+- **Old numbers again**: Several chapters repeat numbers you already have, under new names and addresses.
+- **A big jump**: Chapter 148 comes right after chapter 120.
+- **Too many at once**: More than 10 appear within a few days of the last check. The longer since the last check, the more are allowed, 3 per day.
+
+A notice appears at the top of the **Bookmarks** page. Click **Review**, then **They're new, download** or **Not new, skip**. If you aren't sure, cancel and open the manga to see its chapters. Skipping can be undone.
+
+**Get All New**, AI, and scheduled downloads never touch held chapters. Normal new chapters still download. If the site goes back to its old list, the notice disappears by itself.
+
 ## CBZ Files for Your Tablet
 
 CBZ is the format most comic readers open, one file per chapter. MangaGet saves an **extra copy**. Your images are never changed or recompressed, but the copy does take up space.
@@ -159,7 +171,7 @@ MangaGet doesn't have to be open:
 
 ### What It Can Do
 
-- **Look**: Search, see your shelf, find skipped chapters, check bookmarks for new chapters, and see downloads, including which chapters failed and why.
+- **Look**: Search, see your shelf, find skipped chapters, check bookmarks for new chapters, and see downloads, including which chapters failed and why. If something seems wrong, ask it for a health check.
 - **Download**: Get the chapters you name, the ones you're missing, or everything new, and check unconfirmed chapters. It never downloads what you already have.
 - **Manage downloads**: Pause, resume, reorder, and remove.
 - **Shelf and bookmarks**: Add, remove, and follow.
@@ -183,6 +195,7 @@ MangaGet doesn't have to be open:
 - **Deleting files and managing sites** are always asked in MangaGet's own window, never through the AI app.
 - **To keep every question in MangaGet**: Turn off **Ask me inside the AI app**.
 - **When Look is set to Ask me**, each AI app asks once, until you close MangaGet.
+- **Chapters that were held back always ask before downloading**, even when Download is set to Allow.
 - **Very large downloads still ask**: The limit is 200 chapters. You can change it or turn it off. Deleting more than 5 manga at once also asks.
 - **Allow everything**: Sets everything to Allow, **including deleting files**, and removes the limits.
 - **Only you can change this page.** It only covers MangaGet, though. If an AI can already control your computer, for example by running commands, it can still touch your files another way, and MangaGet can't stop that.
@@ -196,12 +209,14 @@ mangaget-cli shelf --show new                     See what has new chapters
 mangaget-cli download "星塵便利店" 50-60 --wait     Download, and wait for the result
 mangaget-cli download-new --wait                  Check bookmarks and get everything new
 mangaget-cli rescan start --plan balanced --wait  Rescan the shelf and see how to balance downloads
+mangaget-cli review list                          See extra chapters that were held back
+mangaget-cli doctor                               Health check: see what is wrong
 mangaget-cli --help                               All commands
 ```
 
 - **Titles** must match the one on your shelf, in either Chinese script.
 - **For programs**: Add `--json`.
-- **Exit codes**: 0 done, 1 failed, 2 wrong command, 3 waiting for you, 4 some chapters failed.
+- **Exit codes**: 0 done, 1 failed, 2 wrong command, 3 waiting for you, 4 some chapters failed or the health check found something.
 - **Permissions are the same as for AI.** Anything that asks first still needs your click in the MangaGet window. There is no command for allowing things, because an AI that can run commands could use it, too.
 
 **Get new chapters every day**: Paste this line into a terminal, with the path to your own MangaGet folder. Every day at 2 AM it checks your bookmarks and gets what's new.
@@ -217,6 +232,8 @@ The computer has to be on and you have to be signed in (locked is fine). A small
 The log is at the bottom of the same page: when, which AI, and what it did. **Undo** appears where it's possible, until you close MangaGet.
 
 ## Troubleshooting
+
+**Start with a health check**: Open **Settings** and click **Check now**. In a few seconds it looks at your data files, disk space, connection, whether each site can be reached, incomplete downloads, CBZ, AI, and scheduled tasks. Problems come first, each with what to do. It changes nothing and reads no pages from the sites. To ask someone for help, click **Copy results**, and look over the titles and paths in it before you paste.
 
 - **The AI can't find MangaGet**: Check that the switch at the top of the **AI** page is on, then quit the AI app completely and open it again.
 - **It stopped working after you moved the MangaGet folder**: On the **AI** page, click **Use this one** next to that app.
@@ -238,6 +255,7 @@ The log is at the bottom of the same page: when, which AI, and what it did. **Un
 - **If you want to know your version**: Look at the bottom of the sidebar, or **Version** in **Settings**.
 - **If you report a problem**: Attach both `mangaget.log` and `mangaget_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
 - **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
+- **If a task says it's offline**: It's your connection, not the site. Leave it alone and it carries on from the same chapter when you're back online.
 - **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Get missing pages** on that row later and it continues with what is left.
 - **If you want to turn a site off for a while**: On the **Settings** page, use the switch on that site's card.
 - **If downloads start failing**: On the **Settings** page, lower **Images at once** and raise **Rest per chapter** for that site. Going too fast can get you blocked temporarily.

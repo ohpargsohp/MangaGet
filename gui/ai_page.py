@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import sys
 import time
-from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
@@ -217,9 +215,7 @@ class AiPage:
 
     # ---------- 接上 AI 程式 ----------
     def _ai_command(self) -> list[str]:
-        if getattr(sys, "frozen", False):
-            return [str(Path(sys.executable)), "--mcp"]
-        return [sys.executable, str(Path(__file__).resolve().parent.parent / "main.py"), "--mcp"]
+        return ai_apps.command()
 
     def _ai_show_apps(self) -> None:
         _empty(self.app_rows)

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from core import chapter_store, updater
+from core import chapter_store, net, updater
 from core.chapter_store import safe_name
 from core.download_manager import TaskState
 from core.i18n import LANGUAGES, language, tr
@@ -31,6 +31,7 @@ from gui.ai_page import AiPage
 from gui import lang, theme
 from gui.cbz_page import CbzPage
 from gui.covers import CoverStore
+from gui.odd_dialog import OddDialog
 from gui.parse_thread import ParseThread
 from gui.search_page import SearchPage, looks_like_url
 from gui.settings_pages import SettingsPages
@@ -518,6 +519,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         if not self._bookmarked(self._current_url):
             return
         fresh = {c.url for c in self.updates.new(self._current_url)}
+        held = len(self.updates.held(self._current_url))
         self.updates.seen(self._current_url, chapters)
         self.updates.save()
         self._refresh_bookmarks()
@@ -528,6 +530,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
                 it.setSelected(True)
             self.chapter_grid.scrollToItem(picks[0])
             self.info_label.setText(self.info_label.text() + tr("　新的 {n} 話已幫你選好", n=len(picks)))
+        if held:
+            self.info_label.setText(self.info_label.text() + tr("　突然多出來的 {n} 話沒有幫你選，要抓的話自己點", n=held))
 
     def _chapter_items(self):
         return [self.chapter_grid.item(i) for i in range(self.chapter_grid.count())]
@@ -921,19 +925,36 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
     def _build_bookmarks_page(self) -> QWidget:
         self.bookmarks_wall = self._wall(
             "還沒有書籤。\n讀取漫畫後按「加入書籤」，有新的一話就會在這裡標出來。",
-            lambda rec: [("移除書籤", self._on_bookmark_delete), ("換網站追…", lambda: self._switch_source(rec))])
+            lambda rec: [*([("看突然多出來的話…", lambda: self._on_look_odd(rec["url"]))] if self.updates.held(rec["url"]) else []),
+                         ("移除書籤", self._on_bookmark_delete), ("換網站追…", lambda: self._switch_source(rec))])
         self.scan_btn = button("重掃來源", lambda: self._rescan([self.shelf.get(b["url"]) or b for b in self.bookmarks.all()]),
                                name="text")
         self.check_btn = button("檢查更新", self._on_check_clicked)
         self.grab_btn = button("抓全部新話", self._on_grab_new, name="primary")
         page, self.bookmark_hint = self._build_wall_page(
             "書籤", self.bookmarks_wall, self.scan_btn, self.check_btn, self.grab_btn)
+        self.odd_bar = QFrame()
+        self.odd_bar.setObjectName("card")
+        h = QHBoxLayout(self.odd_bar)
+        h.setContentsMargins(18, 6, 8, 6)
+        self.odd_label = ElidedLabel("")
+        h.addWidget(self.odd_label, 1)
+        h.addWidget(button("看一下", self._on_look_odd, name="soft"))
+        self.odd_bar.hide()
+        wrap = QHBoxLayout()
+        wrap.setContentsMargins(10, 0, EDGE, 0)
+        wrap.addWidget(self.odd_bar)
+        page.layout().insertLayout(1, wrap)
         return page
 
     def _refresh_bookmarks(self):
-        """有新話的排前面，其餘維持加入順序。"""
-        records = sorted(self.bookmarks.all(), key=lambda r: not self.updates.new(r.get("url", "")))
+        """要使用者看一下的最前面，再來是有新話的，其餘維持加入順序。"""
+        records = sorted(self.bookmarks.all(), key=lambda r: (not self.updates.held(r.get("url", "")), not self.updates.new(r.get("url", ""))))
         self.bookmarks_wall.fill(records, self._bookmark_note, self._bookmark_new, self._shelf_progress)
+        held = self._held_books()
+        self.odd_bar.setVisible(bool(held))
+        if held:
+            put(self.odd_label, "{n} 部突然多了很多話，看起來不對勁，先沒有抓", n=len(held))
         self._refresh_shelf()
         self._refresh_bookmark_status()
 
@@ -945,6 +966,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         fresh = self.updates.new(url)
         if fresh:
             return tr("新：{title}", title=fresh[0].title)
+        if held := self.updates.held(url):
+            return tr("多出 {n} 話，先沒有抓", n=len(held))
         if self.updates.error(url):
             n = self.updates.fails(url)
             return tr("連續 {n} 次檢查失敗，可以換網站", n=n) if n >= 3 else tr("上次檢查失敗")
@@ -957,7 +980,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         busy = self._checker is not None
         self._check_step = (step, total) if busy else (0, 0)
         if busy:
-            text = tr("正在檢查 {step} / {total}", step=step, total=total) if total else tr("正在檢查…")
+            text = tr("網路斷了，回來會接著檢查") if net.down.is_set() else \
+                tr("正在檢查 {step} / {total}", step=step, total=total) if total else tr("正在檢查…")
         elif records and (last := max(self.updates.checked(r.get("url", "")) for r in records)):
             text += tr("　{time} 檢查過", time=time.strftime("%m-%d %H:%M", time.localtime(last)))
         self.bookmark_hint.set_full(text)
@@ -966,7 +990,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         put(self.check_btn, "停止檢查" if busy else "檢查更新")
         self.check_btn.setEnabled(not self._checker.cancel.is_set() if busy else bool(records))
         if hasattr(self, "nav"):
-            self._set_nav(PAGE_BOOKMARKS, n)
+            self._set_nav(PAGE_BOOKMARKS, sum(1 for r in records if self._bookmark_new(r) or self.updates.held(r.get("url", ""))))
 
     # ---------- 檢查書籤更新 ----------
     def _on_check_clicked(self) -> None:
@@ -975,6 +999,18 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
             self._refresh_bookmark_status()
         else:
             self._start_check([r["url"] for r in self.bookmarks.all() if r.get("url")])
+
+    # ---------- 突然多出來的話 ----------
+    def _on_look_odd(self, url: str = "") -> None:
+        dlg = OddDialog(self, self._held_books(), url)
+        if dlg.exec():
+            urls = [b[2] for b in dlg.chosen()]
+            if dlg.answer == "take":
+                self._take_held(urls)
+                self._go(PAGE_TASKS)
+            else:
+                self._tell("已略過 {n} 部突然多出來的話", self._drop_held(urls), n=len(urls))
+        dlg.deleteLater()
 
     # ---------- 抓全部新話 ----------
     def _on_grab_new(self) -> None:

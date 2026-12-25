@@ -13,6 +13,7 @@ from core.i18n import tr
 from core.parser_engine import has_parallel_lookup
 from core.site_registry import SiteConfig, site_domain
 from gui import theme
+from gui.health_dialog import HealthDialog
 from gui.site_editor import SiteEditor
 from gui.widgets import EDGE, ElidedLabel, Toggle, UrlBar, button, choices, label, put, scroll_area, stepper
 
@@ -86,6 +87,8 @@ class SettingsPages:
                     self._settings.get("theme", "system"), self._set_theme))
         row("自動檢查 MangaGet 新版", "每天最多問 GitHub 一次。有新版只會提醒，按了「更新」才會下載。",
             Toggle(bool(self._settings.get("version_check", True)), self._set_version_check, "自動檢查 MangaGet 新版"))
+        row("健檢", "檢查資料、硬碟空間、網路、各網站、AI 和排程，看哪裡不對勁，並告訴你怎麼辦。",
+            button("開始健檢", self._on_health))
         self.version_hint = _note("")
         self.version_btn = button("", self._on_version_clicked)
         row("版本", self.version_hint, self.version_btn, last=True)
@@ -130,6 +133,11 @@ class SettingsPages:
         v.addLayout(self.speed_grid)
         v.addStretch()
         return w
+
+    def _on_health(self) -> None:
+        dlg = HealthDialog(self)
+        dlg.exec()
+        dlg.deleteLater()
 
     def _refresh_speed_cards(self) -> None:
         """一個網站一張卡：開關、速度、休息都在這裡調。"""
