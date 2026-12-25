@@ -269,6 +269,13 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 
 ## 讓 AI 使用（MCP，v31 起）
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="agent-tw-dark.svg">
+  <img src="agent-tw.svg" alt="架構圖：你開口，AI 程式透過 MCP 叫工具，先過權限，再由 MangaGet 動手，結果回報給 AI" width="960">
+</picture>
+
+程式之間實際怎麼接：
+
 ```
 AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ──127.0.0.1──▶ 開著的視窗 ──▶ AiDesk 准不准 ──▶ 跟按鈕同一套的方法
          （MCP，一行一個 JSON）   （沒有畫面，只傳話）    （一次性通關碼）

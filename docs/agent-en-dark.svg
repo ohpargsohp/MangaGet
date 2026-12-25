@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 586" width="960" height="586" role="img" aria-label="MangaGet architecture: you ask, an AI app plans the steps and calls MangaGet's tools over MCP. Your permissions come first, then MangaGet queues, schedules, downloads, and checks, and reports back to the AI. You can also click the buttons yourself and take the same path" font-family="'Segoe UI','Microsoft JhengHei UI','PingFang TC','Noto Sans CJK TC','Noto Sans TC',Helvetica,Arial,sans-serif">
+<title>MangaGet architecture: you ask, an AI app plans the steps and calls MangaGet's tools over MCP. Your permissions come first, then MangaGet queues, schedules, downloads, and checks, and reports back to the AI. You can also click the buttons yourself and take the same path</title><defs><marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#74d3a4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="585" rx="14" fill="#15181d" stroke="#363d49"/>
+<rect x="18" y="18" width="190" height="178" rx="12" fill="#1e222a" stroke="#363d49"/>
+<text x="36" y="48" font-size="18" fill="#e8ecf1" font-weight="700" text-anchor="start">You</text>
+<text x="36" y="67" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">Just ask</text>
+<rect x="32" y="84" width="162" height="72" rx="10" fill="#1c3c53"/>
+<text x="46" y="114" font-size="14.5" fill="#e8ecf1" font-weight="600" text-anchor="start">“Get the chapters</text>
+<text x="46" y="137" font-size="14.5" fill="#e8ecf1" font-weight="600" text-anchor="start">I&#x27;m missing”</text>
+<path d="M216 98H254" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<path d="M254 124H216" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="262" y="18" width="322" height="178" rx="12" fill="#1e222a" stroke="#63b7ee"/>
+<text x="280" y="48" font-size="18" fill="#e8ecf1" font-weight="700" text-anchor="start">AI app</text>
+<text x="280" y="67" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">The brain: plans and calls tools</text>
+<rect x="280" y="84" width="112" height="30" rx="15" fill="#1c3c53"/>
+<text x="336.0" y="103.5" font-size="12" fill="#e8ecf1" font-weight="600" text-anchor="middle">Claude Desktop</text>
+<rect x="397" y="84" width="92" height="30" rx="15" fill="#1c3c53"/>
+<text x="443.0" y="103.5" font-size="12" fill="#e8ecf1" font-weight="600" text-anchor="middle">Antigravity</text>
+<rect x="494" y="84" width="74" height="30" rx="15" fill="#1c3c53"/>
+<text x="531.0" y="103.5" font-size="12" fill="#e8ecf1" font-weight="600" text-anchor="middle">ChatGPT</text>
+<rect x="280" y="136" width="84" height="36" rx="8" fill="#2a303a"/>
+<text x="322.0" y="158.5" font-size="12.5" fill="#e8ecf1" font-weight="600" text-anchor="middle">Read shelf</text>
+<path d="M368 154H377" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="381" y="136" width="84" height="36" rx="8" fill="#2a303a"/>
+<text x="423.0" y="158.5" font-size="12.5" fill="#e8ecf1" font-weight="600" text-anchor="middle">Find gaps</text>
+<path d="M469 154H478" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="482" y="136" width="84" height="36" rx="8" fill="#2a303a"/>
+<text x="524.0" y="158.5" font-size="12.5" fill="#e8ecf1" font-weight="600" text-anchor="middle">Queue</text>
+<path d="M592 98H646" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<text x="619" y="88" font-size="12.5" fill="#63b7ee" font-weight="700" text-anchor="middle">MCP</text>
+<path d="M646 124H592" fill="none" stroke="#74d3a4" stroke-width="2" stroke-linecap="round" marker-end="url(#g)"/>
+<text x="619" y="145" font-size="11.5" fill="#74d3a4" font-weight="600" text-anchor="middle">Result</text>
+<rect x="654" y="18" width="288" height="178" rx="12" fill="#1e222a" stroke="#74d3a4"/>
+<text x="672" y="48" font-size="17" fill="#e8ecf1" font-weight="700" text-anchor="start">Your permissions</text>
+<text x="926" y="47" font-size="12" fill="#a3aebc" font-weight="400" text-anchor="end">AI can&#x27;t edit</text>
+<rect x="668" y="64" width="260" height="35" rx="8" fill="#2a303a"/>
+<text x="682" y="86.5" font-size="13.5" fill="#a3aebc" font-weight="700" text-anchor="start">Off</text>
+<text x="916" y="86.5" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="end">Blocked</text>
+<rect x="668" y="106" width="260" height="35" rx="8" fill="#173a2a"/>
+<text x="682" y="128.5" font-size="13.5" fill="#74d3a4" font-weight="700" text-anchor="start">Ask me</text>
+<text x="916" y="128.5" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="end">Waits for your click</text>
+<rect x="668" y="148" width="260" height="35" rx="8" fill="#173a2a"/>
+<text x="682" y="170.5" font-size="13.5" fill="#74d3a4" font-weight="700" text-anchor="start">Allow</text>
+<text x="916" y="170.5" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="end">Done, then logged</text>
+<path d="M798 202V232" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<path d="M113 202V232" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<text x="130" y="222" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">No AI? Click the buttons yourself. Same path</text>
+<rect x="18" y="238" width="924" height="246" rx="14" fill="#1e222a" stroke="#363d49"/>
+<text x="36" y="270" font-size="18" fill="#e8ecf1" font-weight="700" text-anchor="start">MangaGet</text>
+<text x="136" y="270" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">the tool that does the work</text>
+<rect x="34" y="288" width="142" height="180" rx="10" fill="#1c3c53"/>
+<circle cx="56" cy="312" r="11" fill="#63b7ee"/>
+<text x="56" y="316.5" font-size="12.5" fill="#0a1a27" font-weight="700" text-anchor="middle">1</text>
+<text x="74" y="311" font-size="14.5" fill="#e8ecf1" font-weight="700" text-anchor="start">Queue</text>
+<text x="74" y="328" font-size="10.5" fill="#a3aebc" font-weight="400" text-anchor="start">One task per manga</text>
+<path d="M180 378H191" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="196" y="288" width="190" height="180" rx="10" fill="#1c3c53"/>
+<circle cx="218" cy="312" r="11" fill="#63b7ee"/>
+<text x="218" y="316.5" font-size="12.5" fill="#0a1a27" font-weight="700" text-anchor="middle">2</text>
+<text x="236" y="311" font-size="14.5" fill="#e8ecf1" font-weight="700" text-anchor="start">Schedule</text>
+<text x="236" y="328" font-size="10.5" fill="#a3aebc" font-weight="400" text-anchor="start">One line per site</text>
+<path d="M390 378H401" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="406" y="288" width="318" height="180" rx="10" fill="#1c3c53"/>
+<circle cx="428" cy="312" r="11" fill="#63b7ee"/>
+<text x="428" y="316.5" font-size="12.5" fill="#0a1a27" font-weight="700" text-anchor="middle">3</text>
+<text x="446" y="311" font-size="14.5" fill="#e8ecf1" font-weight="700" text-anchor="start">Download together</text>
+<text x="446" y="328" font-size="10.5" fill="#a3aebc" font-weight="400" text-anchor="start">No waiting on each other</text>
+<path d="M728 378H739" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="744" y="288" width="182" height="180" rx="10" fill="#173a2a"/>
+<circle cx="766" cy="312" r="11" fill="#74d3a4"/>
+<text x="766" y="316.5" font-size="12.5" fill="#0a1a27" font-weight="700" text-anchor="middle">4</text>
+<text x="784" y="311" font-size="14.5" fill="#e8ecf1" font-weight="700" text-anchor="start">Check</text>
+<text x="784" y="328" font-size="10.5" fill="#a3aebc" font-weight="400" text-anchor="start">Every single page</text>
+<rect x="46" y="346" width="118" height="31" rx="7" fill="#1e222a"/>
+<rect x="53" y="351" width="15" height="21" rx="3" fill="#63b7ee"/>
+<text x="78" y="366" font-size="13" fill="#e8ecf1" font-weight="600" text-anchor="start">138 ch.</text>
+<rect x="46" y="384" width="118" height="31" rx="7" fill="#1e222a"/>
+<rect x="53" y="389" width="15" height="21" rx="3" fill="#4a5361"/>
+<text x="78" y="404" font-size="13" fill="#e8ecf1" font-weight="600" text-anchor="start">30 ch.</text>
+<rect x="46" y="422" width="118" height="31" rx="7" fill="#1e222a"/>
+<rect x="53" y="427" width="15" height="21" rx="3" fill="#4a5361"/>
+<text x="78" y="442" font-size="13" fill="#e8ecf1" font-weight="600" text-anchor="start">2 ch.</text>
+<rect x="208" y="346" width="166" height="31" rx="7" fill="#1e222a"/>
+<text x="291" y="366" font-size="13" fill="#e8ecf1" font-weight="600" text-anchor="middle">Is there a free slot?</text>
+<rect x="208" y="384" width="166" height="31" rx="7" fill="#1e222a"/>
+<text x="291" y="404" font-size="13" fill="#e8ecf1" font-weight="600" text-anchor="middle">Is the site busy?</text>
+<rect x="208" y="422" width="166" height="31" rx="7" fill="#1e222a"/>
+<text x="291" y="442" font-size="13" fill="#e8ecf1" font-weight="600" text-anchor="middle">Time for a rest?</text>
+<text x="420" y="360" font-size="12.5" fill="#e8ecf1" font-weight="600" text-anchor="start">DM5</text>
+<rect x="500.0" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<rect x="521.6" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<rect x="543.2" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<rect x="564.8" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<rect x="586.4" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<rect x="608.0" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<rect x="629.6" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<rect x="651.2" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<rect x="672.8" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<rect x="694.4" y="346" width="17.6" height="19" rx="3" fill="#74d3a4"/>
+<text x="420" y="389" font-size="12.5" fill="#e8ecf1" font-weight="600" text-anchor="start">8comic</text>
+<rect x="500.0" y="375" width="39.2" height="19" rx="3" fill="#63b7ee"/>
+<rect x="543.2" y="375" width="39.2" height="19" rx="3" fill="#63b7ee"/>
+<rect x="586.4" y="375" width="39.2" height="19" rx="3" fill="#63b7ee"/>
+<rect x="629.6" y="375" width="39.2" height="19" rx="3" fill="#1e222a"/>
+<rect x="672.8" y="375" width="39.2" height="19" rx="3" fill="#1e222a"/>
+<text x="420" y="418" font-size="12.5" fill="#e8ecf1" font-weight="600" text-anchor="start">Mangabz</text>
+<rect x="500.0" y="404" width="50.0" height="19" rx="3" fill="#63b7ee"/>
+<rect x="554.0" y="404" width="50.0" height="19" rx="3" fill="#63b7ee"/>
+<rect x="608.0" y="404" width="50.0" height="19" rx="3" fill="#1e222a"/>
+<rect x="662.0" y="404" width="50.0" height="19" rx="3" fill="#1e222a"/>
+<text x="420" y="447" font-size="12.5" fill="#e8ecf1" font-weight="600" text-anchor="start">CopyManga</text>
+<rect x="500.0" y="433" width="104.0" height="19" rx="3" fill="#63b7ee"/>
+<rect x="608.0" y="433" width="104.0" height="19" rx="3" fill="#1e222a"/>
+<rect x="756" y="346" width="158" height="31" rx="7" fill="#1e222a"/>
+<text x="835" y="366" font-size="13" fill="#e8ecf1" font-weight="600" text-anchor="middle">Images whole?</text>
+<rect x="756" y="384" width="158" height="31" rx="7" fill="#1e222a"/>
+<text x="835" y="404" font-size="13" fill="#e8ecf1" font-weight="600" text-anchor="middle">Every page there?</text>
+<rect x="756" y="424" width="158" height="32" rx="16" fill="#74d3a4"/>
+<path d="M770 440l4 4 8-8" fill="none" stroke="#0a1a27" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="843" y="445" font-size="13.5" fill="#0a1a27" font-weight="700" text-anchor="middle">On your shelf</text>
+<path d="M834 472V496Q834 504 826 504H573Q565 504 565 496V476" fill="none" stroke="#74d3a4" stroke-width="2" stroke-linecap="round" marker-end="url(#g)"/>
+<text x="553" y="509" font-size="12.5" fill="#74d3a4" font-weight="600" text-anchor="end">Only missing pages again</text>
+<rect x="18" y="524" width="924" height="44" rx="10" fill="#2a303a"/>
+<circle cx="40" cy="546" r="3.5" fill="#63b7ee"/>
+<text x="53" y="551" font-size="13.5" fill="#e8ecf1" font-weight="600" text-anchor="start">Several AI apps, no conflicts</text>
+<circle cx="340" cy="546" r="3.5" fill="#63b7ee"/>
+<text x="353" y="551" font-size="13.5" fill="#e8ecf1" font-weight="600" text-anchor="start">Close the AI, downloads go on</text>
+<circle cx="644" cy="546" r="3.5" fill="#63b7ee"/>
+<text x="657" y="551" font-size="13.5" fill="#e8ecf1" font-weight="600" text-anchor="start">Busy sites get a break, always</text>
+</svg>

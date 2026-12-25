@@ -1,16 +1,16 @@
 # MangaGet
 
-### Searches four sites, downloads from several at once, and checks every page.
+### AI is the brain. MangaGet is the tool in its hand. You just ask.
+
+Tell Claude or Antigravity "get the chapters I'm missing", the way you'd say it in any chat. It goes through your shelf, finds the gaps, and queues the downloads.
 
 **The app comes in English, but the manga itself is in Chinese.**
 
-- **Balanced downloads**: Work is spread over three sites, so you wait less and no single site gets hammered
-- **Just ask**: Connect an AI app like Claude or Antigravity, say "get the chapters I'm missing", and it does the rest
-- **Always the latest**: Type a title, and MangaGet compares four sites and uses one with the latest chapters
-- **Missing pages fixed**: Every page is checked, and only missing ones are downloaded again
-- **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf
-- **New chapter alerts**: New chapters show up on the cover, and one click gets them all
-- **Ready for your tablet**: Save chapters as CBZ files too, by hand or automatically. Your images stay untouched
+- **Made for AI to use**: Instead of making AI look at the screen and click, MangaGet gives it 10 ready-made actions. Faster, and no misclicks
+- **One-click connection**: MCP is built into the app. Nothing else to install, no keys to apply for
+- **You set the limits**: Off, Ask me, or Allow, for each kind of action, with a log of everything it did
+- **Solid work**: Searches four sites at once, checks every page, and downloads only what's missing
+- **Fine without AI, too**: Everything has a button
 
 **Free. No ads. No sign-up. Just unzip and go.**
 
@@ -20,81 +20,133 @@
 
 ---
 
-## Balanced: Faster for You, Easier on the Sites
+## What It's Like
 
-When everything is queued on one site, you wait a long time, and that site has to serve every page. Click **Balanced**, and MangaGet spreads the work over three sites and tells you about how long it will take.
+> **You**: Which manga on my shelf skip a chapter? Get the missing ones.
+>
+> **AI**: Done looking. *Stardust Corner Store* is missing chapter 50, and *Paper Boat Route* is missing 12 and 13. The sites have all three, so I've queued them.
+>
+> **You**: Check for new chapters too, and get whatever's there.
+>
+> **AI**: Two manga have new chapters, three in total. They're downloading now.
 
-![The Rescan sources window: 1, see the latest chapter on each site; 2, click Balanced; 3, the bottom left shows how many chapters each site gets and about how many minutes that takes](docs/balanced-en.png)
+<sub>This is an example with made-up titles. Your AI will put it in its own words.</sub>
 
-- **No hammering one site**: Each site handles only part of the work. By default, that's one manga at a time with a 2-second rest after each chapter. If a site says it's busy, MangaGet waits.
-- **Only sites that are up to date**: A site that has fallen behind gets nothing, so you don't lose chapters.
-- **Shared by speed, not equally**: Otherwise the fast site finishes early and you still wait for the slowest.
-- **Independent**: Each site has its own queue. If one is slow or goes down, the others keep going.
+You can also say:
 
-**A real queue**: For the author's 709 chapters, the estimate dropped from 69 minutes to **28**.
-
-**How to use it**: Click **Rescan sources** on the **Shelf**, then **Balanced**, then **Use**.
-
-<sub>Times are estimated from speeds measured on the author's computer. Yours depend on your network and how busy the sites are. DM5 uses Simplified Chinese, so a manga that moves there continues in Simplified.</sub>
-
----
-
-## Just Ask: Let AI Run MangaGet for You
-
-MangaGet has **MCP** built in, the common way for AI apps to use outside tools. Once connected, the AI you already chat with can use MangaGet, so you don't have to click through one manga at a time.
-
-| You say | The AI |
-| :--- | :--- |
-| "Which manga on my shelf skip a chapter?" | Goes through the whole shelf and lists what's missing |
-| "Find Spy × Family on the most up-to-date site" | Tries its Chinese titles on four sites and compares them |
-| "Get the ones I'm missing" | Queues them, skipping what you already have |
-| "Get everything new and tell me what came in" | Checks your bookmarks, queues downloads, and sums it up |
-
-![The AI page: the main switch and Connect buttons on top, and a three-way choice for each permission below](docs/ai-en.png)
-
-**You set the limits**: Looking, downloading, managing downloads, and editing your shelf can each be **Off**, **Ask me**, or **Allow**.
-
-- **Ask me**: A window opens in MangaGet, and nothing happens until you allow it. AI can't change its own permissions.
-- **Everything is logged**: See which AI did what and when, and **Undo** mistakes.
-- **It can't delete your files**: AI has no tool for that. It's just as easy on the sites, too.
-- **Off by default**: If you don't use AI, nothing changes.
-
-**How to connect**: Open **AI** on the left and click **Connect** next to your app. Then quit that app completely and open it again. **Claude Desktop**, **Antigravity**, and the **ChatGPT desktop app** have a button. For any other app that supports MCP, click **Copy settings** and paste. [More in the guide](docs/GUIDE.md#let-ai-do-it)
-
-<sub>Antigravity has been connected and used for real. ChatGPT follows OpenAI's documentation but has not been tested yet.</sub>
-
----
-
-## What It Looks Like
-
-![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.png)
-
-Your manga becomes a shelf of covers. Point at one to read what it's about. Manga you saved with other tools can go on the shelf too, and your files stay where they are.
-
-<sub>The titles and covers in the pictures are made up. The app comes in English and Traditional Chinese.</sub>
+- "Find Spy × Family on the most up-to-date site." It has different names in Taiwan and China, so the AI tries both
+- "Pause all downloads. We'll pick it up later."
+- "Bookmark these three." From then on, new chapters show up on their covers
 
 ---
 
 ## How It Works
 
-Think of a workshop with a dispatcher. Whether you click the buttons or ask an AI, everything takes the same path. Manga wait in line, and the dispatcher hands each one to a site, looking at who is up to date and who is fast. A chapter only counts as done once it passes inspection.
+**You ask. The AI thinks. MangaGet does the work.**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-en-dark.svg">
-  <img src="docs/architecture-en.svg" alt="Architecture: click the buttons yourself or ask an AI app over MCP, and both take the same path. Manga wait in a queue and are assigned to DM5, 8comic, and Mangabz, which work independently without waiting for each other. Every page is checked before a manga goes on the shelf, and only missing pages are downloaded again" width="960">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/agent-en-dark.svg">
+  <img src="docs/agent-en.svg" alt="Architecture: you ask, an AI app plans the steps and calls MangaGet's tools over MCP. Your permissions come first, then MangaGet queues, schedules, downloads, and checks, and the result goes back to the AI. Without AI, clicking the buttons yourself takes the same path" width="960">
 </picture>
 
-<sub>The approach is borrowed from Kubernetes scheduling and work queues. Details are in the [Developer Guide](docs/DEVELOPMENT-TW.md#架構總覽) (Traditional Chinese).</sub>
+An AI app is like an assistant: a good head, but it needs tools to get anything done. MCP is the socket everyone agreed on, and MangaGet plugs into it.
 
 ---
 
-## Get Started in Three Steps
+## Why AI Works Well with It
 
-1. **[Download](https://github.com/ohpargsohp/MangaGet/releases/latest)** the latest `MangaGet-v…-windows-x64.zip` and unzip it anywhere you like, even on a USB stick.
-2. Double-click `MangaGet.exe`. If a blue warning appears the first time, click **More info → Run anyway**.
-3. Type a manga title and click **Search**. Double-click a cover, pick your chapters, and click **Download**.
+Most apps are made for people to look at and click, which is hard going for an AI. MangaGet was designed around that:
 
-> The blue warning appears because this app has no paid Windows certificate. It does not mean a virus was found. Avoid unzipping into `C:\Program Files`, because apps can't save their settings there.
+| Where AI struggles | What MangaGet does |
+| :--- | :--- |
+| Reading the screen and clicking is slow and error-prone | Gives it tools, so it can say exactly what it wants |
+| Lists of hundreds of chapters get lost along the way | Sticks to the point, such as "chapters 1-49, 51-68" |
+| Downloads take longer than an AI can wait | Returns a task number right away and keeps working. It can check progress anytime |
+| It can mishear you or get ahead of itself | Permissions come first, big downloads ask you, and mistakes can be undone |
+| Several AI apps can get in each other's way | Only one MangaGet does the work, and everyone shares its queue |
+| It never gets tired of hitting a site | It waits and rests like anyone else. AI gets no special treatment |
+
+---
+
+## Connect Your AI in Three Steps
+
+1. **[Download](https://github.com/ohpargsohp/MangaGet/releases/latest)** `MangaGet-v…-windows-x64.zip`, unzip it, and double-click `MangaGet.exe`.
+2. Open **AI** on the left and click **Connect** next to your app.
+3. Quit that AI app completely, open it again, and ask, "What's on my MangaGet shelf?"
+
+| AI app | Status |
+| :--- | :--- |
+| **Antigravity** | One-click. Connected and asked for real |
+| **Claude Desktop** | One-click. Not yet asked from inside the app |
+| **ChatGPT desktop app** | One-click. Follows OpenAI's documentation, not tested yet. The website won't work |
+| **Any other app that supports MCP** | Click **Copy settings** and paste into its MCP settings |
+
+MangaGet doesn't have to stay open. It opens by itself when the AI needs it, and downloads keep going after you close the AI app. [More in the guide](docs/GUIDE.md#let-ai-do-it)
+
+> If a blue warning appears the first time you open MangaGet, click **More info → Run anyway**. It appears because this app has no paid Windows certificate. It does not mean a virus was found. Avoid unzipping into `C:\Program Files`, because apps can't save their settings there.
+
+---
+
+## Hands Off, Not Out of Control
+
+![The AI page: the main switch and Connect buttons on top, and a three-way choice for each permission below](docs/ai-en.png)
+
+- **Three levels**: Looking, downloading, managing downloads, and editing your shelf can each be **Off**, **Ask me**, or **Allow**.
+- **Ask me**: A window opens in MangaGet saying what the AI wants to do. Nothing happens until you allow it.
+- **AI can't change its permissions**: Only you can, on this page.
+- **Nothing is hidden**: See which AI did what and when, with **Undo** where it's possible.
+- **It can't delete your files**: There is no tool for that.
+- **Off by default**: No AI gets in until you turn it on, and the door only opens to your own computer.
+
+<details>
+<summary><b>The 10 tools an AI gets</b></summary>
+
+<br>
+
+| Tool | What it does | Permission |
+| :--- | :--- | :--- |
+| `list_shelf` | See the shelf: chapters downloaded, new ones, and gaps | Look |
+| `get_manga` | See one manga: chapters on the site and what's missing | Look |
+| `search_manga` | Search four sites at once, in both Chinese scripts | Look |
+| `get_status` | See download progress and busy sites | Look |
+| `check_new` | Check bookmarks for new chapters | Look |
+| `download` | Get certain chapters, or the missing ones | Download |
+| `download_new` | Get everything new | Download |
+| `manage_downloads` | Pause, resume, reorder, or remove | Manage downloads |
+| `edit_shelf` | Add or remove manga, or bookmark them | Shelf and bookmarks |
+| `check_request` | See whether you said yes | None needed |
+
+For now, changing sites, making CBZ files, changing settings, and deleting files are up to you. To add a tool, see the [Developer Guide](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) (Traditional Chinese).
+
+</details>
+
+---
+
+## A Good Tool in Your Own Hands, Too
+
+A smart AI is no use with a poor tool. MangaGet could already do all of this, and it works the same without AI:
+
+![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.png)
+
+- **Always the latest**: Type a title, and MangaGet compares four sites and uses one with the latest chapters.
+- **Missing pages fixed**: Every page is checked, and you can close the app halfway and pick up later.
+- **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf.
+- **New chapter alerts**: New chapters show up on the cover, and one click gets them all.
+- **Ready for your tablet**: Save chapters as CBZ files too. Your images stay untouched.
+
+<sub>The titles and covers in the pictures are made up.</sub>
+
+### Balanced: Faster for You, Easier on the Sites
+
+When everything is queued on one site, you wait a long time, and that site has to serve every page. Click **Balanced**, and the work is spread over three sites, with an estimate of how long it will take.
+
+![The Rescan sources window: 1, see the latest chapter on each site; 2, click Balanced; 3, the bottom left shows how many chapters each site gets and about how many minutes that takes](docs/balanced-en.png)
+
+For the author's 709 chapters, the estimate dropped from 69 minutes to **28**. By default, each site handles one manga at a time with a 2-second rest after each chapter. If a site says it's busy, MangaGet waits.
+
+**How to use it**: Click **Rescan sources** on the **Shelf**, then **Balanced**, then **Use**.
+
+<sub>Times are estimated from speeds measured on the author's computer. Yours depend on your network and how busy the sites are. DM5 uses Simplified Chinese, so a manga that moves there continues in Simplified.</sub>
 
 ---
 

@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 586" width="960" height="586" role="img" aria-label="MangaGet 架構：你開口，AI 程式決定步驟，透過 MCP 叫 MangaGet 的工具；先過你設的權限，再由 MangaGet 排隊、調度、同時抓、核對，結果回報給 AI。你也可以自己按按鈕，走同一套流程" font-family="'Segoe UI','Microsoft JhengHei UI','PingFang TC','Noto Sans CJK TC','Noto Sans TC',Helvetica,Arial,sans-serif">
+<title>MangaGet 架構：你開口，AI 程式決定步驟，透過 MCP 叫 MangaGet 的工具；先過你設的權限，再由 MangaGet 排隊、調度、同時抓、核對，結果回報給 AI。你也可以自己按按鈕，走同一套流程</title><defs><marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#1b7047" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="585" rx="14" fill="#f4f6f9" stroke="#d5dbe4"/>
+<rect x="18" y="18" width="190" height="178" rx="12" fill="#ffffff" stroke="#d5dbe4"/>
+<text x="36" y="48" font-size="18" fill="#14181f" font-weight="700" text-anchor="start">你</text>
+<text x="36" y="67" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">開口就好</text>
+<rect x="32" y="84" width="162" height="72" rx="10" fill="#e1eff9"/>
+<text x="46" y="114" font-size="14.5" fill="#14181f" font-weight="600" text-anchor="start">「漏掉的話，</text>
+<text x="46" y="137" font-size="14.5" fill="#14181f" font-weight="600" text-anchor="start">　幫我補齊」</text>
+<path d="M216 98H254" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<path d="M254 124H216" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="262" y="18" width="322" height="178" rx="12" fill="#ffffff" stroke="#1170b4"/>
+<text x="280" y="48" font-size="18" fill="#14181f" font-weight="700" text-anchor="start">AI 程式</text>
+<text x="280" y="67" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">大腦：想步驟、叫工具</text>
+<rect x="280" y="84" width="112" height="30" rx="15" fill="#e1eff9"/>
+<text x="336.0" y="103.5" font-size="12" fill="#14181f" font-weight="600" text-anchor="middle">Claude Desktop</text>
+<rect x="397" y="84" width="92" height="30" rx="15" fill="#e1eff9"/>
+<text x="443.0" y="103.5" font-size="12" fill="#14181f" font-weight="600" text-anchor="middle">Antigravity</text>
+<rect x="494" y="84" width="74" height="30" rx="15" fill="#e1eff9"/>
+<text x="531.0" y="103.5" font-size="12" fill="#14181f" font-weight="600" text-anchor="middle">ChatGPT</text>
+<rect x="280" y="136" width="84" height="36" rx="8" fill="#eef1f5"/>
+<text x="322.0" y="158.5" font-size="12.5" fill="#14181f" font-weight="600" text-anchor="middle">看書架</text>
+<path d="M368 154H377" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="381" y="136" width="84" height="36" rx="8" fill="#eef1f5"/>
+<text x="423.0" y="158.5" font-size="12.5" fill="#14181f" font-weight="600" text-anchor="middle">找缺的話</text>
+<path d="M469 154H478" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="482" y="136" width="84" height="36" rx="8" fill="#eef1f5"/>
+<text x="524.0" y="158.5" font-size="12.5" fill="#14181f" font-weight="600" text-anchor="middle">排下載</text>
+<path d="M592 98H646" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<text x="619" y="88" font-size="12.5" fill="#1170b4" font-weight="700" text-anchor="middle">MCP</text>
+<path d="M646 124H592" fill="none" stroke="#1b7047" stroke-width="2" stroke-linecap="round" marker-end="url(#g)"/>
+<text x="619" y="145" font-size="11.5" fill="#1b7047" font-weight="600" text-anchor="middle">回報結果</text>
+<rect x="654" y="18" width="288" height="178" rx="12" fill="#ffffff" stroke="#1b7047"/>
+<text x="672" y="48" font-size="18" fill="#14181f" font-weight="700" text-anchor="start">你設的權限</text>
+<text x="926" y="47" font-size="12" fill="#566070" font-weight="400" text-anchor="end">AI 改不了</text>
+<rect x="668" y="64" width="260" height="35" rx="8" fill="#eef1f5"/>
+<text x="682" y="86.5" font-size="13.5" fill="#566070" font-weight="700" text-anchor="start">不開放</text>
+<text x="916" y="86.5" font-size="12.5" fill="#566070" font-weight="400" text-anchor="end">擋下來</text>
+<rect x="668" y="106" width="260" height="35" rx="8" fill="#dcf1e6"/>
+<text x="682" y="128.5" font-size="13.5" fill="#1b7047" font-weight="700" text-anchor="start">先問我</text>
+<text x="916" y="128.5" font-size="12.5" fill="#566070" font-weight="400" text-anchor="end">跳視窗，等你按</text>
+<rect x="668" y="148" width="260" height="35" rx="8" fill="#dcf1e6"/>
+<text x="682" y="170.5" font-size="13.5" fill="#1b7047" font-weight="700" text-anchor="start">直接做</text>
+<text x="916" y="170.5" font-size="12.5" fill="#566070" font-weight="400" text-anchor="end">做完記下來</text>
+<path d="M798 202V232" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<path d="M113 202V232" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<text x="130" y="222" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">不用 AI？自己按按鈕，走同一套流程</text>
+<rect x="18" y="238" width="924" height="246" rx="14" fill="#ffffff" stroke="#d5dbe4"/>
+<text x="36" y="270" font-size="18" fill="#14181f" font-weight="700" text-anchor="start">MangaGet</text>
+<text x="136" y="270" font-size="13" fill="#566070" font-weight="400" text-anchor="start">動手的工具</text>
+<rect x="34" y="288" width="142" height="180" rx="10" fill="#e1eff9"/>
+<circle cx="56" cy="312" r="11" fill="#1170b4"/>
+<text x="56" y="316.5" font-size="12.5" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="74" y="311" font-size="14.5" fill="#14181f" font-weight="700" text-anchor="start">排隊</text>
+<text x="74" y="328" font-size="11.5" fill="#566070" font-weight="400" text-anchor="start">一部一個任務</text>
+<path d="M180 378H191" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="196" y="288" width="190" height="180" rx="10" fill="#e1eff9"/>
+<circle cx="218" cy="312" r="11" fill="#1170b4"/>
+<text x="218" y="316.5" font-size="12.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="236" y="311" font-size="14.5" fill="#14181f" font-weight="700" text-anchor="start">調度</text>
+<text x="236" y="328" font-size="11.5" fill="#566070" font-weight="400" text-anchor="start">一個網站一條隊伍</text>
+<path d="M390 378H401" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="406" y="288" width="318" height="180" rx="10" fill="#e1eff9"/>
+<circle cx="428" cy="312" r="11" fill="#1170b4"/>
+<text x="428" y="316.5" font-size="12.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="446" y="311" font-size="14.5" fill="#14181f" font-weight="700" text-anchor="start">同時抓</text>
+<text x="446" y="328" font-size="11.5" fill="#566070" font-weight="400" text-anchor="start">各抓各的，互不等待</text>
+<path d="M728 378H739" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
+<rect x="744" y="288" width="182" height="180" rx="10" fill="#dcf1e6"/>
+<circle cx="766" cy="312" r="11" fill="#1b7047"/>
+<text x="766" y="316.5" font-size="12.5" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<text x="784" y="311" font-size="14.5" fill="#14181f" font-weight="700" text-anchor="start">核對</text>
+<text x="784" y="328" font-size="11.5" fill="#566070" font-weight="400" text-anchor="start">每一頁都檢查</text>
+<rect x="46" y="346" width="118" height="31" rx="7" fill="#ffffff"/>
+<rect x="53" y="351" width="15" height="21" rx="3" fill="#1170b4"/>
+<text x="78" y="366" font-size="13" fill="#14181f" font-weight="600" text-anchor="start">138 話</text>
+<rect x="46" y="384" width="118" height="31" rx="7" fill="#ffffff"/>
+<rect x="53" y="389" width="15" height="21" rx="3" fill="#b9c4d1"/>
+<text x="78" y="404" font-size="13" fill="#14181f" font-weight="600" text-anchor="start">30 話</text>
+<rect x="46" y="422" width="118" height="31" rx="7" fill="#ffffff"/>
+<rect x="53" y="427" width="15" height="21" rx="3" fill="#b9c4d1"/>
+<text x="78" y="442" font-size="13" fill="#14181f" font-weight="600" text-anchor="start">2 話</text>
+<rect x="208" y="346" width="166" height="31" rx="7" fill="#ffffff"/>
+<text x="291" y="366" font-size="13" fill="#14181f" font-weight="600" text-anchor="middle">這一站有空位嗎？</text>
+<rect x="208" y="384" width="166" height="31" rx="7" fill="#ffffff"/>
+<text x="291" y="404" font-size="13" fill="#14181f" font-weight="600" text-anchor="middle">網站在忙嗎？</text>
+<rect x="208" y="422" width="166" height="31" rx="7" fill="#ffffff"/>
+<text x="291" y="442" font-size="13" fill="#14181f" font-weight="600" text-anchor="middle">該休息了嗎？</text>
+<text x="420" y="360" font-size="12.5" fill="#14181f" font-weight="600" text-anchor="start">DM5</text>
+<rect x="500.0" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<rect x="521.6" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<rect x="543.2" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<rect x="564.8" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<rect x="586.4" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<rect x="608.0" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<rect x="629.6" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<rect x="651.2" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<rect x="672.8" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<rect x="694.4" y="346" width="17.6" height="19" rx="3" fill="#1b7047"/>
+<text x="420" y="389" font-size="12.5" fill="#14181f" font-weight="600" text-anchor="start">8comic</text>
+<rect x="500.0" y="375" width="39.2" height="19" rx="3" fill="#1170b4"/>
+<rect x="543.2" y="375" width="39.2" height="19" rx="3" fill="#1170b4"/>
+<rect x="586.4" y="375" width="39.2" height="19" rx="3" fill="#1170b4"/>
+<rect x="629.6" y="375" width="39.2" height="19" rx="3" fill="#ffffff"/>
+<rect x="672.8" y="375" width="39.2" height="19" rx="3" fill="#ffffff"/>
+<text x="420" y="418" font-size="12.5" fill="#14181f" font-weight="600" text-anchor="start">Mangabz</text>
+<rect x="500.0" y="404" width="50.0" height="19" rx="3" fill="#1170b4"/>
+<rect x="554.0" y="404" width="50.0" height="19" rx="3" fill="#1170b4"/>
+<rect x="608.0" y="404" width="50.0" height="19" rx="3" fill="#ffffff"/>
+<rect x="662.0" y="404" width="50.0" height="19" rx="3" fill="#ffffff"/>
+<text x="420" y="447" font-size="12.5" fill="#14181f" font-weight="600" text-anchor="start">拷貝漫畫</text>
+<rect x="500.0" y="433" width="104.0" height="19" rx="3" fill="#1170b4"/>
+<rect x="608.0" y="433" width="104.0" height="19" rx="3" fill="#ffffff"/>
+<rect x="756" y="346" width="158" height="31" rx="7" fill="#ffffff"/>
+<text x="835" y="366" font-size="13" fill="#14181f" font-weight="600" text-anchor="middle">每張圖完整？</text>
+<rect x="756" y="384" width="158" height="31" rx="7" fill="#ffffff"/>
+<text x="835" y="404" font-size="13" fill="#14181f" font-weight="600" text-anchor="middle">每一頁都在？</text>
+<rect x="756" y="424" width="158" height="32" rx="16" fill="#1b7047"/>
+<path d="M774 440l4 4 8-8" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="843" y="445" font-size="13.5" fill="#ffffff" font-weight="700" text-anchor="middle">收進書架</text>
+<path d="M834 472V496Q834 504 826 504H573Q565 504 565 496V476" fill="none" stroke="#1b7047" stroke-width="2" stroke-linecap="round" marker-end="url(#g)"/>
+<text x="553" y="509" font-size="12.5" fill="#1b7047" font-weight="600" text-anchor="end">缺哪張，只補哪張</text>
+<rect x="18" y="524" width="924" height="44" rx="10" fill="#eef1f5"/>
+<circle cx="40" cy="546" r="3.5" fill="#1170b4"/>
+<text x="53" y="551" font-size="13.5" fill="#14181f" font-weight="600" text-anchor="start">好幾個 AI 一起用也不會搶</text>
+<circle cx="340" cy="546" r="3.5" fill="#1170b4"/>
+<text x="353" y="551" font-size="13.5" fill="#14181f" font-weight="600" text-anchor="start">關掉 AI，下載照樣繼續</text>
+<circle cx="644" cy="546" r="3.5" fill="#1170b4"/>
+<text x="657" y="551" font-size="13.5" fill="#14181f" font-weight="600" text-anchor="start">網站說忙就等，AI 也繞不過</text>
+</svg>
