@@ -36,6 +36,8 @@ New here? The three steps on the [front page](../README.md) are all you need. Th
 
 Click **Rescan sources** on the **Shelf** or **Bookmarks** page. MangaGet looks for each manga on every site and shows a table, with one column per site and the latest chapter it has.
 
+![A table with one column per site and the latest chapter each one has](rescan-en.png)
+
 - **How it suggests**: First by who has the latest chapters (one chapter behind doesn't count), then by your site order. It only suggests a site when at least 90% of the chapters on your disk match.
 - **How to choose**: Click a cell to use that site. To change many at once, use **Select for all**. For example, **DM5** selects DM5 wherever it can be used. Manga that don't match, or are further behind there than on the current site, are left alone.
 - **Nothing changes until you click Use**: Your images are not touched, and **Undo** reverses all of it.
@@ -47,7 +49,7 @@ MangaGet cannot tell you about new chapters for manga saved with other tools, be
 
 ## Site Order
 
-In **Settings**, use the arrows under **Site order**. When several sites have the same manga, the search shows one cover, such as "DM5 (on 3 sites)". Opening it picks a site for you, and the manga page says why. To choose one yourself, right-click the cover. Manga already on your shelf keep their site.
+In **Settings**, use the arrows under **Site order**. When several sites have the same manga, the search shows one cover, such as "DM5 (3 sites)". Opening it picks a site for you, and the manga page says why. To choose one yourself, right-click the cover. Manga already on your shelf keep their site.
 
 Different sites download at the same time. Set how many manga each site downloads at once on its card below. DM5 starts with two, the others with one.
 
