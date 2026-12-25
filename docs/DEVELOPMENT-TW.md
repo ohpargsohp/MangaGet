@@ -2,13 +2,39 @@
 
 > 給要改程式、加新網站，或想知道內部怎麼運作的人看。只想下載漫畫的話，看[首頁](../README-TW.md)和[使用說明](GUIDE-TW.md)就夠了。
 
-## 為什麼是這個架構
+## 架構總覽
 
-延續重構 JComicDownloader 時得到的兩個核心教訓，並針對「新增/刪除可解析網站」這個需求做了外部化設計。
+**一句話：漫畫是工作，網站是工人，中間有一個排程器；做完要驗收，沒過就只重做沒過的部分。**
 
-**站台設定外部化（本專案的主軸）。** 每個站台是 `sites/` 底下的一個 `.yaml` 檔。新增站台 = 複製 `_example.yaml` 改個名；停用 = `enabled: false`；刪除 = 刪檔。GUI 的「站台管理」分頁做的就是這件事的視覺化。路由不再依賴任何隱藏的 enum，而是對設定檔的 `url_patterns` 正則比對——可見、確定、版本可控。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="architecture-tw-dark.svg">
+  <img src="architecture-tw.svg" alt="架構圖：排隊、分派、同時抓、核對，缺的圖回去補" width="960">
+</picture>
 
-**HTTP 出口政策單一控制點。** `core/http_gateway.py` 是所有請求的唯一出口，UA / Accept-Language / timeout / retry 只定義一次，站台可局部覆寫。這根治了舊架構「同一政策散落多處導致漂移」的老問題。
+### 從 Kubernetes 和工作佇列借來的想法
+
+| 那邊的說法 | 在 MangaGet 是 | 程式 |
+|------------|----------------|------|
+| Job、工作佇列 | 一部漫畫一個任務，排隊等著抓 | `DownloadTask`、`DownloadManager.tasks` |
+| Node 與它的容量 | 一個網站，同時能抓幾部、一話要幾秒 | `planner.Lane`、`SiteSpeed.comics` |
+| 排程的 Filter | 不是同一部、話數對不齊的先淘汰 | `sources.Offer.sure` |
+| 排程的 Score | 先看誰有最新話，再照使用者的順序；分流時照速度 | `sources.choose()`、`planner.share()` |
+| 把 Pod 分散到不同 Node | 有空位時，先給正在抓最少的網站 | `planner.pick_next()` |
+| 總資源上限 | 全部網站加起來最多幾部 | `DownloadManager.total` |
+| Backpressure | 網站喊忙就整站暫停；快的網站放慢，跟最慢的一起抓完 | `SiteGate`、`_slow_rest()` |
+| Reconcile（想要的狀態比對現況） | 該有的頁數比對硬碟上的圖，差哪張補哪張 | `chapter_store.missing_pages()` |
+| 做完才 Ack，重做也不會壞 | 全部核對過才寫 `.done`；中途關掉，重開只補沒完成的 | `chapter_store.mark_complete()` |
+
+### 刻意不一樣的地方
+
+- **一部漫畫不拆給好幾個網站**：簡繁、頁數、裁切都不同，拆開會變成拼裝車。只有新網站沒有的話才留在舊網站。
+- **網站掛了不會自己改派**：連續失敗會停下來等使用者決定。換網站可能從繁體變簡體，不該偷偷換。
+- **正在抓的不會被趕走**：調小上限只影響還沒開始的。
+
+### 兩個不能破的原則
+
+- **網站設定放在外面**：一個網站一個 `sites/*.yaml`，新增、停用、刪除都不用改程式。網址對到哪個網站，只看設定檔的 `url_patterns`。
+- **連網只有一個出口**：所有請求都經過 `core/http_gateway.py`，逾時、重試、限速只寫一次，網站可以個別覆寫。
 
 ## Parser 的三層與可外部化程度
 

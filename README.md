@@ -1,8 +1,8 @@
 # MangaGet
 
-### Save the manga you love to your own computer, and read it even when you're offline.
+### Searches four sites, downloads from several at once, and checks every page.
 
-MangaGet is a manga downloader for Windows. Type a title, pick your chapters, and click Download. It does the rest and saves everything neatly, one folder per chapter.
+Type a title and click Download. MangaGet finds the site with the latest chapters, shares the work among several sites, and fills in any page that's missing.
 
 **Free. No ads. No sign-up. Just unzip and go.**
 
@@ -16,19 +16,32 @@ MangaGet is a manga downloader for Windows. Type a title, pick your chapters, an
 
 ---
 
-## Sound Familiar?
+## Why MangaGet
 
-| You may have run into this | With MangaGet |
+| | What you get |
 | :--- | :--- |
-| You know the title, but not where to find it | Type the title and it **searches four sites at once**, in Simplified or Traditional Chinese |
-| You reach the best part, and pages are missing | **Every page is checked**, and only the missing ones are downloaded again |
-| Every site is faster, slower, or further behind than the next | **It picks the best one for you**: the latest chapters first, then the order you set |
-| The site goes down halfway through a series | **Continue on another site** without starting over, for one manga or your whole shelf |
-| You keep checking for new chapters by hand | **New chapters show up on the cover**, and one click gets them all |
-| You have so many manga that you forget which is which | See them all as **covers on a shelf**, and point at one to read what it's about |
-| You have to leave in the middle of a download | **Just close it.** Next time, one click picks up where it stopped |
+| **Fast** | Three sites download for you at once, and faster ones do more. For the same 709 chapters, the estimate drops from 69 minutes to 28<sup>\*</sup> |
+| **Complete** | Every page is checked, and only missing ones are downloaded again. Close it halfway and carry on later |
+| **Up to date** | It picks the site with the latest chapters. New ones show up on the cover, and one click gets them all |
+| **No dead ends** | If a site goes down, continue on another without starting over, for one manga or your whole shelf |
+| **Easy to find** | Search by title in Simplified or Traditional Chinese. Your manga becomes a shelf of covers, with summaries |
+
+<sub>\* Estimated from speeds measured on the author's computer. Nearly everything was queued on one site, then shared among three with **Balanced**. Your time depends on your network and how busy the sites are.</sub>
 
 Manga you saved with other tools can go on the shelf too. Your files stay where they are.
+
+---
+
+## How It Works
+
+Think of a workshop with a dispatcher. Manga wait in line, and the dispatcher hands each one to a site, looking at who is up to date and who is fast. A chapter only counts as done once it passes inspection.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-en-dark.svg">
+  <img src="docs/architecture-en.svg" alt="Architecture: manga wait in a queue and are assigned to DM5, 8comic, and Mangabz, which download together and finish at about the same time. Every page is checked before a manga goes on the shelf, and only missing pages are downloaded again" width="960">
+</picture>
+
+<sub>The approach is borrowed from Kubernetes scheduling and work queues. Details are in the [Developer Guide](docs/DEVELOPMENT-TW.md#架構總覽) (Traditional Chinese).</sub>
 
 ---
 
@@ -103,11 +116,6 @@ python main.py
 | See how it works inside | [Developer Guide](docs/DEVELOPMENT-TW.md) (Traditional Chinese) |
 | Run the tests (they use a fake site, never a real one) | `python -m tests` |
 | Build the app yourself | Run `pip install pyinstaller`, then `build.bat`. The result is in `dist\MangaGet\` |
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-en-dark.svg">
-  <img src="docs/architecture-en.svg" alt="MangaGet architecture: a manga URL or a bookmark check goes through Parse, Download, and Verify; missing pages go back to Download" width="960">
-</picture>
 
 </details>
 
