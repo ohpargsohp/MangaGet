@@ -6,7 +6,7 @@ Tell Claude or Antigravity "get the chapters I'm missing", the way you'd say it 
 
 **The app comes in English, but the manga itself is in Chinese.**
 
-- **Made for AI to use**: Instead of making AI look at the screen and click, MangaGet gives it 10 ready-made actions. Faster, and no misclicks
+- **Made for AI to use**: Instead of making AI look at the screen and click, MangaGet gives it 18 ready-made actions. Faster, and no misclicks
 - **One-click connection**: MCP is built into the app. Nothing else to install, no keys to apply for
 - **You set the limits**: Off, Ask me, or Allow, for each kind of action, with a log of everything it did
 - **Solid work**: Searches four sites at once, checks every page, and downloads only what's missing
@@ -37,6 +37,9 @@ You can also say:
 - "Find Spy × Family on the most up-to-date site." It has different names in Taiwan and China, so the AI tries both
 - "Pause all downloads. We'll pick it up later."
 - "Bookmark these three." From then on, new chapters show up on their covers
+- "This site doesn't have chapter 50. Get it from another one." It tells you which site, and whether the text would turn into Simplified Chinese
+- "Turn the whole thing into CBZ for my tablet."
+- "Check whether the unconfirmed chapters on my shelf have pages missing."
 
 ---
 
@@ -61,7 +64,7 @@ Most apps are made for people to look at and click, which is hard going for an A
 | :--- | :--- |
 | Reading the screen and clicking is slow and error-prone | Gives it tools, so it can say exactly what it wants |
 | Lists of hundreds of chapters get lost along the way | Sticks to the point, such as "chapters 1-49, 51-68" |
-| Downloads take longer than an AI can wait | Returns a task number right away and keeps working. It can check progress anytime |
+| Downloads take longer than an AI can wait | Returns a task number right away and keeps working. Later it can ask which chapters failed, and why |
 | It can mishear you or get ahead of itself | Permissions come first, big downloads ask you, and mistakes can be undone |
 | Several AI apps can get in each other's way | Only one MangaGet does the work, and everyone shares its queue |
 | It never gets tired of hitting a site | It waits and rests like anyone else. AI gets no special treatment |
@@ -91,15 +94,16 @@ MangaGet doesn't have to stay open. It opens by itself when the AI needs it, and
 
 ![The AI page: the main switch and Connect buttons on top, and a three-way choice for each permission below](docs/ai-en.png)
 
-- **Three levels**: Looking, downloading, managing downloads, and editing your shelf can each be **Off**, **Ask me**, or **Allow**.
+- **Three levels**: Nine kinds of action, each set to **Off**, **Ask me**, or **Allow**.
+- **The big ones ask first**: Changing sites, deleting files, changing settings, and managing sites all start as **Ask me**.
 - **Ask me**: A window opens in MangaGet saying what the AI wants to do. Nothing happens until you allow it.
 - **AI can't change its permissions**: Only you can, on this page.
 - **Nothing is hidden**: See which AI did what and when, with **Undo** where it's possible.
-- **It can't delete your files**: There is no tool for that.
+- **Deleting only means the Recycle Bin**: If a file can't go there, it isn't deleted, and you can always restore it. More than 5 manga at once asks again, even when set to Allow.
 - **Off by default**: No AI gets in until you turn it on, and the door only opens to your own computer.
 
 <details>
-<summary><b>The 10 tools an AI gets</b></summary>
+<summary><b>The 18 tools an AI gets</b></summary>
 
 <br>
 
@@ -108,15 +112,23 @@ MangaGet doesn't have to stay open. It opens by itself when the AI needs it, and
 | `list_shelf` | See the shelf: chapters downloaded, new ones, and gaps | Look |
 | `get_manga` | See one manga: chapters on the site and what's missing | Look |
 | `search_manga` | Search four sites at once, in both Chinese scripts | Look |
-| `get_status` | See download progress and busy sites | Look |
+| `get_status` | See progress, which chapters failed and why, and busy sites | Look |
 | `check_new` | Check bookmarks for new chapters | Look |
+| `find_other_sites` | See which other sites have a manga, and which chapters | Look |
+| `get_settings` | See the settings and the list of sites | Look |
 | `download` | Get certain chapters, or the missing ones | Download |
 | `download_new` | Get everything new | Download |
+| `verify_chapters` | Check unconfirmed chapters for missing pages, without downloading them again | Download |
 | `manage_downloads` | Pause, resume, reorder, or remove | Manage downloads |
 | `edit_shelf` | Add or remove manga, or bookmark them | Shelf and bookmarks |
+| `convert_cbz` | Make CBZ files, or turn automatic conversion on or off | Convert to CBZ |
+| `use_other_site` | Get chapters from another site, or move a whole manga there | Change site |
+| `delete_files` | Move a manga's files to the Recycle Bin | Delete files |
+| `change_settings` | Change speed, site order, folders, and other settings | Change settings |
+| `manage_sites` | Turn sites on or off, add, edit, or delete them | Manage sites |
 | `check_request` | See whether you said yes | None needed |
 
-For now, changing sites, making CBZ files, changing settings, and deleting files are up to you. To add a tool, see the [Developer Guide](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) (Traditional Chinese).
+No tool can touch the AI permissions. Only you can change those. To add a tool, see the [Developer Guide](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) (Traditional Chinese).
 
 </details>
 

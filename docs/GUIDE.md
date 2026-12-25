@@ -28,9 +28,24 @@ New here? The three steps on the [front page](../README.md) are all you need. Th
 ## Managing the Shelf
 
 - **Add from disk**: Lists folders that are not on the shelf yet. Adding them does not move any files. Manga downloaded with MangaGet get their site back automatically. For others, right-click the cover and choose **Find its site**.
-- **Remove from shelf**: Removes the entry and its bookmark. **The files stay.** Click **Undo** if you change your mind.
+- **Take off shelf**: Removes the entry and its bookmark. **The files stay.** Click **Undo** if you change your mind.
 - **Delete files**: Moves the whole folder to the **Recycle Bin**, after asking. If it does not fit there, nothing is deleted.
 - **Several at once**: Click **Manage**, pick covers, then choose what to do.
+
+## Check Pages: Confirm Chapters Marked "To Check"
+
+"To check" means the files are there, but MangaGet never confirmed that every page is. They usually come from very old versions or other tools.
+
+1. Click **Manage**, pick some manga (or **All**), then click **Check pages**. For just one, right-click its cover.
+2. In the background, MangaGet asks the site how many pages each chapter has and compares that with your disk. **Nothing is downloaded again.** It takes a second or two per chapter, so a big shelf takes a while. You can stop at any time and keep downloading meanwhile.
+3. When it's done, you see the result:
+
+| Result | What to do |
+| :--- | :--- |
+| Same number of pages, none missing | Marked complete for you |
+| Fewer pages than the site | Click **Show missing** and pick what to fix. Chapters MangaGet saved get only the missing pages. Chapters from another site are downloaded again in full, and the old copy is replaced only when the new one is complete |
+| No page missing, but more than the site has | Probably another edition. If that's fine with you, click **Accept extra pages** |
+| The site doesn't have the chapter | Nothing to compare with, so it stays as it is |
 
 ## Rescan Sources: Switch Many Manga at Once
 
@@ -131,14 +146,19 @@ MangaGet doesn't have to be open. It opens by itself when the AI needs it, and d
 
 ### What It Can Do
 
-- **Look**: Search, see your shelf, find skipped chapters, see downloads, and check bookmarks for new chapters.
-- **Download**: Get the chapters you name, the ones you're missing, or everything new. It never downloads what you already have.
+- **Look**: Search, see your shelf, find skipped chapters, check bookmarks for new chapters, and see downloads, including which chapters failed and why.
+- **Download**: Get the chapters you name, the ones you're missing, or everything new, and check unconfirmed chapters. It never downloads what you already have.
 - **Manage downloads**: Pause, resume, reorder, and remove.
 - **Shelf and bookmarks**: Add, remove, and follow.
-
-AI can't change sites, make CBZ files, change settings, or delete files yet. Do those yourself.
+- **Convert to CBZ**: Start, stop, and turn automatic conversion on or off. Choose the CBZ folder first.
+- **Change site**: Get missing chapters from another site, or move a whole manga there. It says which site, and whether the text would turn into Simplified Chinese.
+- **Delete files**: Moves a whole manga to the Recycle Bin. If it can't go there, it isn't deleted. Nothing is deleted while it's downloading.
+- **Change settings**: Download order, speed, site order, folders, theme, and more. Speeds never go above the app's limits.
+- **Manage sites**: Turn sites on or off, add, edit, or delete them. It can't write plugins, only use ones that are installed.
 
 ### Permissions
+
+**Change site**, **Delete files**, **Change settings**, and **Manage sites** start as **Ask me**. The rest start as **Allow**.
 
 | Choice | What happens |
 | :--- | :--- |
@@ -147,8 +167,8 @@ AI can't change sites, make CBZ files, change settings, or delete files yet. Do 
 | **Allow** | It doesn't ask, but it is logged |
 
 - **When Look is set to Ask me**, each AI app asks once, until you close MangaGet.
-- **Very large downloads still ask**: The limit is 200 chapters. You can change it or turn it off.
-- **Allow everything**: Sets all four to Allow and removes the chapter limit.
+- **Very large downloads still ask**: The limit is 200 chapters. You can change it or turn it off. Deleting more than 5 manga at once also asks.
+- **Allow everything**: Sets everything to Allow, **including deleting files**, and removes the limits.
 - **Only you can change this page.** It only covers MangaGet, though. If an AI can already control your computer, for example by running commands, it can still touch your files another way, and MangaGet can't stop that.
 
 ### What AI Has Done
@@ -171,7 +191,7 @@ The log is at the bottom of the same page: when, which AI, and what it did. **Un
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangaget.log`.
 - **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
 - **If you edited a site or plugin file**: Upgrading keeps your version and only replaces files you never changed. To go back to the built-in one, delete that file and the `_installed.json` next to it, then restart.
-- **If the shelf says "to check"**: The folders exist, but MangaGet has not confirmed that every page is there. They usually come from very old versions or other tools, and you can leave them as they are. To confirm them, open the manga, select those chapters, and click **Download**. For chapters MangaGet saved, only missing pages are fetched. Chapters from other tools are downloaded again in full, and your old copy goes to the Recycle Bin only after the new one is complete.
+- **If the shelf says "to check"**: The files are there, but MangaGet has not confirmed that every page is. You can leave them as they are, or use [Check pages](#check-pages-confirm-chapters-marked-to-check).
 - **If you can't find MangaKit**: It has been called MangaGet since v25 and is the same app. Pin it to the taskbar and make your shortcuts again.
 - **If starting MangaGet brings up a window that was already open**: Only one copy can run per folder, because two would overwrite each other's files. Copies in different folders can run together.
 - **If you want to know your version**: Look at the bottom of the sidebar, or **Version** in **Settings**.

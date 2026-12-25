@@ -23,7 +23,9 @@ from .ai_port import ToolError
 from .json_store import JsonListStore
 
 LEVELS = ("off", "ask", "do")
-PERMITS = ("view", "download", "tasks", "shelf")        # 順序就是畫面上的順序；預設都是 "do"
+# 有哪些權限，和還沒設過時的預設值。順序就是畫面上的順序。會換掉、刪掉東西，或改到設定的，預設先問
+PERMITS = {"view": "do", "download": "do", "tasks": "do", "shelf": "do", "cbz": "do",
+           "source": "ask", "delete": "ask", "settings": "ask", "sites": "ask"}
 BIG = 200                   # 一次超過這麼多話，設成「直接做」也先問；0 是不限
 PATIENCE = 600.0            # 沒人理的申請，幾秒後當作不允許
 KEEP = 300                  # 紀錄最多留幾筆
@@ -80,7 +82,8 @@ class AiDesk(QObject):
     # ---------- 權限 ----------
     def level(self, permit: str) -> str:
         allow = self._settings().get("allow")
-        got = allow.get(permit, "do") if isinstance(allow, dict) else "do"
+        usual = PERMITS.get(permit, "off")
+        got = allow.get(permit, usual) if isinstance(allow, dict) else usual
         return got if got in LEVELS else "off"              # 看不懂的當成關閉，不要當成准
 
     @property
@@ -109,8 +112,8 @@ class AiDesk(QObject):
         self.note(who, text, args)
         return None
 
-    def act(self, permit: str, who: str, run, text: str, lines=(), size: int = 0, /, **args) -> dict:
-        """會改東西的都走這裡。size 是幾話，太多的話即使設成直接做也先問。"""
+    def act(self, permit: str, who: str, run, text: str, lines=(), size: float = 0, /, **args) -> dict:
+        """會改東西的都走這裡。size 是幾話，太多的話即使設成直接做也先問（給無限大就是一定算太多）。"""
         self.refuse(permit, who, text, **args)
         r = Request(who, text, args, list(lines), run)
         if self.level(permit) == "ask" or (self.big and size > self.big):

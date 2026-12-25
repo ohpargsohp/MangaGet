@@ -178,10 +178,13 @@ class SettingsPages:
 
     def _move_site(self, key: str, delta: int) -> None:
         self.registry.move(key, delta)
-        self._settings["site_order"] = self.registry.order
+        self._put_order(self.registry.order)
+        QTimer.singleShot(0, self._refresh_sites)           # 等這個按鈕的事件跑完再換掉它
+
+    def _put_order(self, order: list[str]) -> None:
+        self.registry.order = self._settings["site_order"] = list(order)
         self._save_settings()
         self._log(tr("網站順序：{names}", names=[c.name for c in self.registry.all_sites()]))
-        QTimer.singleShot(0, self._refresh_sites)           # 等這個按鈕的事件跑完再換掉它
 
     def _speed_card(self, cfg: SiteConfig) -> QFrame:
         c = QFrame()

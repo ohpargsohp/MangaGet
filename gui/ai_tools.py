@@ -102,7 +102,7 @@ class AiTools:
         self.ai = AiPort(self.base_dir, {
             "list_shelf": self._ai_shelf, "get_manga": self._ai_manga, "search_manga": self._ai_search, "get_status": self._ai_status,
             "check_new": self._ai_check, "download": self._ai_download, "download_new": self._ai_new,
-            "manage_downloads": self._ai_tasks, "edit_shelf": self._ai_edit, "check_request": self._ai_request},
+            "manage_downloads": self._ai_tasks, "edit_shelf": self._ai_edit, "check_request": self._ai_request, **self._ai_more()},
             logger=self._log, parent=self)
 
     def _ai_settings(self) -> dict:
@@ -229,6 +229,8 @@ class AiTools:
         if not chapters:
             names = [f.name for f in folders]
             out |= {"chapters_on_disk": _which(names, title) or {"count": 0}, "missing_in_between": holes(names, title)}
+        if folder and (cbz := self._ai_cbz_count(folder)):
+            out["cbz"] = cbz
         out["pages_missing_on_site"] = [{"chapter": f.name, "pages": gone[:10]} for f in folders
                                         if (gone := chapter_store.site_missing(f))][:SOME]
         return _filled(out)
@@ -274,22 +276,35 @@ class AiTools:
             "note": "" if good else "Nothing similar was found. Try another name for it, such as the Taiwan, mainland, or Japanese title."})
 
     # ---------- 進度 ----------
-    def _ai_status(self, _args: dict, who: str) -> dict:
+    def _ai_status(self, args: dict, who: str) -> dict:
         if stop := self._ai_look(who, "看下載進度"):
             return stop
+        only = args.get("tasks") if isinstance(args.get("tasks"), list) else None
+        until = time.monotonic() + _number(args, "wait", 0, 0, ASK_WAIT)
+        while time.monotonic() < until and self.ai.is_open and self.ai.ui(lambda: any(
+                (t._submitted or t.state == TaskState.RUNNING) and (only is None or t.task_id in only) for t in self.dl.tasks)):
+            time.sleep(0.5)
+
+        def row(t) -> dict:
+            why = list(dict(t.why).items())
+            return _filled({
+                "task": t.task_id, "title": t.title, "site": t.cfg.name, "state": STATES[t.state],
+                "chapters": f"{t.done_chapters if t.state == TaskState.RUNNING else t.ok_chapters}/{t.total_chapters}",
+                "now": t.cur_chapter_title if t.state == TaskState.RUNNING else "", "message": t.text(),
+                "failed": [{"chapter": c, "reason": r[:200]} for c, r in why[:20]], "more_failed": max(0, len(why) - 20) or None})
 
         def look() -> dict:
-            rows = [_filled({"task": t.task_id, "title": t.title, "site": t.cfg.name, "state": STATES[t.state],
-                             "chapters": f"{t.done_chapters if t.state == TaskState.RUNNING else t.ok_chapters}/{t.total_chapters}",
-                             "now": t.cur_chapter_title if t.state == TaskState.RUNNING else "", "message": t.text()})
-                    for t in self.dl.tasks if t.state != TaskState.DONE]
+            mine = [t for t in self.dl.tasks if only is None or t.task_id in only]
+            rows = [row(t) for t in mine if t.state != TaskState.DONE]
+            ended = [row(t) for t in mine if t.state == TaskState.DONE]
             held = {c.name: f"paused, {round(left)} seconds left" for c in self.registry.all_sites()
                     if (left := self.dl.gate_of(c.key).hold_left()) > 1}
             step, total = self._check_step
-            return {"downloads": rows[:SOME], "finished_downloads": sum(t.state == TaskState.DONE for t in self.dl.tasks),
-                    **_filled({"more_downloads": max(0, len(rows) - SOME) or None, "sites_paused": held,
+            return {"downloads": rows[:SOME], "finished_downloads": len(ended),
+                    **_filled({"more_downloads": max(0, len(rows) - SOME) or None, "finished": ended[-(SOME if only else 10):],
+                               "no_such_tasks": [n for n in only or () if n not in {t.task_id for t in mine}], "sites_paused": held,
                                "checking_bookmarks": f"{step}/{total}" if self._checker is not None else "",
-                               "cbz_chapters_waiting": self.maker.left() or None,
+                               "cbz": self._ai_cbz_now(), "checking_pages": self._ai_verify_now() if self._verifying else None,
                                "waiting_for_user": [r.number for r in self.desk.waiting()]})}
         return self.ai.ui(look)
 

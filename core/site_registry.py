@@ -126,6 +126,20 @@ class SiteRegistry:
         path.write_text(text if n else f"{text.rstrip()}\n{line}\n", encoding="utf-8")
         self.sites[key].enabled = on
 
+    def text(self, key: str) -> str:
+        """設定檔原本的內容，復原時用。"""
+        return (self.sites_dir / f"{key}.yaml").read_text(encoding="utf-8")
+
+    def put_back(self, key: str, text: str | None) -> None:
+        """把設定檔改回這份內容；None 是本來沒有這個站台。"""
+        path = self.sites_dir / f"{key}.yaml"
+        if text is None:
+            path.unlink(missing_ok=True)
+            self.sites.pop(key, None)
+            return
+        path.write_text(text, encoding="utf-8")
+        self.sites[key] = SiteConfig.from_dict(key, yaml.safe_load(text) or {})
+
     def delete(self, key: str) -> None:
         path = self.sites_dir / f"{key}.yaml"
         if path.exists():

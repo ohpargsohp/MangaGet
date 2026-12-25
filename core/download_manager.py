@@ -73,6 +73,7 @@ class DownloadTask:
     message: str = ""              # 中文原文，顯示時才翻譯，切換語言後才會跟著變
     message_args: dict = field(default_factory=dict)
     source_url: str = ""           # 漫畫主頁網址（畫面用來找封面）
+    why: dict = field(default_factory=dict)     # 沒抓齊的話 → 原因（給人看的一句話）
     created: str = field(default_factory=lambda: time.strftime("%H:%M:%S"))
     _cancel: threading.Event = field(default_factory=threading.Event)   # 設定後，連重試等待都會中斷
     _claimed: bool = False         # 已經有執行緒在跑
@@ -185,12 +186,14 @@ class _TaskRunner(QRunnable):
     def run(self) -> None:
         from core.applog import get_logger, memory_text
         self.log = log = get_logger()
+        self._last_said = ""
         self._last_emit = 0.0
         self._memory_text = memory_text
         t = self.task
         t.state = TaskState.RUNNING
         t.say()
         t.done_chapters = t.ok_chapters = 0        # 重新開始時從頭數，否則會變成 15/10
+        t.why = {}
         self._progress(force=True)
         log.info("任務開始: 《%s》 %d 章", t.title, t.total_chapters)
 
@@ -237,6 +240,7 @@ class _TaskRunner(QRunnable):
                         self._say("{title}: 網站的清單打錯號碼，沒有這一話，跳過", title=chapter.title)
                     elif not ok:
                         incomplete.append(chapter.title)
+                        t.why[chapter.title] = self._last_said
                     self._judge_site(ok, troubles)
                     online += 1
                     # 每章強制回收；每 20 章重置 session，避免長任務記憶體累積
@@ -536,7 +540,8 @@ class _TaskRunner(QRunnable):
 
     # ---------- 小工具 ----------
     def _say(self, text: str, /, **args) -> None:
-        self.signals.log.emit(tr(text, **args))
+        self._last_said = tr(text, **args)
+        self.signals.log.emit(self._last_said)
 
     def _check_stop(self) -> None:
         if self.task._cancel.is_set():

@@ -18,9 +18,14 @@ from gui.widgets import ElidedLabel, Toggle, button, choices, label, put, scroll
 SHOWN = 60                  # 紀錄一次畫幾筆，太多會拖慢這一頁
 STEPS = ((50, "50"), (200, "200"), (500, "500"), (0, "不限"))
 WHAT = {"view": ("查看", "搜尋、看書架和下載進度、檢查新話"),
-        "download": ("下載", "加入下載、抓全部新話"),
+        "download": ("下載", "加入下載、抓全部新話、核對頁數"),
         "tasks": ("管理任務", "暫停、繼續、調順序、移除"),
-        "shelf": ("書架與書籤", "加入、移除、追蹤。不會刪檔案")}
+        "shelf": ("書架與書籤", "加入、移除、追蹤。不會刪檔案"),
+        "cbz": ("轉 CBZ", "開始、停止、切換自動轉"),
+        "source": ("換網站", "缺的話改從別的網站抓，或整部換過去"),
+        "delete": ("刪除檔案", "只丟到資源回收筒，丟不進去就不刪"),
+        "settings": ("改設定", "速度、網站順序、存放位置。這一頁除外"),
+        "sites": ("管理網站", "開關、新增、修改、刪除網站")}
 LEVEL_WORDS = (("off", "不開放"), ("ask", "先問我"), ("do", "直接做"))
 STATE_WORDS = {"seen": ("看過", ""), "done": ("完成", "ok"), "waiting": ("等你決定", "warn"), "refused": ("你不允許", ""),
                "expired": ("沒有人按，沒做", ""), "failed": ("沒做成", "bad"), "off": ("沒有開放，沒做", ""), "undone": ("已復原", "")}
@@ -165,7 +170,7 @@ class AiPage:
             rows.addLayout(_row(label(WHAT[permit][0], "h2"), _wrap(label(WHAT[permit][1], "muted")), box))
             rows.addWidget(_line())
         self.big_box = choices(STEPS, self.desk.big, self._set_big)
-        rows.addLayout(_row(label("一次超過幾話要先問", "h2"), _wrap(label("設成「直接做」時，太大量的下載還是會先問你。", "muted")), self.big_box))
+        rows.addLayout(_row(label("一次超過幾話要先問", "h2"), _wrap(label("設成「直接做」時，太大量的還是會先問你。一次刪超過 5 部也會。", "muted")), self.big_box))
         self.ai_clear_btn = button("清空", self.desk.clear, name="text")
         self.log_rows = section("AI 做過什麼", "最近的在最上面。能復原的會有「復原」，關掉 MangaGet 之後就不能復原了。", self.ai_clear_btn)
         v.addStretch()
@@ -197,7 +202,7 @@ class AiPage:
     def _ai_allow_all(self) -> None:
         before = {p: self.desk.level(p) for p in PERMITS}, self.desk.big
         self._ai_put(dict.fromkeys(PERMITS, "do"), 0)
-        self.toast.say("上面這些，AI 現在都可以直接做", lambda: self._ai_put(*before))
+        self.toast.say("上面這些，AI 現在都可以直接做，包括刪除檔案", lambda: self._ai_put(*before))
 
     def _ai_put(self, allow: dict, big: int) -> None:
         self._ai_save(allow=allow, big=big)

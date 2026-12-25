@@ -65,6 +65,7 @@ core_imports = [
     "core.trash",
     "core.updater",
     "core.updates",
+    "core.verify",
     "core.version",
 ]
 

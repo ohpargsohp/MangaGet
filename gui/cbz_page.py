@@ -621,12 +621,17 @@ class CbzPage:
         if on and not self._cbz_ask_root():
             self.cbz_auto.setChecked(False)
             return
+        self._cbz_put_auto(on)
+        if on:
+            self._cbz_look(self._cbz_ask_old)       # 數好以前有多少，才問得出來
+
+    def _cbz_put_auto(self, on: bool) -> None:
+        """只改設定，不問以前的要不要轉。"""
         self._settings["cbz_auto"] = on
         if on:
             self._settings["cbz_since"] = time.time()
         self._save_settings()
-        if on:
-            self._cbz_look(self._cbz_ask_old)       # 數好以前有多少，才問得出來
+        self.cbz_auto.setChecked(on)
         self._cbz_show()
 
     def _cbz_auto_todo(self, since: float) -> list[tuple[Comic, Source]]:

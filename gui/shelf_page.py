@@ -207,6 +207,9 @@ class ShelfPage:
         wrap.setContentsMargins(10, 6, EDGE, 2)
         wrap.addWidget(self.match_bar)
         v.addLayout(wrap)
+        check = self._build_verify_bar()
+        check.setContentsMargins(10, 6, EDGE, 2)
+        v.addLayout(check)
         v.addSpacing(4)
         self.shelf_wall = self._wall("", self._shelf_menu)
         self.shelf_wall.tip = lambda rec: tip(rec.get("title", ""), self.intros.text(record_id(rec)))
@@ -220,13 +223,16 @@ class ShelfPage:
         self.manage_bar = QFrame()
         self.manage_bar.setObjectName("card")
         b = QHBoxLayout(self.manage_bar)
-        b.setContentsMargins(18, 8, 10, 8)
-        b.setSpacing(6)
+        b.setContentsMargins(16, 8, 8, 8)
+        b.setSpacing(3)                             # 最小的視窗裡，英文的五個按鈕要剛好放得下
         self.manage_label = label("", "h2")
         b.addWidget(self.manage_label)
         b.addWidget(button("全選", self._pick_all, name="text"))
         b.addStretch()
-        self.unshelve_btn = button("從書架移除", lambda: self._unshelve(self.shelf_wall.picked()))
+        self.verify_btn = button("核對頁數", lambda: self._verify_click(self.shelf_wall.picked()), name="text",
+                                 tip="拿待核對的話去跟網站比頁數，對得上就標成齊全。不會重新下載")
+        b.addWidget(self.verify_btn)
+        self.unshelve_btn = button("從書架移除", lambda: self._unshelve(self.shelf_wall.picked()), name="text")
         self.trash_btn = button("刪除檔案…", lambda: self._trash(self.shelf_wall.picked()))
         b.addWidget(self.unshelve_btn)
         b.addWidget(self.trash_btn)
@@ -304,7 +310,8 @@ class ShelfPage:
         marked = self._bookmarked(url)
         follow = [("移除書籤" if marked else "加入書籤", lambda: self._set_followed(rec, not marked))] if url else []
         intro = ("看說明" if self.intros.text(record_id(rec)) else "抓說明", lambda: self._show_intro(rec))
-        return [intro, *follow, ("換網站追…" if url else "找出是哪個網站的…", lambda: self._switch_source(rec)), ("", None),
+        check = [("核對頁數", lambda: self._verify_click([rec]))] if url else []
+        return [intro, *follow, *check, ("換網站追…" if url else "找出是哪個網站的…", lambda: self._switch_source(rec)), ("", None),
                 ("從書架移除", lambda: self._unshelve([rec])), ("刪除檔案…", lambda: self._trash([rec]))]
 
     def _toggle_manage(self) -> None:
@@ -324,6 +331,7 @@ class ShelfPage:
         if not self.manage_bar.isHidden():
             n = len(self.shelf_wall.picked())
             put(self.manage_label, "已選 {n} 部", n=n)
+            self.verify_btn.setEnabled(n > 0)
             self.unshelve_btn.setEnabled(n > 0)
             self.trash_btn.setEnabled(n > 0)
 
@@ -392,6 +400,15 @@ class ShelfPage:
             self._do_trash(have, also.isChecked())
 
     def _do_trash(self, recs: list[dict], unshelve: bool) -> None:
+        gone, stuck = self._trash_now(recs, unshelve)
+        if gone:
+            self.toast.say("{n} 部已丟到資源回收筒", n=len(gone))
+        if stuck:
+            QMessageBox.warning(self, tr("有些刪不掉"), tr(
+                "這些沒有刪，檔案都還在。可能正被別的程式打開，或是放不進資源回收筒：\n{names}", names=stuck[:8]))
+
+    def _trash_now(self, recs: list[dict], unshelve: bool) -> tuple[list[str], list[str]]:
+        """真的丟到資源回收筒，不問也不跳視窗。回傳（丟掉的, 沒丟成的）名稱。"""
         gone = [r for r in recs if to_trash(self._folder_of(r))]
         stuck = [r["title"] for r in recs if r not in gone]
         if gone:
@@ -407,10 +424,7 @@ class ShelfPage:
                 self.updates.save()
             self._refresh_tasks()
             self._refresh_lists()
-            self.toast.say("{n} 部已丟到資源回收筒", n=len(gone))
-        if stuck:
-            QMessageBox.warning(self, tr("有些刪不掉"), tr(
-                "這些沒有刪，檔案都還在。可能正被別的程式打開，或是放不進資源回收筒：\n{names}", names=stuck[:8]))
+        return [r["title"] for r in gone], stuck
 
     # ---------- 從硬碟加入 ----------
     def _add_from_disk(self) -> None:
@@ -586,6 +600,11 @@ class ShelfPage:
             QMessageBox.information(self, tr("已在書架"), tr(
                 "那個網站的這部漫畫已經在書架上了。先把其中一部從書架移除，再換。"))
             return
+        self.toast.say("《{title}》已改從 {site} 追", self._move_source(rec, picked), title=rec["title"], site=picked["cfg"].name)
+
+    def _move_source(self, rec: dict, picked: dict):
+        """換過去，畫面也更新。回傳復原。"""
+        old, new = record_id(rec), picked["url"]
         change_back = self._set_source(rec, picked)
 
         def undo() -> None:
@@ -596,7 +615,7 @@ class ShelfPage:
         self.updates.save()
         self._refresh_lists()
         self._leave_comic(old)
-        self.toast.say("《{title}》已改從 {site} 追", undo, title=rec["title"], site=picked["cfg"].name)
+        return undo
 
     def _set_source(self, rec: dict, picked: dict, follow: bool = False, pin: bool = True):
         """
@@ -716,12 +735,25 @@ class ShelfPage:
             self._start_borrow(picked)
 
     def _start_borrow(self, picked: dict) -> None:
-        out = self._current_folder()
+        self._borrow_from(picked["cfg"], self._current_record(), [(mine.title, theirs.url, mine.url, None) for mine, theirs in picked["pairs"]],
+                          self._current_folder())
+        self.chapter_grid.clearSelection()
+        self._go(1)                                 # PAGE_TASKS
+
+    def _borrow_from(self, cfg, rec: dict, jobs: list[tuple], out: Path) -> tuple[DownloadTask, list[Path]]:
+        """
+        幾話改從 cfg 這個網站抓。jobs 是 [(話名, 那邊的網址, 原本的網址或空的, 已經有的資料夾或 None)]。
+        回傳（任務, 這次才開的資料夾）。
+        """
         index = chapter_store.FolderIndex(out)
-        chapters, used = [], set()
-        for mine, theirs in picked["pairs"]:
-            name = chapter_store.safe_name(mine.title)
-            folder = chapter_store.pick_folder(out, name, mine.url, used, index)
-            chapter_store.link(folder, theirs.url, known_as=mine.url)   # 抓好之後，原本網站的這一話也算抓過了
-            chapters.append(Chapter(mine.title, theirs.url, redo=True))
-        self._queue(picked["cfg"], chapters, out)
+        chapters, used, new = [], set(), []
+        for title, url, mine, folder in jobs:
+            folder = folder or chapter_store.pick_folder(out, chapter_store.safe_name(title), mine or url, used, index)
+            used.add(folder)
+            if not folder.exists():
+                new.append(folder)
+            chapter_store.link(folder, url, known_as=mine)              # 抓好之後，原本網站的這一話也算抓過了
+            chapters.append(Chapter(title, url, redo=True))
+        task = self._enqueue(cfg, rec, chapters, out)
+        self._refresh_lists()
+        return task, new

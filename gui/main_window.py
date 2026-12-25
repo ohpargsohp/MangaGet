@@ -28,6 +28,7 @@ from core.site_registry import SiteRegistry
 from core.sources import SourceBook
 from core.updates import UpdateBook, UpdateChecker
 from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
+from gui.ai_manage import AiManage
 from gui.ai_page import AiPage
 from gui.ai_tools import AiTools
 from gui import lang, theme
@@ -41,6 +42,7 @@ from gui.shelf import CoverWall, Hero
 from gui.shelf_page import GrabDialog, ShelfPage
 from gui.task_cards import TaskCard, group_of, make_card
 from gui.update_dialog import UpdateDialog
+from gui.verify_part import VerifyPart
 from gui.widgets import (
     EDGE, STATUS_ROLE, ChapterGrid, ElidedLabel, NavButton, Toast, UrlBar, button, choices, label, put, scroll_area,
 )
@@ -65,7 +67,7 @@ class _UiLogBridge(QObject):
     line = Signal(str)
 
 
-class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiPage, AiTools):
+class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiPage, VerifyPart, AiTools, AiManage):
 
     def __init__(self, base_dir: Path):
         super().__init__()
@@ -125,6 +127,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
             self.shelf.move_in(self.history.all(), self.bookmarks.all(), self._folder_of)
         self._setup_intros()
         self._setup_cbz()
+        self._setup_verify()
         self._setup_ai()
         # v12-v13 只有一個全域張數：當作各站的起始值，之後各站分開調整
         self.dl.default_speed = SiteSpeed(images=self._settings.get("image_workers", 4)).clamped()
@@ -708,12 +711,30 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
     def _on_change_root(self):
         out = QFileDialog.getExistingDirectory(self, tr("選擇下載根目錄"), str(self.download_root))
         if out:
-            self.download_root = Path(out)
-            self._show_root()
-            self.settings_root_label.set_full(str(self.download_root))
-            self._save_settings()
-            self._mark_downloaded()
-            self._log(tr("下載根目錄已設為: {path}", path=self.download_root))
+            self._set_root(Path(out))
+
+    def _set_root(self, path: Path) -> None:
+        self.download_root = path
+        self._show_root()
+        self.settings_root_label.set_full(str(path))
+        self._save_settings()
+        self._mark_downloaded()
+        self._log(tr("下載根目錄已設為: {path}", path=path))
+
+    def _rebuild_settings(self) -> None:
+        """設定被 AI 改過：整頁重建，畫面上的開關和數字才會跟著對。"""
+        old, here = self.pages.widget(PAGE_SETTINGS), self.pages.currentIndex()
+        page = self._build_settings_page()
+        page.setObjectName("page")
+        page.layout().setContentsMargins(*MARGINS)
+        page.layout().setSpacing(14)
+        self.pages.insertWidget(PAGE_SETTINGS, page)
+        self.pages.removeWidget(old)
+        old.hide()
+        old.deleteLater()
+        self.pages.setCurrentIndex(here)
+        self._refresh_sites()
+        self._refresh_version()
 
     def _open_folder(self, folder: Path) -> None:
         folder = Path(folder)
@@ -1287,6 +1308,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
                 self._version_checker.wait(300)
             if self._finder is not None:
                 self._finder.wait(300)
+            self._verify_shutdown()
             if self._intro_finder is not None:
                 self._intro_finder.cancel.set()
                 self._intro_finder.wait(300)
@@ -1303,4 +1325,4 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
                     self.dl.pool, self.covers.pool, self.saved.pool, self.search_covers.pool, self.searcher.pool))
                 or any(th is not None and th.isRunning()
                        for th in (self._parse_thread, self._checker, self._version_checker, self._finder, self._intro_finder,
-                                  *self._leftovers)))
+                                  *self._verifiers, *self._leftovers)))

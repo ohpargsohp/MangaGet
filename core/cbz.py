@@ -347,6 +347,7 @@ class Maker(QObject):
         self.cancel = threading.Event()
         self.waiting = False            # 在等磁碟接上
         self.made = self.moved = self.failed = 0        # 這一輪轉好幾話、搬好幾話、幾話不成
+        self.why: list[tuple[str, str, str]] = []       # 這一輪沒做成的（漫畫, 話, 原因）
         self.later: list = book.pending                 # 上次沒做完、這次還沒排進來的
 
     # ---- 主執行緒 ----
@@ -359,6 +360,7 @@ class Maker(QObject):
             if fresh and self._thread is None:
                 self.cancel = threading.Event()
                 self.made = self.moved = self.failed = 0
+                self.why = []
                 self._thread = threading.Thread(target=self._run, args=(self.cancel,), name="CBZ", daemon=True)
                 self._thread.start()
         return len(fresh)
@@ -425,13 +427,13 @@ class Maker(QObject):
             except Stopped:
                 pass
             except Broken as exc:
-                self.failed += 1
+                self._fail(job, exc)
                 self._tell("CBZ《{title}》{name} 沒有轉：{reason}", title=job.title, name=job.folder.name, reason=exc)
             except _Full as exc:
                 self.note(self.stop())          # 下次打開再試，那時可能已經清出空間
                 self._tell("存放 CBZ 的磁碟快滿了，還差約 {n} MB，先停下來", n=max(1, round(exc.args[0] / 1e6)))
             except Exception as exc:  # noqa: BLE001  一話不成，不影響其他話
-                self.failed += 1
+                self._fail(job, exc)
                 if isinstance(job, Move):
                     self._tell("CBZ《{title}》{name} 沒有搬成：{reason}", title=job.old.parent.name, name=job.name, reason=exc)
                 else:
@@ -441,6 +443,10 @@ class Maker(QObject):
         self.waiting = False
         self._keep(cancel, soon=False)
         self._emit(self.idle)
+
+    def _fail(self, job, exc) -> None:
+        self.failed += 1
+        self.why.append((job.old.parent.name, job.name, str(exc)) if isinstance(job, Move) else (job.title, job.folder.name, str(exc)))
 
     def _emit(self, signal, *args) -> None:
         try:
