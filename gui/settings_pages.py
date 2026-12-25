@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWidget,
 )
 
-from core.download_manager import MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL, SLOW_REST
+from core.download_manager import MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL
 from core.i18n import tr
 from core.parser_engine import has_parallel_lookup
 from core.site_registry import SiteConfig
@@ -123,10 +123,8 @@ class SettingsPages:
         box.setContentsMargins(18, 2, 16, 2)
         box.setSpacing(0)
         self.total_hint = _note("")
-        row("全部網站加起來", self.total_hint, stepper(self.dl.total, self._set_total, low=1, high=MAX_TOTAL), into=box)
-        level = _note("")
-        put(level, "快的網站會多休息幾秒（最多 {n} 秒），跟最慢的差不多時間抓完，對網站比較溫和。", n=SLOW_REST)
-        row("放慢快的網站，一起抓完", level, Toggle(self.dl.level, self._set_level, "放慢快的網站，一起抓完"), last=True, into=box)
+        row("全部網站加起來", self.total_hint, stepper(self.dl.total, self._set_total, low=0, high=MAX_TOTAL, zero="不限"),
+            last=True, into=box)
         v.addWidget(together)
         self._refresh_total_hint()
 
@@ -235,26 +233,19 @@ class SettingsPages:
             self._log(tr("[警告] 儲存設定失敗: {reason}", reason=exc))
         self._log(tr("{site}：已開啟" if on else "{site}：已關閉", site=key))
         self._refresh_site_cards()
-        self._refresh_total_hint()
         self._refresh_order()                   # 不重建設定頁的卡片，否則手上的開關會被換掉
 
     def _refresh_total_hint(self) -> None:
-        """總共的比開著的網站還少：快的網站要等慢的讓出位子，先講清楚。"""
-        sites = sum(c.enabled and not c.page_interval for c in self.registry.all_sites())
-        put(self.total_hint, "比開著的網站少，快的網站可能要等慢的抓完才輪得到。" if self.dl.total < sites
-            else "有空位時，先給正在抓最少的網站，所以會優先同時抓不同的網站。")
+        """設了上限，網站之間就會搶位子，先講清楚。"""
+        put(self.total_hint, "位子是共用的，滿了的話，別的網站要等有人抓完才輪得到。想要互不等待就調回不限。" if self.dl.total
+            else "每個網站各抓各的，互不等待。一個網站同時幾部，在下面的卡片調。")
 
     def _set_total(self, n: int) -> None:
         self.dl.set_total(n)
         self._settings["total_comics"] = self.dl.total
         self._save_settings()
         self._refresh_total_hint()
-        self._log(tr("全部網站加起來，同時下載 {n} 部", n=self.dl.total))
-
-    def _set_level(self, on: bool) -> None:
-        self.dl.level = on                      # 下一話開始生效
-        self._settings["level_sites"] = on
-        self._save_settings()
+        self._log(tr("全部網站加起來，同時下載 {n} 部", n=self.dl.total or tr("不限")))
 
     def _set_speed(self, key: str, **change) -> None:
         sp = replace(self.dl.speed_of(key), **change)
@@ -316,7 +307,6 @@ class SettingsPages:
     def _refresh_sites(self) -> None:
         self._refresh_site_cards()
         self._refresh_order()
-        self._refresh_total_hint()
         self._refresh_speed_cards()
 
     def _refresh_site_cards(self) -> None:

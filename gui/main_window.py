@@ -123,7 +123,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self.dl.pace = Pace(base_dir / "cache" / "pace.json")
         if isinstance(total := self._settings.get("total_comics"), int):
             self.dl.set_total(total)
-        self.dl.level = bool(self._settings.get("level_sites", True))
+        self._settings.pop("level_sites", None)      # v26 的「放慢快的網站」，v27 拿掉了
         for key, sp in self._settings.get("site_speed", {}).items():
             self.dl.site_speed[key] = replace(self.dl.speed_of(key), **{     # v24 以前沒有 comics，用這個網站的預設
                 k: sp[k] for k in ("comics", "images", "lookups", "rest") if k in sp}).clamped()

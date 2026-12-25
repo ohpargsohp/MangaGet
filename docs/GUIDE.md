@@ -55,11 +55,12 @@ In **Settings**, use the arrows under **Site order**. When several sites have th
 
 ## Manga at Once
 
-All of these are in **Settings**:
+Each site has its own queue and **never waits for another**. If one is slow, busy, or stopped, the others keep going.
 
-- **For each site**: On the site's card. The default is one, to go easy on the sites.
-- **All sites together**: The default is three. When there is room, the site with the fewest downloads goes first, so you usually get three manga from three different sites. If you lower it, downloads that are already running finish first.
-- **Slow down fast sites to finish together**: On by default. You have to wait for the slowest site anyway, so faster ones rest a few seconds longer after each chapter, 5 at most, and finish at about the same time. Turn it off if you're in a hurry to read something.
+Both of these are in **Settings**:
+
+- **For each site**: On the site's card. The default is one. More is faster, but puts more load on the site.
+- **All sites together**: The default is **No limit**. Set one only if your network or computer can't keep up. Sites then share the places, so one may have to wait for another to finish.
 
 ## Reading Summaries
 

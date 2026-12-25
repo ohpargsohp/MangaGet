@@ -143,10 +143,10 @@ class ScheduleTest(TwoSites):
             s.release.set()
         self.finish()
 
-    def test_two_tasks_never_write_the_same_folder(self):
+    def test_two_tasks_never_write_the_same_chapter(self):
         folder = self.dir / "Comic" / "甲"
         self.site.rules = {(1001, 1): "hang"}
-        a, b = self.task("fake", "甲", 1, folder=folder), self.task("big", "甲", 2, comic=11, folder=folder)
+        a, b = self.task("fake", "甲", 1, folder=folder), self.task("big", "甲", 1, comic=11, folder=folder)
         self.w.dl.start_all()
         self.pump(lambda: a.state == TaskState.RUNNING)
         end = time.monotonic() + .3

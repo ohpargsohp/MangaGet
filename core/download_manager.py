@@ -25,7 +25,7 @@ import time
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
@@ -34,6 +34,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 from .http_gateway import MAX_HOLD, Cancelled, HttpGateway, SiteBusy, SiteGate
 from .i18n import tr
 from . import chapter_store
+from .chapters import chapter_key, match
 from .planner import Lane, Pace, pick_next
 from .parser_engine import (
     count_images, get_chapter_downloader, needs_count_first, needs_postprocess, postprocess_image,
@@ -104,10 +105,7 @@ class _Signals(QObject):
 MAX_IMAGE_WORKERS = 16        # 每話同時抓圖的上限（設定頁的最大值也用這個）
 MAX_LOOKUP_WORKERS = 8        # 同時查圖片網址的上限
 MAX_COMICS = 4                # 一個網站同時最多抓幾部
-MAX_TOTAL = 8                 # 全部網站加起來，同時最多抓幾部
-TOTAL = 3                     # 上一項的預設值：DM5、8comic、Mangabz 各一部
-SLOW_REST = 5                 # 為了配合慢的網站，快的網站每話最多休息幾秒
-SLOW_AIM = 0.9                # 快的網站瞄準「最慢的抓完」之前一點點，免得反而變成最後一個
+MAX_TOTAL = 8                 # 全部網站加起來，同時最多抓幾部（可以設的最大值；0 是不限）
 MAX_REST = 60                 # 每話之間最多休息幾秒
 GIVE_UP_AFTER = 3             # 連續幾話因為網站有狀況而失敗，就先停下來
 IMAGE_GIVE_UP = 5             # 一話裡連續幾張抓失敗（中間沒有任何一張成功），這話就先放棄
@@ -167,9 +165,9 @@ class _ImagePool:
 
 class _TaskRunner(QRunnable):
     def __init__(self, gw: HttpGateway, task: DownloadTask, signals: _Signals, speed=SiteSpeed,
-                 gate: SiteGate | None = None, slower=lambda: 0, learn=lambda seconds: None):
+                 gate: SiteGate | None = None, learn=lambda seconds: None):
         super().__init__()
-        self._slower, self._learn = slower, learn       # 要配合慢的網站休息幾秒；回報抓一話花了幾秒
+        self._learn = learn                      # 回報抓一話花了幾秒，估時間用
         self._speed = speed                      # 函式：每章開始時讀這個站的最新設定
         self._image_limit = MAX_IMAGE_WORKERS    # 網站吃不消時會自動調低
         # 每個 task worker 用自己獨立的 HttpGateway（獨立 session）。
@@ -288,13 +286,10 @@ class _TaskRunner(QRunnable):
     def _rest(self, chapter) -> None:
         """話與話之間休息。秒數每次重讀，下載途中改設定也算數。"""
         seconds = max(self._speed().rest, math.ceil(self.gate.page_wait()))     # 網站規定要隔更久的，照網站的
-        slower = self._slower()
-        if max(seconds, slower) <= 0:
+        if seconds <= 0:
             return
         t = self.task
-        t.say("配合比較慢的網站，休息 {n} 秒" if slower > seconds else "休息 {n} 秒，接著下載 {title}",
-              n=max(seconds, slower), title=chapter.title)
-        seconds = max(seconds, slower)
+        t.say("休息 {n} 秒，接著下載 {title}", n=seconds, title=chapter.title)
         self._progress(force=True)
         if t._cancel.wait(seconds):
             raise _Stopped
@@ -586,11 +581,24 @@ def _guess_ext(url: str, content_type: str) -> str:
     return ".jpg"
 
 
+def _clash(new: DownloadTask, running: DownloadTask) -> bool:
+    """
+    會不會寫到同一話的資料夾，要等它抓完。同一部漫畫有一部分換了網站時，兩邊抓的是不同的話，可以一起抓；
+    同一個網站的、正在收尾的、有任何一話看起來一樣的，都等。
+    """
+    if new.out_dir != running.out_dir:
+        return False
+    if new.cfg.key == running.cfg.key or running._cancel.is_set():
+        return True
+    mine, theirs = [c.title for c in new.chapters], [c.title for c in running.chapters]
+    return bool(set(map(chapter_key, mine)) & set(map(chapter_key, theirs)) or match(mine, theirs, new.title))
+
+
 class DownloadManager(QObject):
     """
-    排程：每個網站各有幾個位子（SiteSpeed.comics），全部加起來也有上限（total）。
-    有空位時先給正在抓最少的網站，所以會優先同時抓不同的網站；同一個網站裡照清單順序，使用者可以上移、下移。
-    level 打開時，快的網站會少抓幾部、多休息幾秒，跟最慢的差不多時間抓完。
+    排程：一個網站一條隊伍，各有各的位子（SiteSpeed.comics）、休息和閘門，互不等待。
+    哪個網站慢、忙線或停下來，都不會影響別的網站；同一條隊伍裡照清單順序，使用者可以上移、下移。
+    唯一會讓網站搶位子的是 total（全部加起來最多幾部），預設不限，使用者自己設了才有。
     """
 
     def __init__(self, gw: HttpGateway):
@@ -607,11 +615,9 @@ class DownloadManager(QObject):
         self.site_speed: dict[str, SiteSpeed] = {}      # 站台代號 → 個別設定
         self._gates: dict[str, SiteGate] = {}           # 站台代號 → 這個網站共用的閘門
         self.page_interval = lambda site_key: 0.0       # 網站規定每頁至少隔幾秒，由主視窗接到站台設定
-        self.total = TOTAL
-        self.level = True
+        self.total = 0                                  # 全部加起來最多幾部；0 是不限
         self.pace = Pace()
         self._batch = 0                                 # 大於 0：先不要派，等整批都排進去再一起決定
-        self._crowded = False                           # 有人在等的是「總共幾部」的位子，不是網站的位子
 
     def speed_of(self, site_key: str) -> SiteSpeed:
         return self.site_speed.get(site_key) or self.default_speed
@@ -620,35 +626,6 @@ class DownloadManager(QObject):
         """這個網站的快慢和位子，估時間用。"""
         speed, page = self.speed_of(site_key), self.page_interval(site_key)
         return Lane(max(self.pace.of(site_key) + speed.rest, page), speed.comics, page > 0)
-
-    def _ends(self) -> dict[str, tuple[float, float]]:
-        """正在抓和在排隊的，各網站大約還要幾秒：{站台代號: (照現在的位子, 只用一個位子)}。"""
-        jobs: dict[str, list[int]] = {}
-        for t in list(self.tasks):
-            if t._submitted:
-                jobs.setdefault(t.cfg.key, []).append(t.left)
-        out = {}
-        for key, sizes in jobs.items():
-            lane = self.lane_of(key)
-            out[key] = max(max(sizes), sum(sizes) / lane.seats) * lane.cost, sum(sizes) * lane.cost
-        return out
-
-    def _slow_rest(self, site_key: str) -> int:
-        """這個網站比別的早抓完很多：每話該休息幾秒，才會差不多時間抓完。不用放慢回 0。會從下載執行緒呼叫。"""
-        if not self.level or self._crowded:         # 有人在等位子時，早點抓完、讓出位子比較重要
-            return 0
-        ends = self._ends()
-        mine = ends[site_key][self._seats(site_key, ends) < self.speed_of(site_key).comics] if site_key in ends else 0
-        goal = SLOW_AIM * max((end for key, (end, _) in ends.items() if key != site_key), default=0)
-        if mine <= 0 or mine >= goal:
-            return 0
-        return min(SLOW_REST, int(self.lane_of(site_key).cost * goal / mine - self.pace.of(site_key)))
-
-    def _seats(self, site_key: str, ends: dict) -> int:
-        """放慢快的網站：一次一部也趕得上最慢的，就一次一部。"""
-        seats = self.speed_of(site_key).comics
-        goal = SLOW_AIM * max((end for key, (end, _) in ends.items() if key != site_key), default=0)
-        return 1 if self.level and not self._crowded and 0 < ends.get(site_key, (0, 0))[1] < goal else seats
 
     def gate_of(self, site_key: str) -> SiteGate:
         """這個網站的閘門。讀章節、檢查書籤、抓封面也用同一個；會從背景執行緒呼叫，所以用 setdefault。"""
@@ -696,15 +673,12 @@ class DownloadManager(QObject):
         with self._claim_lock:
             if self._batch:
                 return
-            ends = self._ends()
-            while True:
-                # 同一個資料夾還有人在寫（剛換網站，舊的還沒收尾完）：等它
-                writing = {r.out_dir for r in self._running}
-                waiting = [t for t in self.tasks if t._submitted and not t._claimed and t.out_dir not in writing]
-                lanes = {t.cfg.key: replace(self.lane_of(t.cfg.key), seats=self._seats(t.cfg.key, ends)) for t in waiting}
-                i = pick_next([t.cfg.key for t in waiting], Counter(r.cfg.key for r in self._running), lanes)
-                self._crowded = i is not None and len(self._running) >= self.total
-                if i is None or self._crowded:
+            while not self.total or len(self._running) < self.total:
+                waiting = [t for t in self.tasks if t._submitted and not t._claimed
+                           and not any(_clash(t, r) for r in self._running)]
+                i = pick_next([t.cfg.key for t in waiting], Counter(r.cfg.key for r in self._running),
+                              {t.cfg.key: self.lane_of(t.cfg.key) for t in waiting})
+                if i is None:
                     break
                 waiting[i]._claimed = True
                 self._running.append(waiting[i])
@@ -712,7 +686,7 @@ class DownloadManager(QObject):
         for t in ready:
             self.pool.start(_Worker(self, _TaskRunner(
                 self.gw, t, self.signals, lambda k=t.cfg.key: self.speed_of(k), self.gate_of(t.cfg.key),
-                lambda k=t.cfg.key: self._slow_rest(k), lambda s, k=t.cfg.key: self.pace.learn(k, s))))
+                lambda s, k=t.cfg.key: self.pace.learn(k, s))))
 
     def _finished(self, task: DownloadTask) -> None:
         with self._claim_lock:
@@ -725,8 +699,8 @@ class DownloadManager(QObject):
         self._dispatch()                        # 位子變多的話，馬上多跑一部
 
     def set_total(self, total: int) -> None:
-        """調小的話，正在抓的會抓完，之後才照新的數字。"""
-        self.total = max(1, min(MAX_TOTAL, int(total)))
+        """0 是不限。調小的話，正在抓的會抓完，之後才照新的數字。"""
+        self.total = max(0, min(MAX_TOTAL, int(total)))
         self._dispatch()
 
     def start_all(self) -> None:

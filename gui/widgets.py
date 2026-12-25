@@ -113,19 +113,21 @@ def choices(options, current, on_pick, name: str = "tray") -> QFrame:
     return f
 
 
-def stepper(value: int, on_change, low: int = 1, high: int = 8) -> QFrame:
-    """「− 數字 +」，數值夾在 low～high；按住不放就一直加減。"""
+def stepper(value: int, on_change, low: int = 1, high: int = 8, zero: str = "") -> QFrame:
+    """「− 數字 +」，數值夾在 low～high；按住不放就一直加減。zero：0 的時候顯示什麼字。"""
+    now = [value]
     num = label("", "h2")
     num.setAlignment(Qt.AlignCenter)
-    num.setFixedWidth(26)
+    num.setFixedWidth(64 if zero else 26)
 
     def show(n: int) -> None:
-        num.setText(str(n))
+        now[0] = n
+        put(num, zero if zero and not n else "{n}", **({} if zero and not n else {"n": n}))
         minus.setEnabled(n > low)
         plus.setEnabled(n < high)
 
     def step(delta: int) -> None:
-        n = max(low, min(high, int(num.text()) + delta))
+        n = max(low, min(high, now[0] + delta))
         show(n)
         on_change(n)
     minus = button("−", lambda: step(-1), name="step", tip="減少")

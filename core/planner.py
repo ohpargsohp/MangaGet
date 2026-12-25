@@ -42,18 +42,18 @@ class Load:
 
 def pick_next(sites: list[str], busy: Counter, lanes: dict[str, Lane]) -> int | None:
     """
-    有空位時輪到第幾個；都不能跑回 None。先給正在抓最少的網站，三部就會是三個不同的網站；
-    一樣少就照排隊順序。每頁要等很久的網站排最後，免得一直占著位子。
+    輪到第幾個；每個網站的位子都滿了回 None。同一個網站裡照排隊順序。
+    先後只有在使用者設了「總共幾部」時才有差：先給正在抓最少的網站，每頁要等很久的排最後。
     """
     can = [i for i, s in enumerate(sites) if busy[s] < lanes[s].seats]
     return min(can, key=lambda i: (lanes[sites[i]].slow, busy[sites[i]]), default=None)
 
 
 def estimate(queue: list[tuple[str, int]], lanes: dict[str, Lane], total: int) -> float:
-    """queue 是 [(網站, 話數)]，照排隊順序。回傳全部抓完大約幾秒。"""
+    """queue 是 [(網站, 話數)]，照排隊順序；total 是總共幾部，0 不限。回傳全部抓完大約幾秒。"""
     waiting, running, now = [q for q in queue if q[1] > 0], [], 0.0
     while waiting or running:
-        while len(running) < total:
+        while not total or len(running) < total:
             i = pick_next([s for s, _ in waiting], Counter(s for _, s in running), lanes)
             if i is None:
                 break

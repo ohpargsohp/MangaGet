@@ -1,12 +1,11 @@
-"""分流、總共幾部、放慢快的網站（v26）"""
+"""分流、估時間、每個網站各抓各的、總共幾部"""
 
 import json
 import unittest
-from unittest import mock
 
 from PySide6.QtWidgets import QDialog
 
-from core.download_manager import SLOW_REST, SiteSpeed, TaskState
+from core.download_manager import TaskState
 from core.planner import Lane, Load, Pace, estimate, share
 from tests.helper import Case
 from tests.test_sources import TwoSites
@@ -45,6 +44,7 @@ class ShareTest(unittest.TestCase):
         q = [("dm5", 10), ("dm5", 10), ("8comic", 10)]
         self.assertEqual(estimate(q, LANES, 3), 60)
         self.assertEqual(estimate(q, LANES, 1), 100)
+        self.assertEqual(estimate(q, LANES, 0), 60)
         self.assertEqual(estimate(q[:2], LANES | {"dm5": Lane(2, 2)}, 3), 20)
 
 
@@ -81,7 +81,6 @@ class SeatsTest(TwoSites):
         w._set_total(2)
         a, b = self.task("fake", "甲", 1), self.task("fake", "乙", 1, comic=2)
         c = self.task("big", "丙", 1, comic=11)
-        w.dl.level = False
         w.dl.start_all()
         self.pump(lambda: len(self.running()) == 2)
         self.assertEqual(self.running(), ["丙", "甲"], "乙排在前面，但先給另一個網站")
@@ -109,64 +108,40 @@ class SeatsTest(TwoSites):
 
     def test_settings_hint(self):
         w = self.w
+        self.assertEqual(w.dl.total, 0, "預設不限")
+        self.assertIn("互不等待", w.total_hint.text())
         w._set_total(1)
-        self.assertIn("可能要等", w.total_hint.text())
-        w._set_total(3)
-        self.assertIn("不同的網站", w.total_hint.text())
-        w._set_level(False)
-        self.assertFalse(json.loads((self.dir / "settings.json").read_text("utf-8"))["level_sites"])
+        self.assertIn("共用", w.total_hint.text())
+        w._set_total(-5)
+        self.assertEqual(w.dl.total, 0)
 
-
-class LevelTest(TwoSites):
-    def setUp(self):
-        super().setUp()
-        dl = self.w.dl
-        dl.site_speed = {"fake": SiteSpeed(rest=1), "big": SiteSpeed(comics=2, rest=1)}
-        dl.pace._seen = {"fake": (5.0, 9), "big": (1.0, 9)}
-
-    def queue(self, slow, *fast):
+    def test_a_stuck_site_never_holds_up_another(self):
         w = self.w
-        out = [self.task("fake", "慢", *range(1, slow + 1))] + [
-            self.task("big", f"快{i}", *range(1, n + 1), comic=11 + i) for i, n in enumerate(fast)]
-        for t in out:
-            t._submitted = True
-        self.addCleanup(w.dl.tasks.clear)
-        return out
+        self.site.rules = {(1001, 1): "hang"}                   # 假站卡住不動
+        w._set_speed("fake", comics=2)
+        stuck = self.task("fake", "慢", *range(1, 9))
+        fast = [self.task("big", f"快{c}", 1, 2, comic=c) for c in (11, 12, 13)]
+        w.dl.start_all()
+        self.pump(lambda: all(t.state == TaskState.DONE for t in fast))
+        self.assertEqual(stuck.state, TaskState.RUNNING)
+        self.hang(False)
+        self.finish()
 
-    def test_fast_site_rests_longer_but_not_past_the_slow_one(self):
-        dl = self.w.dl
-        self.queue(100, 100)                    # 慢的要 600 秒，快的只要 200 秒
-        rest = dl._slow_rest("big")
-        self.assertGreater(rest, 1)
-        self.assertLessEqual(100 * (1 + rest), 600)
-        self.assertEqual(dl._slow_rest("fake"), 0, "最慢的不用再放慢")
-        self.assertEqual(dl._seats("big", dl._ends()), 1, "一次一部也來得及，就一次一部")
-        dl.level = False
-        self.assertEqual((dl._slow_rest("big"), dl._seats("big", dl._ends())), (0, 2))
-
-    def test_limits(self):
-        dl = self.w.dl
-        self.queue(1000, 3)
-        self.assertEqual(dl._slow_rest("big"), SLOW_REST, "剩幾話而已，不要等到天荒地老")
-        dl._crowded = True
-        self.assertEqual(dl._slow_rest("big"), 0, "有人在等位子，就快點抓完讓出來")
-
-    def test_alone_or_already_slowest(self):
-        dl = self.w.dl
-        self.queue(1, 400)
-        self.assertEqual((dl._slow_rest("big"), dl._seats("big", dl._ends())), (0, 2))
-        dl.tasks.pop(0)
-        self.assertEqual(dl._slow_rest("big"), 0)
-
-    def test_card_says_why(self):
+    def test_one_comic_on_two_sites_downloads_side_by_side(self):
+        """換網站後，新網站沒有的話留在舊網站：兩邊是不同的話，不用等對方。"""
+        folder = self.dir / "Comic" / "甲"
+        self.site.rules = {(1001, 1): "hang"}
+        old = self.task("fake", "甲", 1, folder=folder)
+        new = self.task("big", "甲", 2, 3, comic=11, folder=folder)
+        same = self.task("big", "甲", 1, comic=12, folder=folder)
         w = self.w
-        w.dl.site_speed["big"] = SiteSpeed(rest=0)
-        t = self.task("big", "快", 1, 2, comic=11)
-        with mock.patch.object(w.dl, "_slow_rest", return_value=1):
-            w.dl.start_all()
-            self.pump(lambda: "配合比較慢的網站" in t.text())
-            self.finish()
-        self.assertEqual(t.state, TaskState.DONE)
+        w.dl.start_all()
+        self.pump(lambda: new.state == TaskState.DONE)
+        self.assertEqual((old.state, same.state), (TaskState.RUNNING, TaskState.QUEUED), "同一話才要等")
+        self.hang(False)
+        self.finish()
+        self.assertEqual({t.state for t in w.dl.tasks}, {TaskState.DONE})
+        self.assertLessEqual({"第1話", "第2話", "第3話"}, {f.name for f in folder.iterdir()})
 
 
 class SpreadTest(TwoSites):

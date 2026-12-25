@@ -516,18 +516,15 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
         "{site}: {comics} manga at once, {images} images at once, {lookups} lookups at once, {rest}s rest per chapter",
     "{site}，等前面的抓完，共 {total} 話": "{site} · {total} chapters",
 
-    # ---- v26 分流、總共幾部、放慢快的網站 ----
+    # ---- v26 分流、總共幾部 ----
     "一次下載幾部": "Manga at once",
     "全部網站加起來": "All sites together",
-    "有空位時，先給正在抓最少的網站，所以會優先同時抓不同的網站。":
-        "When there is room, the site with the fewest downloads goes first, so different sites download together.",
-    "比開著的網站少，快的網站可能要等慢的抓完才輪得到。":
-        "This is fewer than the sites you have on, so a fast site may have to wait for a slow one to finish.",
-    "放慢快的網站，一起抓完": "Slow down fast sites to finish together",
-    "快的網站會多休息幾秒（最多 {n} 秒），跟最慢的差不多時間抓完，對網站比較溫和。":
-        "Fast sites rest a little longer, up to {n} seconds per chapter, and finish at about the same time as the slowest. This is gentler on the sites.",
+    "每個網站各抓各的，互不等待。一個網站同時幾部，在下面的卡片調。":
+        "Each site works on its own and never waits for another. Set how many manga a site downloads at once on its card below.",
+    "位子是共用的，滿了的話，別的網站要等有人抓完才輪得到。想要互不等待就調回不限。":
+        "Sites share these places, so one may have to wait for another to finish. Choose No limit to keep them independent.",
+    "不限": "No limit",
     "全部網站加起來，同時下載 {n} 部": "All sites together: {n} manga at once",
-    "配合比較慢的網站，休息 {n} 秒": "Resting {n}s to match slower sites",
     "分流": "Balanced",
     "先看誰有最新話，再照你排的網站順序": "Whoever has the latest chapters, then your site order",
     "一樣新的網站一起分擔還沒抓完的話，快的網站多抓一點；已經抓完的不換":

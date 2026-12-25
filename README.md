@@ -2,7 +2,7 @@
 
 ### Searches four sites, downloads from several at once, and checks every page.
 
-- **Balanced downloads**: Three sites work for you at once, and faster ones do more
+- **Balanced downloads**: Three sites work for you at once. Faster ones do more, and none waits for another
 - **Always the latest**: Type a title, and MangaGet compares four sites and uses one with the latest chapters
 - **Missing pages fixed**: Every page is checked, and only missing ones are downloaded again
 - **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf
@@ -24,7 +24,7 @@ When everything is queued on one site, you wait for one manga after another. Cli
 
 - **Only sites that are up to date**: A site that has fallen behind gets nothing, so you don't lose chapters.
 - **Shared by speed, not equally**: Otherwise the fast site finishes early and you still wait for the slowest.
-- **Easy on the sites**: Fast sites slow down a little, and everyone finishes together.
+- **Independent**: Each site has its own queue. If one is slow or goes down, the others keep going.
 
 **A real queue**: For the author's 709 chapters, the estimate dropped from 69 minutes to **28**.
 
@@ -50,7 +50,7 @@ Think of a workshop with a dispatcher. Manga wait in line, and the dispatcher ha
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-en-dark.svg">
-  <img src="docs/architecture-en.svg" alt="Architecture: manga wait in a queue and are assigned to DM5, 8comic, and Mangabz, which download together and finish at about the same time. Every page is checked before a manga goes on the shelf, and only missing pages are downloaded again" width="960">
+  <img src="docs/architecture-en.svg" alt="Architecture: manga wait in a queue and are assigned to DM5, 8comic, and Mangabz, which work independently without waiting for each other. Every page is checked before a manga goes on the shelf, and only missing pages are downloaded again" width="960">
 </picture>
 
 <sub>The approach is borrowed from Kubernetes scheduling and work queues. Details are in the [Developer Guide](docs/DEVELOPMENT-TW.md#架構總覽) (Traditional Chinese).</sub>

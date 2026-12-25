@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 436" width="960" height="436" role="img" aria-label="MangaGet 架構：漫畫排進佇列，排程器分給好幾個網站同時抓，每一頁都核對，缺的回去補" font-family="'Segoe UI','Microsoft JhengHei UI','PingFang TC','Noto Sans CJK TC','Noto Sans TC',Helvetica,Arial,sans-serif">
-<title>MangaGet 架構：漫畫排進佇列，排程器分給好幾個網站同時抓，每一頁都核對，缺的回去補</title><defs><marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#74d3a4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 436" width="960" height="436" role="img" aria-label="MangaGet 架構：漫畫排進佇列，排程器分給好幾個網站，各抓各的互不等待，每一頁都核對，缺的回去補" font-family="'Segoe UI','Microsoft JhengHei UI','PingFang TC','Noto Sans CJK TC','Noto Sans TC',Helvetica,Arial,sans-serif">
+<title>MangaGet 架構：漫畫排進佇列，排程器分給好幾個網站，各抓各的互不等待，每一頁都核對，缺的回去補</title><defs><marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#74d3a4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
 <rect x="0.5" y="0.5" width="959" height="435" rx="14" fill="#15181d" stroke="#363d49"/>
 <rect x="18" y="20" width="142" height="300" rx="12" fill="#1e222a" stroke="#363d49"/>
 <circle cx="46" cy="50" r="14" fill="#63b7ee"/>
@@ -39,39 +39,38 @@
 <text x="446" y="55.5" font-size="15" fill="#0a1a27" font-weight="700" text-anchor="middle">3</text>
 <text x="468" y="49" font-size="17" fill="#e8ecf1" font-weight="700" text-anchor="start">同時抓</text>
 <text x="468" y="66" font-size="12" fill="#a3aebc" font-weight="400" text-anchor="start">workers</text>
-<path d="M720 84V252" stroke="#74d3a4" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round"/>
 <text x="432" y="103" font-size="14" fill="#e8ecf1" font-weight="600" text-anchor="start">DM5</text>
 <text x="432" y="119" font-size="12" fill="#a3aebc" font-weight="400" text-anchor="start">快</text>
-<rect x="514.0" y="90" width="13.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="531.0" y="90" width="13.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="548.0" y="90" width="13.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="565.0" y="90" width="13.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="582.0" y="90" width="13.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="599.0" y="90" width="13.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="616.0" y="90" width="13.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="633.0" y="90" width="13.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="650.0" y="90" width="13.0" height="28" rx="4" fill="#1c3c53"/>
-<rect x="667.0" y="90" width="13.0" height="28" rx="4" fill="#1c3c53"/>
-<rect x="684.0" y="90" width="13.0" height="28" rx="4" fill="#1c3c53"/>
-<rect x="701.0" y="90" width="13.0" height="28" rx="4" fill="#1c3c53"/>
+<rect x="514.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="532.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="550.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="568.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="586.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="604.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="622.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="640.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="658.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="676.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="694.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
+<rect x="712.0" y="90" width="14.0" height="28" rx="4" fill="#74d3a4"/>
 <text x="432" y="155" font-size="14" fill="#e8ecf1" font-weight="600" text-anchor="start">8comic</text>
-<rect x="514.0" y="136" width="30.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="548.0" y="136" width="30.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="582.0" y="136" width="30.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="616.0" y="136" width="30.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="650.0" y="136" width="30.0" height="28" rx="4" fill="#1c3c53"/>
-<rect x="684.0" y="136" width="30.0" height="28" rx="4" fill="#1c3c53"/>
+<rect x="514.0" y="136" width="32.0" height="28" rx="4" fill="#63b7ee"/>
+<rect x="550.0" y="136" width="32.0" height="28" rx="4" fill="#63b7ee"/>
+<rect x="586.0" y="136" width="32.0" height="28" rx="4" fill="#63b7ee"/>
+<rect x="622.0" y="136" width="32.0" height="28" rx="4" fill="#63b7ee"/>
+<rect x="658.0" y="136" width="32.0" height="28" rx="4" fill="#1c3c53"/>
+<rect x="694.0" y="136" width="32.0" height="28" rx="4" fill="#1c3c53"/>
 <text x="432" y="195" font-size="14" fill="#e8ecf1" font-weight="600" text-anchor="start">Mangabz</text>
 <text x="432" y="211" font-size="12" fill="#a3aebc" font-weight="400" text-anchor="start">慢</text>
-<rect x="514.0" y="182" width="47.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="565.0" y="182" width="47.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="616.0" y="182" width="47.0" height="28" rx="4" fill="#63b7ee"/>
-<rect x="667.0" y="182" width="47.0" height="28" rx="4" fill="#1c3c53"/>
+<rect x="514.0" y="182" width="50.0" height="28" rx="4" fill="#63b7ee"/>
+<rect x="568.0" y="182" width="50.0" height="28" rx="4" fill="#63b7ee"/>
+<rect x="622.0" y="182" width="50.0" height="28" rx="4" fill="#1c3c53"/>
+<rect x="676.0" y="182" width="50.0" height="28" rx="4" fill="#1c3c53"/>
 <rect x="430" y="268" width="298" height="40" rx="8" fill="#2a303a"/>
 <text x="442" y="293" font-size="13.5" fill="#e8ecf1" font-weight="600" text-anchor="start">拷貝漫畫</text>
-<text x="716" y="293" font-size="12" fill="#a3aebc" font-weight="400" text-anchor="end">規定每頁隔 10 秒，有空位才輪到</text>
-<rect x="514" y="226" width="198" height="26" rx="13" fill="#173a2a"/>
-<text x="613.0" y="243.5" font-size="12.5" fill="#74d3a4" font-weight="600" text-anchor="middle">差不多時間一起抓完</text>
+<text x="716" y="293" font-size="12" fill="#a3aebc" font-weight="400" text-anchor="end">每頁要隔 10 秒，也不會拖到別人</text>
+<rect x="514" y="226" width="212" height="26" rx="13" fill="#173a2a"/>
+<text x="620.0" y="243.5" font-size="12.5" fill="#74d3a4" font-weight="600" text-anchor="middle">各抓各的，互不等待</text>
 <path d="M745 170H765" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" marker-end="url(#h)"/>
 <rect x="770" y="20" width="172" height="300" rx="12" fill="#1e222a" stroke="#363d49"/>
 <circle cx="798" cy="50" r="14" fill="#74d3a4"/>
@@ -94,7 +93,7 @@
 <circle cx="190" cy="396" r="3.5" fill="#63b7ee"/>
 <text x="203" y="401" font-size="13.5" fill="#a3aebc" font-weight="400" text-anchor="start">網站說等多久就等多久</text>
 <circle cx="444" cy="396" r="3.5" fill="#63b7ee"/>
-<text x="457" y="401" font-size="13.5" fill="#a3aebc" font-weight="400" text-anchor="start">忙線時整站暫停</text>
+<text x="457" y="401" font-size="13.5" fill="#a3aebc" font-weight="400" text-anchor="start">誰忙線只暫停誰</text>
 <circle cx="712" cy="396" r="3.5" fill="#63b7ee"/>
 <text x="725" y="401" font-size="13.5" fill="#a3aebc" font-weight="400" text-anchor="start">連續失敗就先停</text>
 </svg>
