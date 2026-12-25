@@ -15,14 +15,14 @@ from PySide6.QtCore import QObject, QRunnable, Qt, QThread, QThreadPool, QTimer,
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QFrame, QHBoxLayout, QMessageBox, QVBoxLayout, QWidget
 
 from core import chapter_store
-from core.download_manager import DownloadTask, TaskState
+from core.download_manager import TaskState
 from core.hanzi import fold
 from core.http_gateway import HttpGateway
 from core.i18n import tr
-from core.intros import IntroBook, IntroFinder
-from core.parser_engine import Chapter, comic_of
+from core.intros import IntroFinder
+from core.parser_engine import comic_of
 from core.shelf import record_id
-from core.trash import to_trash, why_not
+from core.trash import why_not
 from gui.check_list import PickDialog
 from gui.intro import IntroDialog, tip
 from gui.rescan_dialog import RescanDialog
@@ -336,11 +336,6 @@ class ShelfPage:
             self.trash_btn.setEnabled(n > 0)
 
     # ---------- 移除 ----------
-    def _busy_titles(self, recs: list[dict]) -> list[str]:
-        """正在抓或排隊中的，要先停下來才能移除或換網站。"""
-        return [r["title"] for r in recs if any(
-            t._submitted and (t.source_url == record_id(r) or t.out_dir == self._folder_of(r)) for t in self.dl.tasks)]
-
     def _refuse_busy(self, recs: list[dict]) -> bool:
         if busy := self._busy_titles(recs):
             QMessageBox.information(self, tr("正在下載"), tr("先停止下載，再來處理：\n{names}", names=busy[:8]))
@@ -350,27 +345,6 @@ class ShelfPage:
         """從書架拿掉，書籤也一起（不在書架上就不追了）。檔案不動。"""
         if recs and not self._refuse_busy(recs):
             self.toast.say("已從書架移除 {n} 部，檔案都還在", self._take_off(recs), n=len(recs))
-
-    def _take_off(self, recs: list[dict]):
-        """真的拿掉，回傳復原。正在下載的要先擋掉（_busy_titles）。"""
-        ids = {record_id(r) for r in recs}
-        shelf, marks = self.shelf.remove(ids), self.bookmarks.all()
-        books = {i: self.updates.forget(i) for i in ids}
-        self.bookmarks.set_all([b for b in marks if b.get("url") not in ids])
-        self.updates.save()
-
-        def undo() -> None:
-            self.shelf.put_back(shelf, ids)
-            here = {b.get("url") for b in self.bookmarks.all()}
-            self.bookmarks.set_all([b for b in marks if b.get("url") in here | ids]
-                                   + [b for b in self.bookmarks.all() if b not in marks])
-            for i, book in books.items():
-                self.updates.put_back(i, book)
-            self.updates.save()
-            self._refresh_lists()
-        self._log(tr("從書架移除: {names}", names=[r["title"] for r in recs]))
-        self._refresh_lists()
-        return undo
 
     def _trash(self, recs: list[dict]) -> None:
         """把整個資料夾丟到資源回收筒。"""
@@ -406,25 +380,6 @@ class ShelfPage:
         if stuck:
             QMessageBox.warning(self, tr("有些刪不掉"), tr(
                 "這些沒有刪，檔案都還在。可能正被別的程式打開，或是放不進資源回收筒：\n{names}", names=stuck[:8]))
-
-    def _trash_now(self, recs: list[dict], unshelve: bool) -> tuple[list[str], list[str]]:
-        """真的丟到資源回收筒，不問也不跳視窗。回傳（丟掉的, 沒丟成的）名稱。"""
-        gone = [r for r in recs if to_trash(self._folder_of(r))]
-        stuck = [r["title"] for r in recs if r not in gone]
-        if gone:
-            self._log(tr("丟到資源回收筒: {names}", names=[r["title"] for r in gone]))
-            ids = {record_id(r) for r in gone}
-            folders = {self._folder_of(r) for r in gone}
-            self.dl.tasks[:] = [t for t in self.dl.tasks if t.out_dir not in folders]
-            if unshelve:
-                self.shelf.remove(ids)
-                self.bookmarks.set_all([b for b in self.bookmarks.all() if b.get("url") not in ids])
-                for i in ids:
-                    self.updates.forget(i)
-                self.updates.save()
-            self._refresh_tasks()
-            self._refresh_lists()
-        return [r["title"] for r in gone], stuck
 
     # ---------- 從硬碟加入 ----------
     def _add_from_disk(self) -> None:
@@ -483,8 +438,6 @@ class ShelfPage:
 
     # ---------- 說明 ----------
     def _setup_intros(self) -> None:
-        self.intros = IntroBook(self.base_dir / "intros.json", logger=self._log)
-        self.intros.keep_only({record_id(r) for r in self.shelf.all()})
         self.covers.intro.connect(self._on_page_intro)
         self._intro_finder: IntroFinder | None = None
         self._intro_asked = ""                      # 使用者按「抓說明」在等的那一部
@@ -602,72 +555,12 @@ class ShelfPage:
             return
         self.toast.say("《{title}》已改從 {site} 追", self._move_source(rec, picked), title=rec["title"], site=picked["cfg"].name)
 
-    def _move_source(self, rec: dict, picked: dict):
-        """換過去，畫面也更新。回傳復原。"""
-        old, new = record_id(rec), picked["url"]
-        change_back = self._set_source(rec, picked)
-
-        def undo() -> None:
-            change_back()
-            self.updates.save()
-            self._refresh_lists()
-            self._leave_comic(new)
-        self.updates.save()
-        self._refresh_lists()
-        self._leave_comic(old)
-        return undo
-
-    def _set_source(self, rec: dict, picked: dict, follow: bool = False, pin: bool = True):
-        """
-        只改資料，不更新畫面；回傳改回去的函式。原本有書籤的書籤也跟著換；
-        沒有的，follow=True 就加一個，硬碟上最新的那一話之後都算新的。pin：使用者指定的，重掃來源時不要自己建議換掉。
-        """
-        old, new, cfg = record_id(rec), picked["url"], picked["cfg"]
-        shelved = self.shelf.get(old)
-        mark = next((b for b in self.bookmarks.all() if b.get("url") == old), None)
-        books = {u: self.updates.snapshot(u) for u in {rec.get("url", ""), new} if u}
-        site = {"url": new, "site": cfg.name, "site_key": cfg.key}
-        was = [*rec.get("was", []), *([rec["url"]] if rec.get("url") else [])]
-        self.shelf.change(old, **site, was=was, path=str(self._folder_of(rec)), pin=pin)
-        self.intros.copy(old, new)
-        if mark:
-            self.bookmarks.set_all([b | site if b.get("url") == old else b for b in self.bookmarks.all()])
-            self.updates.move(old, new, picked["chapters"])
-        elif follow:
-            self.bookmarks.add({"title": rec["title"], **site, "time": time.strftime("%Y-%m-%d %H:%M:%S")}, dedup_key="url")
-            self.updates.follow(new, picked["chapters"], [
-                *(d.name for d in chapter_store.chapter_folders(self._folder_of(rec))), *(c.title for _d, c in picked["pairs"])])
-        self._log(tr("《{title}》改從 {site} 追: {url}", title=rec["title"], site=cfg.name, url=new))
-
-        def change_back() -> None:          # 標記裡多記的網址不用拿掉，兩邊的網址都算同一話
-            self.shelf.replace(new, shelved)
-            if mark:
-                self.bookmarks.set_all([mark if b.get("url") == new else b for b in self.bookmarks.all()])
-            elif follow:
-                self.bookmarks.remove("url", new)
-            self.updates.forget(new)
-            for u, book in books.items():
-                self.updates.put_back(u, book)
-        return change_back
-
     # ---------- 不知道是哪個網站的 ----------
-    def _siteless(self) -> list[dict]:
-        """不知道是哪個網站的；找過但沒有的、使用者說不用了的不算。"""
-        skip = set(self._settings.get("match_skipped", []))
-        return [r for r in self.shelf.all() if not r.get("url") and record_id(r) not in skip]
-
     def _refresh_match_bar(self) -> None:
         n = 0 if self._finder is not None else len(self._siteless())    # 剛加入的還在認，等它認完
         self.match_bar.setVisible(n > 0)
         if n:
             put(self.match_label, "有 {n} 部不知道是哪個網站的，所以不會提醒新話", n=n)
-
-    def _skip_matching(self, recs: list[dict] | None = None) -> None:
-        here = {record_id(r) for r in self.shelf.all()}
-        skip = set(self._settings.get("match_skipped", [])) & here
-        self._settings["match_skipped"] = sorted(skip | {record_id(r) for r in (self._siteless() if recs is None else recs)})
-        self._save_settings()
-        self._refresh_match_bar()
 
     # ---------- 重掃來源 ----------
     def _match_sites(self) -> None:
@@ -681,45 +574,6 @@ class ShelfPage:
         if dlg.exec():
             self._apply_sources(dlg.picked, dlg.plans, dlg.follow.isChecked(), dlg.looked)
         dlg.deleteLater()
-
-    def _apply_sources(self, picked: list[tuple], plans: list[tuple], follow: bool, looked: set[str] = frozenset()) -> None:
-        """picked 是 [(書架記錄, Offer, 是不是使用者自己指定的)]；plans 是還沒抓完的任務要怎麼分，見 ApplyThread。"""
-        backs = []
-        for rec, offer, pin in picked:
-            if self.shelf.get(offer.url):           # 書架上另一部已經在用這個網址
-                continue
-            backs.append(self._set_source(rec, {"url": offer.url, "cfg": offer.cfg, "chapters": offer.chapters, "pairs": offer.pairs},
-                                          follow, pin))
-        moved = [(old, self._split_task(old, offer, new, left), going) for old, offer, new, left, going in plans]
-        with self.dl.batch():
-            for old, new, going in moved:
-                self.dl.swap_in(old, new, going)
-        self.updates.save()
-        # 找過了、網站也都回答了，卻沒有選的：不要一直提醒（之後還是可以在封面按右鍵找）
-        skipped = list(self._settings.get("match_skipped", []))
-        if looked:
-            self._skip_matching([r for r in self._siteless() if record_id(r) in looked])
-
-        def undo() -> None:
-            with self.dl.batch():
-                for old, new, going in reversed(moved):
-                    self.dl.swap_back(old, new, going)
-            for back in reversed(backs):
-                back()
-            self._settings["match_skipped"] = skipped
-            self._save_settings()
-            self.updates.save()
-            self._refresh_lists()
-        self._refresh_lists()
-        self.toast.say("已換好 {n} 部的來源", undo, n=len(backs))
-
-    def _split_task(self, old, offer, moved: list, left: list) -> list:
-        """還沒抓完的話：新網站有的去新網站抓，沒有的留在原本的網站。"""
-        parts = [(offer.cfg, moved), (old.cfg, left)]
-        if moved:
-            self._log(tr("《{title}》剩下的 {n} 話改到 {site} 抓", title=old.title, n=len(moved), site=offer.cfg.name))
-        return [DownloadTask(cfg=cfg, title=old.title, chapters=chapters, out_dir=old.out_dir, source_url=offer.url)
-                for cfg, chapters in parts if chapters]
 
     def _borrow(self) -> None:
         """選好的幾話改抓另一個網站的版本，這部漫畫其他話不受影響。"""
@@ -739,21 +593,3 @@ class ShelfPage:
                           self._current_folder())
         self.chapter_grid.clearSelection()
         self._go(1)                                 # PAGE_TASKS
-
-    def _borrow_from(self, cfg, rec: dict, jobs: list[tuple], out: Path) -> tuple[DownloadTask, list[Path]]:
-        """
-        幾話改從 cfg 這個網站抓。jobs 是 [(話名, 那邊的網址, 原本的網址或空的, 已經有的資料夾或 None)]。
-        回傳（任務, 這次才開的資料夾）。
-        """
-        index = chapter_store.FolderIndex(out)
-        chapters, used, new = [], set(), []
-        for title, url, mine, folder in jobs:
-            folder = folder or chapter_store.pick_folder(out, chapter_store.safe_name(title), mine or url, used, index)
-            used.add(folder)
-            if not folder.exists():
-                new.append(folder)
-            chapter_store.link(folder, url, known_as=mine)              # 抓好之後，原本網站的這一話也算抓過了
-            chapters.append(Chapter(title, url, redo=True))
-        task = self._enqueue(cfg, rec, chapters, out)
-        self._refresh_lists()
-        return task, new

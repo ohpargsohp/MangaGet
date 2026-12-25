@@ -4,33 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout
 
 from core import chapter_store
 from core.chapters import match
 from core.search import NOT_ALIKE, Searcher, is_searchable
+from core.site_registry import short_name
 from core.updates import _key
+from engine.rescan import LinkThread
 from gui import lang
 from gui.parse_thread import ParseThread
-from gui.search_page import short_name
 from gui.shelf import CoverWall
 from gui.widgets import ElidedLabel, UrlBar, button, label, put
-
-
-class LinkThread(QThread):
-    """在每一話的標記裡記下新網站的網址。只寫標記，不碰圖。"""
-
-    def __init__(self, pairs: list[tuple[Path, str]]):
-        super().__init__()
-        self.pairs = pairs
-
-    def run(self) -> None:
-        for folder, url in self.pairs:
-            try:
-                chapter_store.link(folder, url)
-            except OSError:         # 一話寫不進去（唯讀、被佔住）：那話之後會當成沒抓過，不影響其他話
-                pass
 
 
 class SourceDialog(QDialog):
@@ -204,4 +190,3 @@ class SourceDialog(QDialog):
                 signal.disconnect()
             self._reader = None
         super().done(code)
-

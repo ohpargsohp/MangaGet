@@ -39,6 +39,7 @@ core_imports = [
     "core.cbz",
     "core.chapter_store",
     "core.chapters",
+    "core.cli",
     "core.download_manager",
     "core.hanzi",
     "core.hanzi_data",
@@ -67,6 +68,7 @@ core_imports = [
     "core.updates",
     "core.verify",
     "core.version",
+    "engine.headless",
 ]
 
 all_hidden_imports = core_imports + dynamic_plugins
@@ -126,6 +128,17 @@ a.datas = [x for x in a.datas if not unused_file(x[0])]
 print(f"[MangaGet.spec] 拿掉 {before - len(a.binaries) - len(a.datas)} 個用不到的檔案")
 pyz = PYZ(a.pure)
 
+# 指令版：只傳話，不需要 Qt。跟視窗版放在同一個資料夾，共用 _internal/
+b = Analysis(
+    [str(ROOT / "cli.py")], pathex=[str(ROOT)], binaries=[], datas=[], hiddenimports=[], hookspath=[], runtime_hooks=[],
+    excludes=[*UNUSED_MODULES, "PySide6", "shiboken6", "requests", "bs4", "gui", "engine", "plugins"], noarchive=False, optimize=0,
+)
+cli_exe = EXE(
+    PYZ(b.pure), b.scripts, [], exclude_binaries=True, name="mangaget-cli", debug=False, strip=False, upx=False,
+    console=True,    # 在終端機裡要看得到輸出，所以另外一支
+    icon=str(ROOT / "assets" / "icon.ico"),
+)
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -144,9 +157,12 @@ exe = EXE(
     entitlements_file=None,
     icon=str(ROOT / "assets" / "icon.ico"),
 )
+have = {x[0] for x in a.binaries}
 coll = COLLECT(
     exe,
+    cli_exe,
     a.binaries,
+    [x for x in b.binaries if x[0] not in have and not unused_file(x[0])],
     a.datas,
     strip=False,
     upx=False,

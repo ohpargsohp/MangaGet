@@ -97,6 +97,13 @@ class DownloadTask:
         return tr(self.message, **self.message_args)
 
 
+def group_of(t: DownloadTask) -> str:
+    """任務放哪一區："run" 正在抓／"wait" 排隊中／"end" 已結束。"""
+    if t.state == TaskState.RUNNING:
+        return "run"
+    return "wait" if t._submitted or t.state == TaskState.QUEUED else "end"
+
+
 class _Signals(QObject):
     task_updated = Signal(int)     # task_id（狀態或進度變動）
     task_list_changed = Signal()   # 佇列增刪/調序

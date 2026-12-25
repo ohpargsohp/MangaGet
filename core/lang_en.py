@@ -697,8 +697,9 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "[警告] 沒有改 {name} 的設定: {reason}": "[Warning] {name}'s settings were not changed: {reason}",
     "AI（{who}）：{what}": "AI ({who}): {what}",
     "讓 AI 使用 MangaGet": "Let AI use MangaGet",
-    "打開後，Claude 這類 AI 程式就能用 MangaGet 幫你找漫畫、看缺哪幾話、排下載。用說的就好。":
-        "AI apps like Claude can then find manga, spot missing chapters, and queue downloads for you. Just ask.",
+    "打開後，Claude 這類 AI 程式就能用 MangaGet 幫你找漫畫、看缺哪幾話、排下載。用說的就好。指令版 mangaget-cli 也看這個開關。":
+        "AI apps like Claude can then find manga, spot missing chapters, and queue downloads for you. Just ask. "
+        "The mangaget-cli command uses this switch, too.",
     "接上 AI 程式": "Connect an AI app",
     "按一下就幫你把設定加好，原本的設定會先備份。接好後，把那個 AI 程式完全關掉再打開。":
         "One click adds MangaGet to the app's settings, after backing them up. Then quit that AI app completely and open it again.",
@@ -734,7 +735,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
         "Very large requests still ask you, even when set to Allow. So does deleting more than 5 manga at once.",
     "轉 CBZ": "Convert to CBZ",
     "開始、停止、切換自動轉": "Start, stop, turn automatic conversion on or off",
-    "缺的話改從別的網站抓，或整部換過去": "Get missing chapters from another site, or move a whole manga there",
+    "缺的話改從別的網站抓，一部或整批換過去": "Get missing chapters from another site, or move one or many manga there",
     "只丟到資源回收筒，丟不進去就不刪": "Only to the Recycle Bin; if it can't go there, it isn't deleted",
     "改設定": "Change settings",
     "速度、網站順序、存放位置。這一頁除外": "Speed, site order, folders. Not this page",
@@ -837,4 +838,38 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "新增網站 {site}": "Add the site {site}",
     "修改網站 {site} 的設定": "Edit the site {site}",
     "刪除網站 {site}": "Delete the site {site}",
+    # 整批重掃、無頭版、指令版（v33）
+    "重掃 {n} 部的來源": "Rescan sources of {n} manga",
+    "看重掃的結果": "See the rescan results",
+    "整批換網站": "Move many manga to other sites",
+    "把 {n} 部換到建議的網站": "Move {n} manga to the suggested sites",
+    "{title}：{old} → {new}": "{title}: {old} → {new}",
+    "{title}：{old} → {new}（變成簡體）": "{title}: {old} → {new} (Simplified Chinese)",
+    "打開 MangaGet 視窗": "Open the MangaGet window",
+    "沒有事做，無頭版結束": "Nothing left to do, headless mode is ending",
+    "用指令操作 MangaGet。視窗沒開也可以，會自己在背後做。":
+        "Control MangaGet from the command line. The window doesn't have to be open; the work happens in the background.",
+    "看某個指令怎麼用：mangaget-cli download --help": "Help for one command: mangaget-cli download --help",
+    "指令": "command",
+    "等到做完，再說結果": "Wait until it is finished, then show how it went",
+    "用 JSON 回答，給程式讀": "Answer in JSON, for programs",
+    "不等了。已經開始的會繼續做。": "Not waiting anymore. Whatever has started keeps going.",
+    "還不能用指令：先打開 MangaGet，到「AI」頁打開上面的開關。AI 和指令用的是同一個開關。":
+        "Commands are turned off. Open MangaGet, go to the AI page, and turn on the switch at the top. AI and commands share it.",
+    "看一部漫畫：網站有幾話、還缺哪幾話": "See one manga: chapters on the site, and what's missing",
+    "上網搜尋": "Search the sites",
+    "下載指定的話": "Download certain chapters",
+    "抓全部新話；加 --wait 會先檢查一次": "Get all new chapters; with --wait, checks for them first",
+    "暫停、繼續、調順序、移除下載": "Pause, resume, reorder, or remove downloads",
+    "加入或移出書架、加書籤": "Add or remove manga, or bookmark them",
+    "核對待核對的話有沒有缺頁": "Check unconfirmed chapters for missing pages",
+    "找一部漫畫在哪些網站也有": "See which other sites have a manga",
+    "幾話改從別的網站抓，或整部換過去": "Get chapters from another site, or move a whole manga there",
+    "整批重掃來源、分流": "Rescan sources for many manga, and balance downloads",
+    "轉成 CBZ": "Convert to CBZ files",
+    "把漫畫的檔案丟到資源回收筒": "Move a manga's files to the Recycle Bin",
+    "看設定和網站清單": "See settings and sites",
+    "看使用者允許了沒有": "See whether a request was allowed",
+    "要等你允許：打開 MangaGet（或打 mangaget-cli open），在跳出來的視窗按「允許這一次」。":
+        "Waiting for you: open MangaGet (or run mangaget-cli open) and click Allow this once in the window that appears.",
 }

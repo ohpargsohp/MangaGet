@@ -5,6 +5,7 @@ ai_desk.py — AI 要做的事都先到這裡：准不准、要不要先問使�
 沒有任何 AI 工具會碰它，不然 AI 把自己的權限打開，其他開關就沒有意義了。
 
 先問我：AI 馬上拿到一個申請編號，不用乾等；使用者按了允許才真的去做。一次只准那一件，內容變了要重新申請。
+沒有視窗的時候（無頭版）沒辦法問，就先記在 ai_waiting.json，等使用者打開視窗，用原本的工具和參數重新問一次。
 這裡全部只在主執行緒用，只有 Request.wait() 可以在背景等。
 """
 
@@ -20,6 +21,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from .ai_port import ToolError
+from . import safe_json
 from .json_store import JsonListStore
 
 LEVELS = ("off", "ask", "do")
@@ -29,6 +31,8 @@ PERMITS = {"view": "do", "download": "do", "tasks": "do", "shelf": "do", "cbz": 
 BIG = 200                   # 一次超過這麼多話，設成「直接做」也先問；0 是不限
 PATIENCE = 600.0            # 沒人理的申請，幾秒後當作不允許
 KEEP = 300                  # 紀錄最多留幾筆
+HOLD = 86400                # 沒有視窗時記下來的申請，最多留幾秒
+WAITING = "ai_waiting.json"
 MERGE = 600                 # 幾秒內連續看同樣的東西，合成一筆
 
 
@@ -44,7 +48,10 @@ class Request:
     state: str = "waiting"      # waiting / done / refused / expired / failed
     result: dict = field(default_factory=dict)
     since: float = field(default_factory=time.monotonic)
+    at: float = field(default_factory=time.time)
     row: dict | None = None
+    call: tuple | None = None   # （工具, 參數）：沒有視窗時，之後靠它重新問
+    screen: bool = True         # 有沒有視窗可以按
     _over: threading.Event = field(default_factory=threading.Event)
 
     def wait(self, seconds: float) -> None:
@@ -53,7 +60,9 @@ class Request:
     def answer(self) -> dict:
         """告訴 AI 現在怎樣了。"""
         return {"waiting": {"status": "waiting_for_user", "request": self.number, "next": (
-                    "The user has to click Allow in the MangaGet window. Tell them, then call check_request.")},
+                    "The user has to click Allow in the MangaGet window. Tell them, then call check_request." if self.screen else
+                    "No MangaGet window is open, so nobody could be asked yet. Tell the user to open MangaGet and click Allow, or call "
+                    "show_window to open it for them. Then call check_request.")},
                 "refused": {"status": "not_allowed", "next": "The user said no. Do not ask again unless they bring it up."},
                 "expired": {"status": "expired", "next": "Nobody answered in time, so nothing was done. Ask the user before trying again."},
                 "failed": {"status": "failed", **self.result}}.get(self.state) or {"status": "done", **self.result}
@@ -67,9 +76,12 @@ class AiDesk(QObject):
         super().__init__(parent)
         self._settings = settings
         self._store = JsonListStore(path, logger=logger)
+        self._waiting = Path(path).with_name(WAITING)
         for row in self._store.items:
             if row.get("state") == "waiting":               # 上次沒有正常關閉
                 row["state"] = "expired"
+        self.screen = True                                  # 無頭版會改成 False
+        self.context: Callable[[], tuple | None] = lambda: None     # 現在是哪個工具在問，見 AiPort.current
         self._numbers = itertools.count(1)
         self.requests: dict[int, Request] = {}
         self._undo: dict[int, Callable[[], None]] = {}      # id(紀錄) → 復原；只在這次開著的時候有
@@ -126,10 +138,13 @@ class AiDesk(QObject):
 
     # ---------- 申請 ----------
     def _ask(self, r: Request) -> Request:
-        r.number = next(self._numbers)
+        name, args, number = self.context() or ("", {}, None)
+        r.call, r.screen = (name, args), self.screen
+        r.number = number or next(self._numbers)
         self.requests[r.number] = r
         r.row = self.note(r.who, r.text, r.args, "waiting")
-        self._clock.start()
+        if self.screen:
+            self._clock.start()                             # 沒有視窗時不算時間：根本沒有人看得到
         self.asked.emit(r)
         return r
 
@@ -168,11 +183,43 @@ class AiDesk(QObject):
             self._clock.stop()
 
     def close(self) -> None:
-        """關閉視窗：還沒決定的都不做了。"""
+        """關閉：視窗裡還沒決定的都不做了；沒有視窗時記下來的，留給下一個。"""
         self._clock.stop()
+        left = [] if self.screen else [r for r in self.waiting() if r.call and r.call[0]]
+        if left:
+            safe_json.save(self._waiting, [{"number": r.number, "at": r.at, "who": r.who, "tool": r.call[0], "args": r.call[1],
+                                            "text": r.text, "words": r.args, "lines": r.lines} for r in left])
+        for r in left:                      # 紀錄也跟著過去，重新問的時候會再記一次
+            self._store.items[:] = [x for x in self._store.items if x is not r.row]
         for r in self.waiting():
-            self._over(r, "expired")
+            if r not in left:
+                self._over(r, "expired")
         self.save()
+
+    def take_over(self, again: Callable) -> None:
+        """
+        接手沒有視窗時記下來的申請。有視窗就用原本的工具重新問；again 是 AiPort.again。
+        沒有視窗的話先放著，AI 來問的時候才答得出來。
+        """
+        rows = safe_json.load(self._waiting, list, None) if self._waiting.exists() else []
+        self._waiting.unlink(missing_ok=True)
+        rows = [w for w in rows if isinstance(w, dict) and isinstance(w.get("number"), int) and isinstance(w.get("args"), dict)
+                and 0 <= time.time() - w.get("at", 0) < HOLD]
+        self._numbers = itertools.count(max((w["number"] for w in rows), default=0) + 1)
+        for w in rows:
+            r = Request(str(w.get("who")), str(w.get("text")), w.get("words") or {}, w.get("lines") or [], lambda: ({}, None),
+                        w["number"], at=w["at"], call=(w.get("tool"), w["args"]), screen=self.screen)
+            if not self.screen:
+                self.requests[r.number] = r
+                r.row = self.note(r.who, r.text, r.args, "waiting")
+                continue
+
+            def done(got: dict, r=r) -> None:
+                if r.number not in self.requests:       # 沒有再問：已經不用做了，或現在設成直接做
+                    r.state, r.result = ("failed", got) if "error" in got else ("done", got.get("result") or {})
+                    r._over.set()
+                    self.requests[r.number] = r
+            again(*r.call, r.who, r.number, done)
 
     # ---------- 做過什麼 ----------
     def rows(self) -> list[dict]:

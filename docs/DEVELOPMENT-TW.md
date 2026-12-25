@@ -68,6 +68,7 @@ python -m tests
 | `tests/test_cbz.py` | CBZ 內容、狀態、存放位置、自動轉、管理頁 |
 | `tests/test_ai.py` | MCP 新舊兩種開場、權限三段、確認與逾時、復原、接上 AI 程式、每個工具 |
 | `tests/test_verify.py` | 核對頁數，和 AI 的換網站、CBZ、刪檔案、改設定、管理網站 |
+| `tests/test_engine.py` | 引擎不碰畫面、無頭版、交接、指令版、整批重掃 |
 | `tests/test_updater.py` | 一鍵更新：下載核對、每一步斷電、退回舊版 |
 | `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
 | `tests/test_search.py` | 名稱搜尋：簡繁轉換、兩種寫法都問、排序、搜尋頁解析、畫面 |
@@ -260,6 +261,7 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 | 檔案 | 負責什麼 |
 |------|----------|
 | `core/cbz.py` | 看原圖、打包、記狀態（`cbz.json`）、排隊轉檔 |
+| `engine/cbz_work.py` | 排工作、自動轉、接著轉 |
 | `gui/cbz_page.py` | CBZ 管理頁和「每一話」視窗 |
 
 - **原圖只讀不寫**。CBZ 是另外一份，裡面的圖一個位元都不變（`ZIP_STORED`），副檔名照內容決定。
@@ -267,6 +269,31 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 - 先寫 `.part`，讀回來檢查過才改名。轉檔一次一話，在自己的執行緒，跟下載分開。還沒做完的清單邊做邊存在 `cbz.json` 的 `pending`，不等正常關閉（v30 起）。
 - 自動轉只轉有 `.done` 的。沒有的看不出最後幾頁在不在，只能由使用者自己按。
 - `ComicInfo.xml` 不寫左翻右翻：書架上日漫、韓漫都有，猜錯比不寫更糟。
+
+## 引擎、視窗、無頭版（v33 起）
+
+做事的和畫面分成兩個資料夾：
+
+| 資料夾 | 負責什麼 |
+|--------|----------|
+| `core/` | 一件一件的本事：連網、解析、排程、檢查圖、轉 CBZ。彼此盡量不相干 |
+| `engine/` | 把它們組起來變成 MangaGet：書架、下載、換網站、AI 工具。只用 QtCore，**不能載入 `gui` 或 QtWidgets**（`test_engine.py` 會擋） |
+| `gui/` | 畫面 |
+
+視窗（`MainWindow`）和無頭版（`engine/headless.py` 的 `Headless`）都是「引擎＋外殼」，同一份方法。引擎做完事會叫 `_refresh_lists()`、`_tell()` 這類「看得到的地方」，在引擎裡什麼都不做，視窗用同名的方法蓋掉它。
+**新功能先寫在引擎，再接畫面**；要問人、跳視窗的留在 `gui/`。
+
+**交接**：同一個資料夾只有一把鎖（`.lock`）。
+
+- 視窗打開時拿不到鎖，就用 `.ai.json` 那扇門請它讓位（`mcp.make_way()`）。對方是無頭版才會讓，視窗不會。
+- 無頭版記下正在抓的（`settings.json` 的 `resume`、`resume_verify`），停好、放掉鎖，視窗接著抓。實測約 0.4 秒。
+- 還沒問到使用者的申請存在 `ai_waiting.json`：記的是工具和參數，視窗打開後用原本的編號重新問一次，不是把做到一半的事搬過去。
+- 復原只在記憶體裡，不會跟著過去。
+- 閒置 10 分鐘自己結束。有 AI 程式不准它叫起來的東西脫離時，要請檔案總管代開，那時帶不了參數，改用 `.headless` 這個檔案說「不要開視窗」。
+
+**指令版沒有「允許」**：能下指令的 AI 也叫得到它，分不出是誰打的。權限也因此跟 AI 共用同一份。
+
+**沒登入時執行**：設計上可以（不載入 QtWidgets），但工作排程器要系統管理員才能建立那種工作，還沒有實際測過。那時可能讀不到網路磁碟機，資源回收筒也可能不能用；不能用的話不會刪。
 
 ## 讓 AI 使用（MCP，v31 起）
 
@@ -278,23 +305,25 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 程式之間實際怎麼接：
 
 ```
-AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ──127.0.0.1──▶ 開著的視窗 ──▶ AiDesk 准不准 ──▶ 跟按鈕同一套的方法
-         （MCP，一行一個 JSON）   （沒有畫面，只傳話）    （一次性通關碼）
+AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
+         （MCP，一行一個 JSON）  （只傳話）        ├─127.0.0.1─▶ 視窗，或無頭版 ──▶ AiDesk 准不准 ──▶ 引擎，跟按鈕同一套
+終端機、排程 ───────────▶ mangaget-cli.exe ──┘ （一次性通關碼）
 ```
 
 | 檔案 | 負責什麼 |
 |------|----------|
 | `core/ai_tools.py` | 工具清單和給 AI 看的說明（寫英文）。傳話模式和視窗共用 |
-| `core/mcp.py` | 傳話模式：講 MCP，把話轉給視窗；沒開就先打開 |
+| `core/mcp.py` | 傳話模式：講 MCP，把話轉給正在跑的那一個；沒有就叫起無頭版 |
+| `core/cli.py`、`cli.py` | 指令版 `mangaget-cli`，指令照工具清單自己長出來 |
 | `core/spawn.py` | 打開另一個 MangaGet，不跟著自己一起結束。一鍵更新也用它 |
-| `core/ai_port.py` | 視窗這一端的門：只開在 `127.0.0.1`，port 和通關碼寫在 `.ai.json`，每次打開都換 |
+| `core/ai_port.py` | 視窗和無頭版這一端的門：只開在 `127.0.0.1`，port 和通關碼寫在 `.ai.json`，每次打開都換 |
 | `core/ai_desk.py` | 權限三段、申請與逾時、紀錄（`ai_log.json`）、復原 |
 | `core/ai_apps.py` | 改 Claude Desktop、Antigravity、ChatGPT 的設定檔 |
-| `gui/ai_tools.py` | 每個工具真正做的事：查看、下載、任務、書架 |
-| `gui/ai_manage.py` | 工具的後半（v32）：核對、換網站、CBZ、刪檔案、設定、管理網站 |
+| `engine/ai_tools.py` | 每個工具真正做的事：查看、下載、任務、書架 |
+| `engine/ai_manage.py` | 工具的後半：核對、換網站、整批重掃、CBZ、刪檔案、設定、管理網站 |
 | `gui/ai_page.py` | AI 頁和「先問我」的視窗 |
 
-**為什麼分成兩個程式在跑**：Claude Desktop 只肯接它自己啟動的程式，不接本機網址；讓它直接啟動整個視窗的話，關掉 AI 會把下載一起關掉，好幾個 AI 也會搶同一份書架。所以 AI 啟動的只是傳話的，做事的永遠是那一個視窗。執行檔還是同一個。
+**為什麼分成兩個程式在跑**：Claude Desktop 只肯接它自己啟動的程式，不接本機網址；讓它直接啟動整個視窗的話，關掉 AI 會把下載一起關掉，好幾個 AI 也會搶同一份書架。所以 AI 啟動的只是傳話的，做事的永遠只有一個：視窗，或沒開視窗時的無頭版。執行檔還是同一個。
 
 - **MCP 有新舊兩種開場，都要會**：2025-11-25 以前要先 `initialize`；2026-07-28 拿掉了，每句話自己帶版本，另有 `server/discover`。Antigravity 2.43 和官方 SDK 都實測過。沒有用官方套件，因為它會多帶十幾個相依套件。
 - **傳話模式不載入 Qt，而且用得到的一開始就全部載入**。AI 連著的時候可能會一鍵更新，檔案換掉之後才載入的東西會讀不到（真的遇過 `unknown encoding: idna`）。`test_nothing_is_loaded_late` 會擋。
@@ -310,7 +339,7 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ──127.0.0.1�
 - **回答要短**：先給總數和範圍（`"1-49, 51-68"`，見 `chapters.spans()`），不要把幾百個話名全倒出去。要等的事先回編號，`check_request` 一次最多等 45 秒，因為很多 AI 程式一分鐘沒回答就放棄。
 - **改別人的設定檔**：只動 `mangaget` 那一筆，先備份、寫完重讀比對，不一樣就換回去；看不懂的不碰。Claude Desktop 的設定檔搬過好幾次家，舊資料夾裡有 `.user-data-left…` 的就是搬走了。
 
-**多加一個工具**：在 `core/ai_tools.py` 加一筆 → 在 `gui/ai_tools.py` 或 `gui/ai_manage.py` 寫 `_ai_xxx(args, who)` 並登記到 `_setup_ai()` 或 `_ai_more()` → 查看類的先 `_ai_look()`，會改東西的走 `desk.act()` → 在 `tests/test_ai.py` 加測試。改東西的方法要先跟對話框分開，AI 才叫得到，例如 `_unshelve()` 問人，`_take_off()` 動手。
+**多加一個工具**：在 `core/ai_tools.py` 加一筆 → 在 `engine/ai_tools.py` 或 `engine/ai_manage.py` 寫 `_ai_xxx(args, who)` 並登記到 `_setup_ai()` 或 `_ai_more()` → 查看類的先 `_ai_look()`，會改東西的走 `desk.act()` → 在 `core/cli.py` 的 `HELP` 加一句說明 → 在 `tests/test_ai.py` 加測試。指令會自己多一個。改東西的方法要先跟對話框分開，AI 才叫得到，例如 `_unshelve()` 問人，`_take_off()` 動手。
 
 **自己試傳話模式**：
 
@@ -320,7 +349,7 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 
 ## 核對頁數（v32 起）
 
-`core/verify.py` 拿硬碟上沒有完成標記的話，去問網站有幾頁；畫面在 `gui/verify_part.py`。規則要嚴，是因為實測過（2026-12，書架上 3 個網站、24 話）：DM5 和大部分的 Mangabz 對得上，8comic 只有少數對得上，多半是硬碟上的反而多幾頁。
+`core/verify.py` 拿硬碟上沒有完成標記的話，去問網站有幾頁；收結果的在 `engine/verify_work.py`，畫面在 `gui/verify_part.py`。規則要嚴，是因為實測過（2026-12，書架上 3 個網站、24 話）：DM5 和大部分的 Mangabz 對得上，8comic 只有少數對得上，多半是硬碟上的反而多幾頁。
 
 - **從第 1 頁到最後一頁都在、張數也一樣，才蓋標記**。比網站多的由使用者決定，少的列出來讓使用者挑要不要補。
 - **標記的時間要設成跟圖一樣舊**（`confirm()`）。CBZ 的自動轉靠這個時間分「以前的」和「新抓的」，不改的話，核對完幾千話會自己轉起來。
@@ -381,11 +410,10 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 | `gui/shelf.py` | 書架（封面牆）和漫畫頁最上面的橫幅 |
 | `gui/task_cards.py` | 任務卡：正在抓的大卡、排隊中和已結束的一行卡 |
 | `gui/search_page.py` | 下載頁的搜尋結果 |
-| `gui/shelf_page.py` | 書架頁：篩選、管理、從硬碟加入、換網站之後要改哪些資料 |
+| `gui/shelf_page.py` | 書架頁：篩選、管理、從硬碟加入 |
 | `gui/source_dialog.py` | 換網站的視窗：搜尋、選一部、對照章節 |
-| `gui/saved.py` | 背景數「硬碟上有幾話」（看 `.done` 標記），書架用 |
 | `gui/check_list.py` | 可以打勾的清單，和用它做的視窗（從硬碟加入、抓新話） |
-| `gui/rescan_dialog.py` | 重掃來源的那張表 |
+| `gui/rescan_dialog.py` | 重掃來源的那張表；判斷在 `engine/rescan.py` |
 | `gui/intro.py` | 漫畫說明：橫幅上的一兩行、看全部的視窗、封面的提示 |
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定與站台管理兩頁 |

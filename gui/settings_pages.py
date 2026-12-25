@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import re
-from dataclasses import asdict, replace
-from urllib.parse import urlsplit
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
@@ -14,19 +11,10 @@ from PySide6.QtWidgets import (
 from core.download_manager import MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL
 from core.i18n import tr
 from core.parser_engine import has_parallel_lookup
-from core.site_registry import SiteConfig
+from core.site_registry import SiteConfig, site_domain
 from gui import theme
 from gui.site_editor import SiteEditor
 from gui.widgets import EDGE, ElidedLabel, Toggle, UrlBar, button, choices, label, put, scroll_area, stepper
-
-
-def site_domain(cfg: SiteConfig) -> str:
-    """網域，給人看的。設定檔有寫 base_url 就用它；沒有就從網址規則看，例如 (8comic|comicabc)\\.com/… → 8comic.com。"""
-    if host := urlsplit(cfg.base_url or "").netloc:
-        return host.removeprefix("www.")
-    first = (cfg.url_patterns or [""])[0]
-    m = re.search(r"([\w-]+)(?:\|[\w|-]+)?\)?((?:\.[A-Za-z]{2,})+)", first.replace("\\.", "."))
-    return m.group(1) + m.group(2) if m else first
 
 
 def _scroll(page_layout) -> QVBoxLayout:
@@ -181,11 +169,6 @@ class SettingsPages:
         self._put_order(self.registry.order)
         QTimer.singleShot(0, self._refresh_sites)           # 等這個按鈕的事件跑完再換掉它
 
-    def _put_order(self, order: list[str]) -> None:
-        self.registry.order = self._settings["site_order"] = list(order)
-        self._save_settings()
-        self._log(tr("網站順序：{names}", names=[c.name for c in self.registry.all_sites()]))
-
     def _speed_card(self, cfg: SiteConfig) -> QFrame:
         c = QFrame()
         c.setObjectName("card")
@@ -229,55 +212,10 @@ class SettingsPages:
         body.setObjectName(f"speed_{cfg.key}")
         return c
 
-    def _set_site_enabled(self, key: str, on: bool) -> None:
-        try:
-            self.registry.set_enabled(key, on)
-        except OSError as exc:
-            self._log(tr("[警告] 儲存設定失敗: {reason}", reason=exc))
-        self._log(tr("{site}：已開啟" if on else "{site}：已關閉", site=key))
-        self._refresh_site_cards()
-        self._refresh_order()                   # 不重建設定頁的卡片，否則手上的開關會被換掉
-
     def _refresh_total_hint(self) -> None:
         """設了上限，網站之間就會搶位子，先講清楚。"""
         put(self.total_hint, "位子是共用的，滿了的話，別的網站要等有人抓完才輪得到。想要互不等待就調回不限。" if self.dl.total
             else "每個網站各抓各的，互不等待。一個網站同時幾部，在下面的卡片調。")
-
-    def _set_total(self, n: int) -> None:
-        self.dl.set_total(n)
-        self._settings["total_comics"] = self.dl.total
-        self._save_settings()
-        self._refresh_total_hint()
-        self._log(tr("全部網站加起來，同時下載 {n} 部", n=self.dl.total or tr("不限")))
-
-    def _set_speed(self, key: str, **change) -> None:
-        sp = replace(self.dl.speed_of(key), **change)
-        self.dl.set_speed(key, sp)
-        self._settings.setdefault("site_speed", {})[key] = asdict(sp)
-        self._save_settings()
-        self._log(tr("{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒",
-                     site=key, **asdict(sp)))
-
-    def _set_oldest_first(self, on: bool) -> None:
-        self._settings["oldest_first"] = on         # 只影響之後按「下載」的，已經在清單裡的不動
-        self._save_settings()
-
-    def _set_version_check(self, on: bool) -> None:
-        self._settings["version_check"] = on
-        self._save_settings()
-        if on:
-            self._auto_check_version()
-
-    def _set_auto_check(self, on: bool) -> None:
-        self._settings["auto_check"] = on
-        self._save_settings()
-        if on:
-            self._auto_check()
-
-    def _set_theme(self, mode: str) -> None:
-        self._settings["theme"] = mode
-        self._save_settings()
-        self._apply_theme()
 
     def _on_system_scheme(self, *_):
         if self._settings.get("theme", "system") == "system":
@@ -290,6 +228,10 @@ class SettingsPages:
             theme.retint(self)
             for bar in self.findChildren(UrlBar):
                 bar.retint()
+
+    def _site_switched(self) -> None:
+        self._refresh_site_cards()
+        self._refresh_order()                   # 不重建設定頁的卡片，否則手上的開關會被換掉
 
     # ---------- 站台管理頁 ----------
     def _build_sites_page(self) -> QWidget:

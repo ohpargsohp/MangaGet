@@ -1,7 +1,7 @@
 """
-gui/ai_manage.py — AI 工具的後半：核對、換網站、轉 CBZ、刪檔案、改設定、管理網站
+engine/ai_manage.py — AI 工具的後半：核對、換網站、轉 CBZ、刪檔案、改設定、管理網站
 
-規矩跟 gui/ai_tools.py 一樣：背景執行緒跑，主執行緒的事用 self.ai.ui()，要改東西的都交給 self.desk.act()。
+規矩跟 engine/ai_tools.py 一樣：背景執行緒跑，主執行緒的事用 self.ai.ui()，要改東西的都交給 self.desk.act()。
 會換掉、刪掉東西或改到設定的，權限預設是「先問我」，所以申請裡要讓人一眼看懂會變成怎樣。
 AI 給的路徑，在使用者答應之前不碰硬碟：光是去看一個網路位置，Windows 就會把登入資訊送過去。
 """
@@ -25,13 +25,12 @@ from core.http_gateway import HttpGateway
 from core.i18n import tr
 from core.parser_engine import can_search, has_parallel_lookup, is_simplified, parse_chapter_list, reading_order, typo_urls
 from core.shelf import record_id
-from core.site_registry import SiteConfig
-from core.sources import compare
+from core.site_registry import SiteConfig, short_name, site_domain
+from core.sources import Offer, compare
 from core.trash import to_trash, why_not
-from gui.ai_tools import _texts, pick
-from gui.cbz_page import Comic
-from gui.settings_pages import site_domain
-from gui.source_dialog import LinkThread
+from engine.ai_tools import _texts, pick
+from engine.cbz_work import Comic
+from engine.rescan import SILENT, LinkThread
 
 MANY = 5                    # 一次刪超過幾部，設成「直接做」也先問
 _KEY = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
@@ -47,12 +46,16 @@ def _whole(n) -> bool:
 
 
 class AiManage:
-    """MainWindow 的一部分，只是分檔寫。"""
+    """引擎的一部分，只是分檔寫。"""
 
     def _ai_more(self) -> dict:
         return {"verify_chapters": self._ai_verify, "find_other_sites": self._ai_sources, "use_other_site": self._ai_other,
+                "rescan_sources": self._ai_rescan,
                 "convert_cbz": self._ai_cbz, "delete_files": self._ai_delete, "get_settings": self._ai_get_settings,
-                "change_settings": self._ai_set, "manage_sites": self._ai_sites}
+                "change_settings": self._ai_set, "manage_sites": self._ai_sites, "show_window": self._ai_show}
+
+    def _ai_show(self, _args: dict, who: str) -> dict:
+        return self._ai_look(who, "打開 MangaGet 視窗") or self.ai.ui(self._show_me)
 
     def _ai_recs(self, ids) -> list[dict]:
         """主執行緒用。一定要在書架上的，才能動它的檔案。"""
@@ -263,6 +266,96 @@ class AiManage:
                              "《{title}》整部改從 {site} 追，之後抓的會是簡體" if turns else "《{title}》整部改從 {site} 追",
                              [*first, tr("硬碟上 {have} 話，對得上 {n} 話", have=max(0, offer.have), n=len(offer.pairs))], size,
                              title=rec["title"], site=cfg.name)
+
+    # ---------- 整批重掃 ----------
+    def _ai_rescan_now(self) -> dict:
+        """主執行緒用。掃到哪了；掃完的話建議怎麼換。"""
+        job = self.rescan
+        if job is None:
+            return {"status": "not_started", "next": "Use action=start."}
+        fast = [c.key for c in job.sites if not c.page_interval]
+        out = {"status": "applied" if job.done else "applying" if job.applying else "scanning" if job.scanning else "ready",
+               "manga": len(job.rows), "scanned": sum(all(k in r.offers for k in fast) for r in job.rows)}
+        if job.done:
+            return out | {"moved": len(job.picked)}
+        names = {c.key: c for c in self.registry.all_sites()}
+
+        def latest(row, key: str) -> int | None:
+            o = row.offers.get(key)
+            return o.latest if isinstance(o, Offer) and o.latest >= 0 else None
+        rows = []
+        for r in job._changes():
+            now, new = names.get(r.key), names.get(r.pick)
+            rows.append({k: v for k, v in {
+                "id": record_id(r.rec), "title": r.title, "from": now.name if now else "unknown", "to": new.name if new else r.pick,
+                "latest_there": latest(r, r.pick), "latest_now": latest(r, r.key),
+                "becomes_simplified_chinese": bool(new and is_simplified(new) and not (now and is_simplified(now))),
+                "unfinished_chapters": sum(t.left for t in job._tasks_of(r))}.items() if v not in (None, False, 0)})
+        sites, minutes, before = job._loads()
+        out |= {"plan": "balanced" if job.plan == "spread" else "best", "suggested_moves": len(rows), "moves": rows[:60]}
+        if sites:
+            out["unfinished_downloads"] = {"chapters_per_site_after": {names[k].name if k in names else k: n for k, n in sites},
+                                           "minutes_after": minutes, "minutes_if_nothing_moves": before}
+        if kept := sum(r.pinned for r in job.rows):
+            out["picked_by_user_and_left_alone"] = kept
+        if silent := {names[k].name for r in job.rows for k, o in r.offers.items() if o == SILENT and k in names}:
+            out["sites_that_did_not_answer"] = sorted(silent)
+        return out
+
+    def _ai_rescan(self, args: dict, who: str) -> dict:
+        action = args.get("action")
+        if action not in ("start", "result", "apply", "stop"):
+            raise ToolError("action must be one of: start, result, apply, stop")
+        if action == "start":
+            recs = self.ai.ui(lambda: self._ai_recs(args.get("ids")) if args.get("ids") else self.shelf.all())
+            if stop := self._ai_look(who, "重掃 {n} 部的來源", n=len(recs)):
+                return stop
+
+            def start() -> dict:
+                if self.rescan is not None and (self.rescan.applying or self.rescan.scanning):
+                    return {**self._ai_rescan_now(), "next": "One is already running. Use action=result, or stop it first."}
+                self._rescan_start(recs, "spread" if args.get("plan") == "balanced" else "best", args.get("include_slow") is True)
+                return {"status": "started", "manga": len(recs), "next": "It can take minutes. Use action=result to see how it goes."}
+            return self.ai.ui(start)
+        if action == "result":
+            return self._ai_look(who, "看重掃的結果") or self.ai.ui(self._ai_rescan_now)
+
+        def go() -> dict:
+            job = self.rescan
+            if action == "stop":
+                if job is None or not job.scanning:
+                    return {"status": "nothing_to_do"}
+                job.stop()
+                return {"status": "stopped", "next": "What was found so far can still be used: action=result."}
+            self.desk.refuse("source", who, "整批換網站")
+            if job is None or job.scanning or job.applying or job.done:
+                raise ToolError("There is nothing ready to apply. Start a scan, and wait until its status is ready.")
+            want = {record_id(r) for r in self._ai_recs(args.get("ids"))} if args.get("ids") else None
+            moves = [r for r in job._changes() if want is None or record_id(r.rec) in want]
+            if not moves:
+                return {"status": "nothing_to_do"}
+            names = {c.key: c for c in self.registry.all_sites()}
+            plan, lines = {id(r): r.pick for r in moves}, []
+            for r in moves:
+                now, new = names.get(r.key), names[r.pick]
+                turns = is_simplified(new) and not (now and is_simplified(now))
+                lines.append(tr("{title}：{old} → {new}（變成簡體）" if turns else "{title}：{old} → {new}",
+                                title=r.title, old=short_name(now) if now else "?", new=short_name(new)))
+
+            def run() -> tuple:
+                if self.rescan is not job or job.applying or job.done:
+                    raise ToolError("This scan is no longer the latest one. Look at the result again.")
+                for r in job.rows:              # 就是剛才列給人看的那幾部；這段時間被移除或換過的不動
+                    here = self.shelf.get(record_id(r.rec))
+                    r.pick, r.touched = plan[id(r)] if id(r) in plan and here is not None else r.key, True
+                    if r.pick != r.key:
+                        r.best = r.pick         # 是建議的，不算使用者指定
+                n = len(job._changes())
+                if not job._apply():
+                    raise ToolError("Nothing was changed: those manga are no longer on the shelf.")
+                return {"moving": n, "next": "Unfinished downloads continue on the new sites. action=result shows when it is done."}, job.undo
+            return self.desk.act("source", who, run, "把 {n} 部換到建議的網站", lines, len(moves), n=len(moves))
+        return self.ai.ui(go)
 
     # ---------- CBZ ----------
     def _ai_cbz_now(self) -> dict | None:

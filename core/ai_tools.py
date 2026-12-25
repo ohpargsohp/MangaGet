@@ -10,10 +10,10 @@ SHELF_MAX = 200         # 一次最多回幾部，太長 AI 會記不住前面�
 ASK_WAIT = 45           # check_request 最多幫忙等幾秒；很多 AI 程式一分鐘沒回答就放棄
 
 INSTRUCTIONS = (
-    "MangaGet is a manga downloader running on the user's own computer; these tools drive the window that is open there. "
+    "MangaGet is a manga downloader running on the user's own computer. These tools work whether or not its window is open. "
     "Refer to a manga by the `id` that list_shelf or search_manga returns. "
     "The user decides what AI may do. A result with status waiting_for_user means they must click Allow in the MangaGet window: "
-    "tell them, then use check_request. If something is turned off or refused, say so and stop; do not look for another way. "
+    "tell them, then use check_request. If no window is open, offer to open it with show_window. If something is turned off or refused, say so and stop; do not look for another way. "
     "Do only what the user asked for, and never change settings, sites, or files on your own initiative. "
     "Downloads run in the background: say they started, or call get_status with wait to learn how they ended, and report "
     "chapters that failed together with the reason. "
@@ -115,6 +115,20 @@ TOOLS = [
                     "description": "Same forms as in download: \"missing\", \"50\", \"60-68\", or exact names."},
           replace={"type": "boolean", "default": False,
                    "description": "Also replace chapters that are already complete. The old version goes to the Recycle Bin."}),
+    _tool("rescan_sources", "Rescan sources for many manga",
+          "Look up many manga on every site at once, and suggest which site to use for each: the most up-to-date one first, then the "
+          "user's site order. start: begin in the background; answers from the last day are reused. result: progress, then the "
+          "suggested moves, which would become Simplified Chinese, and how long unfinished downloads would take. apply: make the "
+          "suggested moves in one go; the user is asked once. stop: stop scanning. Manga whose site the user picked by hand are left "
+          "alone. For the whole shelf use this, not find_other_sites one by one.",
+          online=True, change=True, need=["action"],
+          action={"type": "string", "enum": ["start", "result", "apply", "stop"]},
+          ids={**_IDS, "description": "start: only these manga; leave out for the whole shelf. apply: only these of the suggestions."},
+          plan={"type": "string", "enum": ["best", "balanced"], "default": "best",
+                "description": "best: the suggested site for each. balanced: share unfinished downloads among sites that are equally up to "
+                               "date, by measured speed, so they finish sooner; finished manga stay where they are."},
+          include_slow={"type": "boolean", "default": False,
+                        "description": "Also scan sites that need a long wait per page for every manga. Can take a long time."}),
     _tool("convert_cbz", "Convert to CBZ",
           "convert: make CBZ files of downloaded chapters that are not converted yet; the original pictures stay. stop: stop converting. "
           "auto_on and auto_off: whether these manga are converted automatically as chapters finish. Progress is in get_status.",
@@ -157,6 +171,8 @@ TOOLS = [
                       "url_patterns": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20,
                                        "description": "Regular expressions that match this site's manga addresses."},
                       "page_interval": {"type": "number", "minimum": 0, "description": "Seconds between page reads that the site asks for."}}}),
+    _tool("show_window", "Open the MangaGet window",
+          "Bring the MangaGet window up on the user's screen, for example so they can click Allow or look at something. Downloads keep going."),
     _tool("check_request", "Check a request",
           "See whether the user allowed something that was waiting for them, and what came of it.",
           need=["request"], request={"type": "integer"},

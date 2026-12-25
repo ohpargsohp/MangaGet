@@ -12,6 +12,7 @@ import json
 import os
 import secrets
 import threading
+import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -53,11 +54,17 @@ class AiPort(QObject):
     tools 是 {名稱: 函式(args, 誰)}，在背景執行緒跑，可以慢慢連網；要碰書架或畫面的部分用 ui() 包起來。
     """
     _asked = Signal(object)
+    leave = Signal()                    # 視窗要打開了，請無頭版讓位
 
     def __init__(self, base: Path, tools: dict[str, Callable[[dict, str], object]], logger=None, parent=None):
         super().__init__(parent)
         self.file, self.tools, self.log = Path(base) / PORT_FILE, tools, logger or (lambda m: None)
         self._http: _Http | None = None
+        self.headless = False
+        self.used, self.asking = time.monotonic(), 0        # 最後一次有人問是什麼時候、現在有幾件還沒回答
+        self._count = threading.Lock()
+        self._local = threading.local()                     # 這條執行緒在做哪一件：（工具, 參數, 申請編號）
+        self.current: tuple | None = None                   # ui() 裡正在做的那一件，見 AiDesk.context
         self._asked.connect(lambda job: job(), Qt.QueuedConnection)
 
     @property
@@ -94,13 +101,16 @@ class AiPort(QObject):
 
     def ui(self, fn: Callable[[], object]) -> object:
         """在主執行緒做一件很快的事，等它做完。"""
-        done, box = threading.Event(), {}
+        done, box, call = threading.Event(), {}, getattr(self._local, "call", None)
 
         def job() -> None:
+            self.current = call
             try:
                 box["ok"] = fn()
             except Exception as exc:  # noqa: BLE001  交回去給問的那一邊
                 box["bad"] = exc
+            finally:
+                self.current = None
             done.set()
         self._asked.emit(job)
         if not done.wait(UI_WAIT):
@@ -112,18 +122,42 @@ class AiPort(QObject):
     def _answer(self, ask: dict) -> dict:
         name, args = ask.get("tool"), ask.get("args")
         if not name:
-            return {"result": "here"}
+            if ask.get("leave") and self.headless:
+                self.leave.emit()
+                return {"result": "leaving"}
+            return {"result": "headless" if self.headless else "here"}
         tool = self.tools.get(name)
         if tool is None:
             return {"error": f"This version of MangaGet cannot do {name}. Restart the AI app after updating MangaGet."}
         who = nice_name(ask.get("who"))
         self.log(tr("AI（{who}）：{what}", who=who, what=name))
+        return self._run(name, args if isinstance(args, dict) else {}, who, None)
+
+    def _run(self, name: str, args: dict, who: str, number: int | None) -> dict:
+        self._local.call = (name, args, number)
+        with self._count:
+            self.asking += 1
         try:
-            return {"result": tool(args if isinstance(args, dict) else {}, who)}
+            return {"result": self.tools[name](args, who)}
         except ToolError as exc:
             return {"error": str(exc)}
         except Exception as exc:  # noqa: BLE001  網站連不上之類的
             return {"error": f"{type(exc).__name__}: {exc}"[:500]}
+        finally:
+            self._local.call = None
+            with self._count:
+                self.asking -= 1
+            self.used = time.monotonic()
+
+    def again(self, name: str, args: dict, who: str, number: int, done: Callable[[dict], None]) -> None:
+        """上一個程式沒問到使用者的那一件，在這裡重新問一次。done(回答) 在主執行緒叫。"""
+        def go() -> None:
+            got = self._run(name, args, who, number) if name in self.tools else {"error": "gone"}
+            try:
+                self._asked.emit(lambda: done(got))
+            except RuntimeError:            # 視窗已經關了
+                pass
+        threading.Thread(target=go, name="ai", daemon=True).start()
 
     def _handler(self, token: str):
         port, want = self, f"Bearer {token}".encode()

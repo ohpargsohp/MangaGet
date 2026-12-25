@@ -155,7 +155,7 @@ class WordsTest(unittest.TestCase):
         self.assertEqual((holes([]), holes(["番外"]), spans([])), ("", "", ("", [])))
 
     def test_pick(self):
-        from gui.ai_tools import pick
+        from engine.ai_tools import pick
         c = [Chapter(f"第{i}话", str(i)) for i in range(1, 11)] + [Chapter("第1卷", "v"), Chapter("第12319话", "x")]
 
         def names(*want, done=()):
@@ -461,7 +461,7 @@ class ToolTest(_Window):
         w = self.on()
         self.shelf(w, 1, "龍珠")
         hits = [SearchHit("龙珠", f"{self.site.url}/m/1"), SearchHit("龙珠超", f"{self.site.url}/m/2"), SearchHit("别的", "u")]
-        with mock.patch("gui.ai_tools.can_search", return_value=True), mock.patch("gui.ai_tools.ask_site", return_value=hits) as ask:
+        with mock.patch("engine.ai_tools.can_search", return_value=True), mock.patch("engine.ai_tools.ask_site", return_value=hits) as ask:
             r = self.ask(w, "search_manga", text=" 龍珠 ")["result"]
             self.assertEqual([(m["title"], m.get("on_shelf", False)) for m in r["results"]], [("龙珠", True), ("龙珠超", False)])
             ask.side_effect = OSError("斷線")

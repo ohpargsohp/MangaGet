@@ -317,7 +317,7 @@ class PageTest(TwoSites):
             self.pump(lambda: w.maker.waiting)
             w.close()
         self.assertEqual(self.files(), [])
-        with mock.patch("gui.cbz_page.RESUME_DELAY", 0):
+        with mock.patch("engine.cbz_work.RESUME_DELAY", 0):
             self.w = w = self.open()
             w._settings["cbz_root"] = str(self.root)        # 測試的 open() 會重寫 settings.json
             w.after_start(False)
@@ -355,7 +355,7 @@ class PageTest(TwoSites):
                 self.pump(lambda: w.maker.waiting)
                 w.close()
             self.assertEqual(len(w.cbz.pending), 2)
-        with mock.patch("gui.cbz_page.RESUME_DELAY", 0):
+        with mock.patch("engine.cbz_work.RESUME_DELAY", 0):
             self.w = w = self.open()
             w._settings["cbz_root"] = str(new)
             w.after_start(False)

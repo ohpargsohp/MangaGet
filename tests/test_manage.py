@@ -215,7 +215,7 @@ class ManageCase(SearchCase):
         self.comic = self.dir / "Comic" / "漫畫1"
         self.bin = self.dir / "回收筒"
         self.bin.mkdir()
-        for name in ("core.download_manager.to_trash", "gui.shelf_page.to_trash"):
+        for name in ("core.download_manager.to_trash", "engine.base.to_trash"):
             p = mock.patch(name, self.to_bin)
             p.start()
             self.addCleanup(p.stop)
@@ -357,7 +357,7 @@ class ShelfPageTest(ManageCase):
     def test_files_that_cannot_be_deleted_stay(self):
         w = self.w
         self.download(1, "第1話")
-        with mock.patch("gui.shelf_page.to_trash", return_value=False), mock.patch("gui.shelf_page.QMessageBox.warning") as box:
+        with mock.patch("engine.base.to_trash", return_value=False), mock.patch("gui.shelf_page.QMessageBox.warning") as box:
             w._do_trash([self.rec()], unshelve=True)
         box.assert_called_once()
         self.assertTrue(self.comic.exists())

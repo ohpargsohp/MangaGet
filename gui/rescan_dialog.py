@@ -7,67 +7,19 @@ gui/rescan_dialog.py — 重掃來源：一次看好幾部漫畫在各網站的�
 
 from __future__ import annotations
 
-import time
-from dataclasses import dataclass, field
-from pathlib import Path
-
-from PySide6.QtCore import QRect, Qt, QThread, Signal
+from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtGui import QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QDialog, QHBoxLayout, QHeaderView, QStyledItemDelegate, QTableWidget,
     QTableWidgetItem, QVBoxLayout,
 )
 
-from core import chapter_store
-from core.download_manager import TaskState
 from core.i18n import tr
-from core.parser_engine import can_search, typo_urls
-from core.planner import Load, estimate, share
-from core.shelf import record_id
-from core.sources import Offer, SourceScanner, Wanted, behind, choose, split_move
-from core.updates import _key
+from core.site_registry import short_name
+from core.sources import behind
+from engine.rescan import SILENT, WAIT, RescanWork
 from gui import lang, theme
-from gui.search_page import short_name
 from gui.widgets import ElidedLabel, button, choices, label, put, restyle
-
-WAIT, SILENT = "wait", "silent"         # 這一格還沒掃到／網站沒回應
-STOP_WAIT = 20                          # 換網站前，等正在抓的任務停下來，最多等幾秒
-
-
-@dataclass
-class Row:
-    rec: dict
-    title: str
-    folder: Path
-    key: str                            # 現在用的網站；"" 是還不知道
-    marked: bool                        # 有沒有書籤
-    pinned: bool                        # 使用者指定過，不要自己改掉
-    offers: dict = field(default_factory=dict)      # 站台代號 → Offer／None（沒有）／SILENT；還沒掃到的不在裡面
-    pick: str = ""                      # 要用哪個網站
-    best: str = ""                      # 建議用哪個
-    touched: bool = False               # 使用者自己選過了，之後掃到別的也不要改
-    plan: str = "best"                  # 沒有自己選的話照什麼決定："best" 建議的、"spread" 分流
-
-
-class ApplyThread(QThread):
-    """按下確定後：在每一話的標記裡記下新網址，再把還沒抓完的任務分好。圖完全不動。"""
-
-    def __init__(self, links: list[tuple], moves: list[tuple]):
-        super().__init__()
-        self.links, self.moves = links, moves
-        self.plans: list[tuple] = []        # (任務, Offer, 改到新網站抓的話, 留在原本網站的話, 原本有沒有在抓)
-
-    def run(self) -> None:
-        for folder, url in self.links:
-            try:
-                chapter_store.link(folder, url)
-            except OSError:                 # 唯讀或被佔住：那話之後會當成沒抓過，不影響其他話
-                pass
-        end = time.monotonic() + STOP_WAIT
-        for task, offer, going, odd in self.moves:
-            while task._claimed and time.monotonic() < end:
-                time.sleep(0.05)
-            self.plans.append((task, offer, *split_move(task.chapters, task.out_dir, task.title, offer, odd), going))
 
 
 class _Cells(QStyledItemDelegate):
@@ -118,10 +70,6 @@ class _Cells(QStyledItemDelegate):
             p.setPen(ink2)
             p.drawText(QRect(r.left(), y + h1 + gap, r.width(), h2), align | Qt.AlignVCenter,
                        p.fontMetrics().elidedText(sub, Qt.ElideRight, r.width()))
-
-
-def _minutes(seconds: float) -> int:
-    return max(1, round(seconds / 60))
 
 
 class SourceTable(QTableWidget):
@@ -181,7 +129,7 @@ class SourceTable(QTableWidget):
             super().keyPressEvent(e)
 
 
-class RescanDialog(QDialog):
+class RescanDialog(QDialog, RescanWork):
     """
     按下確定後：
       picked   [(書架記錄, Offer, 是不是使用者自己指定的)]
@@ -191,20 +139,8 @@ class RescanDialog(QDialog):
 
     def __init__(self, win, recs: list[dict], title: str = "重掃來源", follow: bool = False):
         super().__init__(win)
-        self.win = win
-        self.picked: list[tuple] = []
-        self.plans: list[tuple] = []
-        self.looked: set[str] = set()
-        self.sites = [c for c in win.registry.all_sites() if c.enabled and (
-            can_search(c) or any(r.get("site_key") == c.key for r in recs))]
-        self.rows = [Row(r, r["title"], win._folder_of(r), self._key_of(r), win._bookmarked(r.get("url", "")), bool(r.get("pin")),
-                         pick=self._key_of(r), plan="spread" if win._settings.get("source_plan") == "spread" else "best") for r in recs]
-        self._by_id = {record_id(row.rec): i for i, row in enumerate(self.rows)}
-        self._urls = {_key(r["url"]): record_id(r) for r in win.shelf.all() if r.get("url")}
+        self._setup_rows(win, recs, "spread" if win._settings.get("source_plan") == "spread" else "best")
         self._show = "all"
-        self._scanners: list[SourceScanner] = []
-        self._slow_done = False
-        self._applier: ApplyThread | None = None
         self.resize(min(1040, win.width() - 40), min(720, win.height() - 40))
         lang.bind(self, "setWindowTitle", title)
 
@@ -247,7 +183,6 @@ class RescanDialog(QDialog):
         lang.bind(self.follow, "setText", "還沒加書籤的也加進書籤")
         self.follow.setChecked(follow)
         self.slow = QCheckBox()
-        self.slow_sites = [c for c in self.sites if c.page_interval]
         put(self.slow, "{site} 也全部掃（每一頁要等 {n} 秒）", site=[short_name(c) for c in self.slow_sites],
             n=round(max((c.page_interval for c in self.slow_sites), default=0)))
         self.slow.setVisible(bool(self.slow_sites))
@@ -274,135 +209,27 @@ class RescanDialog(QDialog):
         self.table.setFocus()
         self._start()
 
-    def _key_of(self, rec: dict) -> str:
-        if not rec.get("url"):
-            return ""
-        cfg = self.win.registry.resolve(rec["url"])
-        return cfg.key if cfg else rec.get("site_key", "")
+    # ---------- 掃描的結果（做事的在 engine/rescan.py） ----------
+    def _row_changed(self, i: int) -> None:
+        self.table.fresh(i)
 
-    # ---------- 掃描 ----------
-    def _start(self) -> None:
-        self._slow_done = False
-        fast = [c for c in self.sites if not c.page_interval]
-        for cfg in fast:
-            self._scan(cfg, self.rows)
-        if not fast:
-            self._start_slow()
-        self._refresh()
-
-    def _scan(self, cfg, rows: list[Row]) -> None:
-        todo = [Wanted(record_id(r.rec), r.title, r.folder, r.rec["url"] if r.key == cfg.key else "") for r in rows]
-        if not todo:
-            return
-        s = SourceScanner(cfg, todo, self.win.sources, self.win.gw.policy, self.win.dl.gate_of, self.win._log)
-        s.offered.connect(self._offered, Qt.QueuedConnection)
-        s.finished.connect(self._scanned, Qt.QueuedConnection)
-        self._scanners.append(s)
-        s.start()
-
-    def _start_slow(self, *_) -> None:
-        """慢的網站：只掃別的網站都沒有（或對不齊）的，和現在就在用它的；勾了就全部掃。"""
-        for cfg in self.slow_sites:
-            busy = {w.rid for s in self._scanners if s.cfg is cfg for w in s.todo}
-            self._scan(cfg, [r for r in self.rows if cfg.key not in r.offers and record_id(r.rec) not in busy and (
-                self.slow.isChecked() or r.key == cfg.key or not any(isinstance(o, Offer) and o.sure for o in r.offers.values()))])
-        self._refresh()
-
-    def _scanned(self) -> None:
-        for s in [s for s in self._scanners if s.isFinished()]:
-            s.wait()
-            self._scanners.remove(s)
-        if not self._scanners and not self._slow_done:
-            self._slow_done = True
-            self._start_slow()
-        self._refresh()
+    def _slow_all(self) -> bool:
+        return self.slow.isChecked()
 
     def _again(self) -> None:
-        self._stop()
-        self.win.sources.forget()
-        for r in self.rows:
-            r.offers.clear()
-        self._start()
+        super()._again()
         self.table.viewport().update()
 
-    def _offered(self, rid: str, key: str, offer: Offer | None, answered: bool) -> None:
-        i = self._by_id[rid]
-        self.rows[i].offers[key] = offer if offer or answered else SILENT
-        self._suggest(self.rows[i])
-        self.table.fresh(i)
-        self._refresh()
-
-    # ---------- 建議 ----------
-    def _usable(self, row: Row) -> list[Offer]:
-        """找到的，照網站順序；已經是書架上另一部的不算。"""
-        return [o for c in self.sites if isinstance(o := row.offers.get(c.key), Offer) and not self._taken(row, o)]
-
-    def _taken(self, row: Row, offer: Offer) -> bool:
-        mine = record_id(row.rec)
-        if self._urls.get(_key(offer.url), mine) != mine:
-            return True
-        return any(r is not row and r.pick == offer.cfg.key and isinstance(o := r.offers.get(r.pick), Offer)
-                   and _key(o.url) == _key(offer.url) for r in self.rows)
-
-    def _suggest(self, row: Row) -> None:
-        usable = self._usable(row)
-        # 現在用的網站沒回應：不知道它是不是比較新，先不要建議換掉
-        best = None if row.offers.get(row.key) == SILENT else choose(usable)[0]
-        row.best = best.cfg.key if best else ""
-        if not row.touched and row.plan == "best":
-            row.pick = row.key if row.pinned or not row.best else row.best
-
-    def _spread(self) -> None:
-        """
-        分流：還沒抓完的，在一樣新的網站之間照速度分。每一頁要等很久的網站不參加。
-        已經抓完的不換，除非現在的網站話比較舊。使用者指定過的都不動。
-        """
-        rows = [r for r in self.rows if r.plan == "spread" and not r.touched]
-        for r in rows:
-            r.pick = r.key
-        slow = {c.key for c in self.slow_sites}
-        loads = []
-        for r in rows:
-            if r.pinned or r.offers.get(r.key) == SILENT:
-                continue
-            good = [o for o in self._usable(r) if o.sure]
-            newest = [o.cfg.key for o in good if not behind(o, good)]
-            options = tuple(k for k in newest if k not in slow)
-            if options and (left := sum(t.left for t in self._tasks_of(r))):
-                loads.append((r, Load(record_id(r.rec), left, options, r.key)))
-            elif r.best and r.key not in newest:
-                r.pick = r.best
-        if not loads:
-            return
-        mine = {id(t) for r, _ in loads for t in self._tasks_of(r)}
-        fixed = [(k, n) for t, k, n in self._queue_after() if id(t) not in mine]
-        lanes = self._lanes({k for k, _ in fixed} | {k for _, x in loads for k in x.options})
-        where = share([x for _, x in loads], fixed, lanes, self.win.dl.total)
-        for r, x in loads:
-            r.pick = where[x.id]
-            if self._taken(r, r.offers[r.pick]):        # 書架上簡繁各一部，剛好分到同一個網頁
-                r.pick = r.key
-
-    # ---------- 還沒抓完的 ----------
-    def _queue_after(self, change: bool = True) -> list[tuple]:
-        """換好之後 [(任務, 在哪個網站抓, 還有幾話)]，照排隊順序。change=False 是不換的話。"""
-        site = {id(t): r.pick for r in self._changes() for t in self._tasks_of(r)} if change else {}
-        return [(t, site.get(id(t), t.cfg.key), t.left) for t in self.win.dl.tasks if t.left]
-
-    def _lanes(self, keys) -> dict:
-        return {k: self.win.dl.lane_of(k) for k in keys}
+    def _done(self) -> None:
+        super().accept()
 
     def _show_load(self) -> None:
-        after, before = ([(k, n) for _, k, n in self._queue_after(change)] for change in (True, False))
-        if not after:
+        sites, now, then = self._loads()
+        if not sites:
             put(self.load, "")
             return
-        count: dict[str, int] = {}
-        for k, n in after:
-            count[k] = count.get(k, 0) + n
         names = {c.key: short_name(c) for c in self.win.registry.all_sites()}
-        parts = [tr("{site} {n} 話", site=names.get(k, k), n=count[k]) for k in sorted(count, key=lambda k: -count[k])]
-        now, then = (_minutes(estimate(q, self._lanes({k for k, _ in q}), self.win.dl.total)) for q in (after, before))
+        parts = [tr("{site} {n} 話", site=names.get(k, k), n=n) for k, n in sites]
         put(self.load, "還沒抓完的：{parts}，大約 {n} 分鐘" if now == then else "還沒抓完的：{parts}，大約 {n} 分鐘（不換約 {old} 分鐘）",
             parts=parts, n=now, **({} if now == then else {"old": then}))
 
@@ -441,9 +268,6 @@ class RescanDialog(QDialog):
             warn, sub = False, tr("建議") if row.best == cfg.key else tr("分流") if (
                 row.pick == cfg.key != row.key and row.plan == "spread" and not row.touched) else ""
         return top, sub, warn, "picked" if row.pick == cfg.key else "can"
-
-    def _changes(self) -> list[Row]:
-        return [r for r in self.rows if r.pick != r.key and isinstance(r.offers.get(r.pick), Offer)]
 
     def _refresh(self) -> None:
         fast = [c.key for c in self.sites if not c.page_interval]
@@ -503,63 +327,21 @@ class RescanDialog(QDialog):
             if self.table.isRowHidden(i):
                 continue
             if what in self.plan_btns:
-                row.touched, row.plan = False, what
-                self._suggest(row)
-                continue
-            if not what:
+                self._pick_plan(i, what)
+            elif what:
+                self._pick_site(i, what)
+            else:
                 row.pick, row.touched = row.key, True
-                continue
-            offer, now = row.offers.get(what), row.offers.get(row.key)
-            if isinstance(offer, Offer) and offer.sure and not self._taken(row, offer) and not (
-                    isinstance(now, Offer) and behind(offer, [now, offer])):
-                row.pick, row.touched = what, True
         self.table.viewport().update()
         self._refresh()
 
     # ---------- 確定 ----------
-    def _tasks_of(self, row: Row) -> list:
-        return [t for t in self.win.dl.tasks if t.state != TaskState.DONE and (
-            t.out_dir == row.folder or (t.source_url and t.source_url == row.rec.get("url")))]
-
     def accept(self) -> None:
-        changes = self._changes()
-        if self._applier is not None or not changes:
-            return
-        self._stop()
-        links, moves = [], []
-        for r in changes:
-            offer = r.offers[r.pick]
-            self.picked.append((r.rec, offer, r.touched and r.pick != r.best))      # 分流分到的不算使用者指定
-            links += [(folder, ch.url) for folder, ch in offer.pairs]
-            now = r.offers.get(r.key)
-            odd = typo_urls(now.chapters) if isinstance(now, Offer) else set()
-            for t in self._tasks_of(r):
-                going = t._submitted
-                self.win.dl.stop_task(t)
-                moves.append((t, offer, going, odd))
-        self.looked = {record_id(r.rec) for r in self.rows if not r.key and r.pick == r.key
-                       and all(r.offers.get(c.key, SILENT) != SILENT for c in self.sites if not c.page_interval)}
-        self._applier = ApplyThread(links, moves)
-        self._applier.finished.connect(self._applied, Qt.QueuedConnection)
-        self._refresh()
-        self._applier.start()
-
-    def _applied(self) -> None:
-        self._applier.wait()
-        self.plans, self._applier = self._applier.plans, None
-        super().accept()
+        self._apply()                           # 寫好標記、任務停好之後，_done() 才關掉視窗
 
     def reject(self) -> None:
         if self._applier is None:               # 正在寫標記時先寫完，很快
             super().reject()
-
-    def _stop(self) -> None:
-        for s in self._scanners:
-            s.cancel.set()
-            s.offered.disconnect()
-            s.finished.disconnect()
-            self.win._keep_until_done(s)        # 可能還在等網站，執行緒不能中途銷毀
-        self._scanners = []
 
     def done(self, code: int) -> None:
         self._stop()

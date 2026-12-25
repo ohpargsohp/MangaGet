@@ -34,6 +34,11 @@ def build() -> None:
     shutil.copytree(ROOT / "licenses", APP / "licenses", dirs_exist_ok=True)
 
 
+def _holder(app: Path) -> str:
+    """現在在跑的那一個的程式編號。鎖檔第一行就是。"""
+    return (app / ".lock").read_text(encoding="utf-8", errors="replace").splitlines()[0]
+
+
 def try_it() -> None:
     """在暫存資料夾打開一份，過幾秒還活著、日誌沒有問題才算數。少打包一個檔案，這裡就會抓到。"""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -54,6 +59,13 @@ def try_it() -> None:
         if bad or f"MangaGet v{VERSION} 啟動" not in text or "載入站台設定: dm5" not in text:
             raise SystemExit("打包好的程式打得開，但日誌有問題：\n" + text)
         print("打開檢查：正常")
+        # 沒有視窗的那一條路：指令 → 無頭版 → 回答
+        (copy / "settings.json").write_text(json.dumps({"language": "zh", "auto_check": False, "ai": {"on": True}}), encoding="utf-8")
+        r = subprocess.run([str(copy / "mangaget-cli.exe"), "settings", "--json"], capture_output=True, text=True, timeout=90)
+        if r.returncode or "dm5" not in r.stdout:
+            raise SystemExit(f"指令版有問題，結束碼 {r.returncode}\n{r.stdout}\n{r.stderr}\n" + log.read_text(encoding="utf-8"))
+        subprocess.run(["taskkill", "/F", "/T", "/PID", _holder(copy)], capture_output=True)
+        print("指令檢查：正常")
 
 
 def pack() -> None:

@@ -5,37 +5,33 @@ from __future__ import annotations
 import sys
 import threading
 import time
-from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidgetItem, QMainWindow, QMessageBox,
     QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from core import chapter_store, safe_json, task_store, updater
+from core import chapter_store, updater
 from core.chapter_store import safe_name
-from core.download_manager import DownloadManager, DownloadTask, SiteSpeed, TaskState
-from core.http_gateway import HttpGateway, HttpPolicy
+from core.download_manager import TaskState
 from core.i18n import LANGUAGES, language, tr
-from core.json_store import JsonListStore
 from core.parser_engine import reading_order, typo_urls
-from core.planner import Pace
-from core.shelf import Shelf, record_id
-from core.site_registry import SiteRegistry
-from core.sources import SourceBook
-from core.updates import UpdateBook, UpdateChecker
+from core.shelf import record_id
 from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
-from gui.ai_manage import AiManage
+from engine.ai_manage import AiManage
+from engine.ai_tools import AiTools
+from engine.base import Engine
+from engine.cbz_work import CbzWork
+from engine.rescan import RescanPart
+from engine.verify_work import VerifyWork
 from gui.ai_page import AiPage
-from gui.ai_tools import AiTools
 from gui import lang, theme
 from gui.cbz_page import CbzPage
 from gui.covers import CoverStore
 from gui.parse_thread import ParseThread
-from gui.saved import SavedCounts
 from gui.search_page import SearchPage, looks_like_url
 from gui.settings_pages import SettingsPages
 from gui.shelf import CoverWall, Hero
@@ -67,16 +63,16 @@ class _UiLogBridge(QObject):
     line = Signal(str)
 
 
-class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiPage, VerifyPart, AiTools, AiManage):
+class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiPage, VerifyPart,
+                 Engine, CbzWork, VerifyWork, RescanPart, AiTools, AiManage):
 
     def __init__(self, base_dir: Path):
         super().__init__()
-        self.base_dir = base_dir
         self.setMinimumSize(860, 560)
         room = QGuiApplication.primaryScreen().availableGeometry()      # 筆電放大 150% 時可能只有 1280×680
         self.resize(min(1180, room.width() - 40), min(800, room.height() - 50))
 
-        # 日誌橋接必須最先建立：下面的 registry.load() 就會呼叫 _log。
+        # 日誌橋接必須最先建立：下面載入站台設定時就會呼叫 _log。
         # 以 self 為 parent，生命週期跟著視窗、住在主執行緒。
         self._log_bridge = _UiLogBridge(self)
         self._log_bridge.line.connect(self._append_log_box, Qt.QueuedConnection)
@@ -87,66 +83,18 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         self._why: tuple[str, dict] | None = None
 
         # 語言要最先決定，後面載入站台時的日誌才會是對的語言
-        self._settings_path = base_dir / "settings.json"
-        self._settings = self._load_settings()
+        self._open_settings(base_dir)
         lang.use(self._settings.get("language") or self._first_language())
         lang.bind(self, "setWindowTitle", "MangaGet — 漫畫下載器")
-
-        self.registry = SiteRegistry(base_dir / "sites", logger=self._log)
-        self.registry.load()
-        if isinstance(order := self._settings.get("site_order"), list):
-            self.registry.order = [str(k) for k in order]
-        self.gw = HttpGateway(HttpPolicy(), logger=self._log)
-        self.dl = DownloadManager(self.gw)
-        self.dl.page_interval = lambda key: float(getattr(self.registry.sites.get(key), "page_interval", 0) or 0)
-        # 顯式用 QueuedConnection：下載 worker 在背景執行緒 emit 這些 signal，
-        # 佇列連接強制槽函式一定在「主執行緒的事件迴圈」執行。這是 PySide6 的鐵律——
-        # 若讓槽在 worker 執行緒碰 UI，會直接 C 層 segfault、視窗瞬間消失且沒有任何
-        # Python 錯誤。（signal 之外還有「直接函式呼叫」這條路，見 _UiLogBridge 與 _log。）
-        self.dl.signals.task_updated.connect(self._on_task_updated, Qt.QueuedConnection)
-        self.dl.signals.task_list_changed.connect(self._refresh_tasks, Qt.QueuedConnection)
-        self.dl.signals.log.connect(self._log, Qt.QueuedConnection)
-        self.dl.signals.chapter_ready.connect(self._cbz_chapter_ready, Qt.QueuedConnection)
-
-        # 歷史與書籤：共用 JSON 清單持久化，存在 exe 旁邊
-        self.history = JsonListStore(base_dir / "history.json", logger=self._log)
-        self.bookmarks = JsonListStore(base_dir / "bookmarks.json", logger=self._log)
-        self.shelf = Shelf(base_dir / "shelf.json", logger=self._log)
-        self.updates = UpdateBook(base_dir / "updates.json", logger=self._log)
-        self.sources = SourceBook(base_dir / "cache" / "sources.json", logger=self._log)
-        self._checker: UpdateChecker | None = None
+        self._setup_cbz_page()
+        self._open_engine()                         # 書架、下載、CBZ、AI：做事的都在 engine/
+        self.saved.changed.connect(self._refresh_shelf)
         self.covers = CoverStore(base_dir / "cache" / "covers", self.gw, self.registry, self, self.dl.gate_of)
         self.covers.ready.connect(self._on_cover_ready)
         self._setup_search()
-        self.saved = SavedCounts(self)
-        self.saved.changed.connect(self._refresh_shelf)
-        self._version_checker: VersionChecker | None = None
-
-        self.download_root = Path(self._settings.get("download_root") or (base_dir / "Comic"))
-        if self.shelf.first_time:                   # v21 以前書架是借用歷史，第一次用 v22 時搬過來
-            self.shelf.move_in(self.history.all(), self.bookmarks.all(), self._folder_of)
         self._setup_intros()
-        self._setup_cbz()
-        self._setup_verify()
-        self._setup_ai()
-        # v12-v13 只有一個全域張數：當作各站的起始值，之後各站分開調整
-        self.dl.default_speed = SiteSpeed(images=self._settings.get("image_workers", 4)).clamped()
-        self.dl.pace = Pace(base_dir / "cache" / "pace.json")
-        if isinstance(total := self._settings.get("total_comics"), int):
-            self.dl.set_total(total)
-        self._settings.pop("level_sites", None)      # v26 的「放慢快的網站」，v27 拿掉了
-        for key, sp in self._settings.get("site_speed", {}).items():
-            self.dl.site_speed[key] = replace(self.dl.speed_of(key), **{     # v24 以前沒有 comics，用這個網站的預設
-                k: sp[k] for k in ("comics", "images", "lookups", "rest") if k in sp}).clamped()
+        self._version_checker: VersionChecker | None = None
         theme.apply(QApplication.instance(), self._settings.get("theme", "system"))
-
-        # 上次沒下載完的任務：先放回清單，不自動開始
-        self._tasks_path = base_dir / "tasks.json"
-        tasks, self._interrupted, self._orphan_tasks = task_store.restore(
-            safe_json.load(self._tasks_path, list, self._log), self.registry.sites, self._log)
-        self.dl.tasks.extend(tasks)
-        self._saved_tasks: list | None = None
-        self._closing = False
 
         self._cards: dict[int, TaskCard] = {}   # task_id → 任務卡
         self.pages = QStackedWidget()
@@ -167,7 +115,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         h.addWidget(self.pages, 1)
         self.setCentralWidget(root)
         self.toast = Toast(root)
-        self._leftovers: list = []                  # 視窗已經不需要、但還在等網站回應的執行緒
 
         self._refresh_sites()
         self._refresh_lists()
@@ -184,16 +131,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         self._check_timer.start(30 * 60 * 1000)
         if self._ai_on():
             self.ai.start()
-
-    def _load_settings(self) -> dict:
-        return safe_json.load(self._settings_path, dict, self._log)
-
-    def _save_settings(self) -> None:
-        self._settings["download_root"] = str(self.download_root)
-        try:
-            safe_json.save(self._settings_path, self._settings)
-        except Exception as exc:  # noqa: BLE001
-            self._log(tr("[警告] 儲存設定失敗: {reason}", reason=exc))
 
     # ---------- 側欄與換頁 ----------
     def _build_side(self) -> QWidget:
@@ -347,8 +284,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         why = d.why
         d.deleteLater()
         if ok:
-            self._settings["resume"] = [t.source_url for t in self.dl.tasks if t._submitted or t.state == TaskState.RUNNING]
-            self._save_settings()
+            self._note_running()
             self.close()
         elif why:
             self._log(tr("更新沒有完成：{reason}", reason=why))
@@ -369,34 +305,18 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
             self.toast.say("更新沒有成功，已經換回 v{n}。{reason}", n=VERSION, reason=why)
         elif updated:
             self.toast.say("已經更新到 v{n}", n=VERSION)
-        self._cbz_resume()
         if updater.home(self.base_dir).exists():
             QTimer.singleShot(12000, lambda: updater.clean_up(self.base_dir))
-        if urls := self._settings.pop("resume", None):
-            self._save_settings()
-            with self.dl.batch():                   # 只接更新前正在抓的；原本就停著的照舊等使用者按
-                for t in [t for t in self._interrupted if t.source_url in urls]:
-                    self.dl.start_task(t)
-            self._refresh_tasks()
+        self._carry_on()
 
     @staticmethod
     def _open_download_page() -> None:
         QDesktopServices.openUrl(QUrl(DOWNLOAD_PAGE))
 
     # ---------- 封面 ----------
-    def _folder_of(self, rec: dict) -> Path:
-        """這部漫畫放在哪。書架上記的為準；記的那個磁碟或上層資料夾不見了，才照名稱放到下載根目錄。"""
-        path = rec.get("path") or (self.shelf.get(rec.get("url", "")) or {}).get("path")
-        if path and Path(path).parent.is_dir():
-            return Path(path)
-        return self.download_root / safe_name(rec.get("title", ""))
-
     def _current_folder(self) -> Path:
         """正在看的這部漫畫放在哪。"""
         return self._folder_of({"title": self._current_title, "url": self._current_url})
-
-    def _count_saved(self) -> None:
-        self.saved.count(self._folder_of(r) for r in self.shelf.all())
 
     def _want_cover(self, url: str, title: str, path: str | None = None, *, again: bool = False, image: str = "") -> None:
         self.covers.request(url, self._folder_of({"path": path, "title": title, "url": url}), again=again, image=image)
@@ -609,9 +529,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
             self.chapter_grid.scrollToItem(picks[0])
             self.info_label.setText(self.info_label.text() + tr("　新的 {n} 話已幫你選好", n=len(picks)))
 
-    def _bookmarked(self, url: str) -> bool:
-        return any(b.get("url") == url for b in self.bookmarks.all())
-
     def _chapter_items(self):
         return [self.chapter_grid.item(i) for i in range(self.chapter_grid.count())]
 
@@ -686,21 +603,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         self.chapter_grid.clearSelection()
         self._go(PAGE_TASKS)
 
-    def _enqueue(self, cfg, rec: dict, chapters: list, target: Path) -> DownloadTask:
-        self._log(tr("加入任務：{title}（{n} 章）→ {path}", title=rec["title"], n=len(chapters), path=target))
-        task = self.dl.add_task(cfg, rec["title"], chapters, target, source_url=rec["url"])
-        self.dl.start_task(task)
-        rec = rec | {"path": str(target)}
-        self.shelf.add(rec)
-        self.history.add(rec | {"chapters": len(chapters)}, dedup_key="url")
-        return task
-
     def _current_record(self) -> dict:
         return self._new_record(self._current_title, self._current_url, self._current_cfg)
-
-    @staticmethod
-    def _new_record(title: str, url: str, cfg) -> dict:
-        return {"title": title, "url": url, "site": cfg.name, "site_key": cfg.key, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
 
     def _show_root(self) -> None:
         """在書架上的已經有固定的資料夾，改下載根目錄對它沒有作用，按鈕就不顯示。"""
@@ -713,13 +617,24 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         if out:
             self._set_root(Path(out))
 
-    def _set_root(self, path: Path) -> None:
-        self.download_root = path
+    def _root_changed(self) -> None:
         self._show_root()
-        self.settings_root_label.set_full(str(path))
-        self._save_settings()
+        self.settings_root_label.set_full(str(self.download_root))
         self._mark_downloaded()
-        self._log(tr("下載根目錄已設為: {path}", path=path))
+
+    def _show_me(self) -> dict:
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        QApplication.alert(self)                # Windows 不一定准我們搶到最前面，至少讓工作列閃一下
+        return super()._show_me()
+
+    def _tell(self, text: str, undo=None, **args) -> None:
+        self.toast.say(text, undo, **args)
+
+    def _mark_changed(self) -> None:
+        self.bookmarks_wall.relabel()
 
     def _rebuild_settings(self) -> None:
         """設定被 AI 改過：整頁重建，畫面上的開關和數字才會跟著對。"""
@@ -842,25 +757,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         self._refresh_shelf()
         self._save_tasks()
 
-    def _on_task_move(self, task, delta: int) -> bool:
-        """跟同一區的上一個或下一個對調；中間隔著別區的任務也沒關係。回傳有沒有動。"""
-        same = [t for t in self.dl.tasks if group_of(t) == group_of(task)]
-        i = same.index(task) + delta
-        if 0 <= i < len(same):
-            self.dl.swap(task, same[i])
-        return 0 <= i < len(same)
-
-    def _save_tasks(self) -> None:
-        """清單或狀態有變才寫檔；下載中的進度不寫，免得一直存。"""
-        data = task_store.dump(self.dl.tasks) + self._orphan_tasks
-        if self._closing or data == self._saved_tasks:
-            return
-        try:
-            safe_json.save(self._tasks_path, data)
-            self._saved_tasks = data
-        except Exception as exc:  # noqa: BLE001
-            self._log(tr("[警告] 儲存任務清單失敗: {reason}", reason=exc))
-
     # ---------- 上次沒下載完的 ----------
     def _refresh_resume(self) -> None:
         alive = {t.task_id for t in self.dl.tasks}
@@ -938,10 +834,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
             "歷史", self.history_wall, button("清空歷史", self._on_clear_history, name="text"))
         put(hint, "什麼時候抓了什麼。清掉不影響書架和檔案")
         return page
-
-    def _task_for(self, rec: dict):
-        """這部漫畫最近的一個任務（沒有就 None）。"""
-        return next((t for t in reversed(self.dl.tasks) if t.source_url and t.source_url == rec.get("url")), None)
 
     def _shelf_note(self, rec: dict) -> str:
         t = self._task_for(rec)
@@ -1077,10 +969,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
             self._set_nav(PAGE_BOOKMARKS, n)
 
     # ---------- 檢查書籤更新 ----------
-    def _auto_check(self) -> None:
-        if not self._closing and self._settings.get("auto_check", True):
-            self._start_check([r["url"] for r in self.bookmarks.all() if r.get("url") and self.updates.due(r["url"])])
-
     def _on_check_clicked(self) -> None:
         if self._checker is not None:
             self._checker.cancel.set()              # 等手上這一部問完就停
@@ -1088,58 +976,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         else:
             self._start_check([r["url"] for r in self.bookmarks.all() if r.get("url")])
 
-    def _start_check(self, urls: list[str]) -> None:
-        if not urls or self._checker is not None:
-            return
-        self._log(tr("檢查書籤更新: {n} 部", n=len(urls)))
-        c = UpdateChecker([(u, self.registry.resolve(u)) for u in urls], self.gw.policy, logger=self._log,
-                          gate_of=self.dl.gate_of)
-        c.result.connect(self._on_check_result, Qt.QueuedConnection)
-        c.progress.connect(self._refresh_bookmark_status, Qt.QueuedConnection)
-        c.finished.connect(self._on_check_finished, Qt.QueuedConnection)
-        self._checker = c
-        self._refresh_bookmark_status()
-        c.start()
-
-    def _on_check_result(self, url: str, chapters, reason: str) -> None:
-        rec = next((r for r in self.bookmarks.all() if r.get("url") == url), None)
-        if rec is None:                             # 檢查途中被移除了
-            return
-        if chapters is None:
-            self.updates.fail(url, reason)
-            self._log(tr("《{title}》檢查更新失敗: {reason}", title=rec.get("title", ""), reason=reason))
-        else:
-            fresh = self.updates.record(url, chapters)
-            if fresh:
-                self._log(tr("《{title}》有 {n} 話新的: {names}", title=rec.get("title", ""), n=len(fresh),
-                             names=[c.title for c in fresh[:10]]))
-        self.bookmarks_wall.relabel()
-
-    def _on_check_finished(self) -> None:
-        self._checker.wait()        # finished 發出時執行緒還在收尾，這時丟掉物件 Qt 會直接 abort
-        self._checker = None
-        self.updates.save()
-        self._refresh_bookmarks()
-
     # ---------- 抓全部新話 ----------
-    def _new_jobs(self) -> list[tuple]:
-        """有新話的書籤：[(名稱, 還沒下載的新話, 網址, 站台設定, 資料夾)]。"""
-        jobs = []
-        for mark in self.bookmarks.all():
-            url = mark.get("url", "")
-            fresh, cfg = self.updates.new(url), self.registry.resolve(url)
-            if not fresh or cfg is None:            # 網站被關掉的先不管，打開後還會在
-                continue
-            rec = self.shelf.get(url) or mark
-            folder = self._folder_of(rec)
-            index = chapter_store.FolderIndex(folder)
-            left = [c for c in fresh if chapter_store.quick_status(folder, safe_name(c.title), c.url, index) != "done"]
-            if left:
-                jobs.append((rec["title"], left, url, cfg, folder))
-            else:
-                self.updates.seen(url, fresh)       # 已經用別的方式抓好了，不用再提醒
-        return jobs
-
     def _on_grab_new(self) -> None:
         jobs = self._new_jobs()
         if jobs:
@@ -1152,18 +989,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
             self.toast.say("新的話都已經抓好了")
             self.updates.save()
             self._refresh_bookmarks()
-
-    def _grab(self, jobs: list[tuple]) -> list[DownloadTask]:
-        tasks = []
-        with self.dl.batch():
-            for title, chapters, url, cfg, folder in jobs:
-                self.updates.seen(url, self.updates.new(url))
-                if self._settings.get("oldest_first", True):
-                    chapters = reading_order(chapters)
-                tasks.append(self._enqueue(cfg, self._new_record(title, url, cfg), chapters, folder))
-        self.updates.save()
-        self._refresh_lists()
-        return tasks
 
     def _refresh_bookmark_btn(self) -> None:
         have = self._bookmarked(self._current_url)
@@ -1180,18 +1005,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         self.updates.save()
         self._refresh_lists()
         self._log(tr("已加入書籤: {title}", title=self._current_title))
-
-    def _set_followed(self, rec: dict, on: bool) -> None:
-        """從書架加入或移除書籤。加入時還沒讀過章節，第一次檢查會先記住目前有哪些話。"""
-        if on:
-            self.bookmarks.add({k: rec.get(k, "") for k in ("title", "url", "site", "site_key")}
-                               | {"time": time.strftime("%Y-%m-%d %H:%M:%S")}, dedup_key="url")
-            self._start_check([rec["url"]])
-        else:
-            self.bookmarks.remove("url", rec["url"])
-            self.updates.forget(rec["url"])
-            self.updates.save()
-        self._refresh_lists()
 
     def _on_bookmark_delete(self):
         rec = self.bookmarks_wall.current()
@@ -1239,28 +1052,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
             self._show_results()
 
     # ---------- 共用 ----------
-    def _log(self, msg: str):
-        """
-        執行緒安全的日誌入口——任何執行緒都可以呼叫（主執行緒、解析執行緒、下載 worker、plugin）。
-
-        1. 寫檔案：Python logging 本身有鎖，可在呼叫端執行緒直接寫，當機也留得住。
-        2. 畫面：絕不在這裡直接碰 log_box；一律 emit 給住在主執行緒的橋接物件，
-           由 Qt 排隊交給主執行緒的 _append_log_box 去 appendPlainText。
-        """
-        try:
-            from core.applog import get_logger
-            get_logger().info(msg)
-        except Exception:  # noqa: BLE001
-            pass
-        bridge = getattr(self, "_log_bridge", None)
-        if bridge is None:
-            return
-        try:
-            bridge.line.emit(msg)
-        except RuntimeError:
-            # 視窗已關閉、C++ 物件已釋放（例如關窗時 worker 還在收尾）：檔案日誌已寫，忽略即可
-            pass
-
     def _append_log_box(self, msg: str):
         """只會在主執行緒被呼叫（由 _UiLogBridge 的 QueuedConnection 保證）。"""
         if threading.current_thread() is not threading.main_thread():
@@ -1270,10 +1061,6 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         if box is not None:
             box.appendPlainText(msg)
 
-    def _keep_until_done(self, thread: QThread) -> None:
-        """視窗已經不要結果了，但執行緒還卡在等網站：留著參考等它自己結束，中途銷毀 Qt 會直接 abort。"""
-        self._leftovers = [t for t in self._leftovers if not t.isFinished()] + [thread]
-
     def closeEvent(self, event):
         """
         關窗時先叫所有下載任務停下、等背景執行緒結束，最多等幾秒。
@@ -1281,48 +1068,27 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         網站完全沒回應時等不到，剩下的交給 main.py：見 still_busy()。
         """
         self._check_timer.stop()
-        self.ai.stop()
-        self.desk.close()
-        self._save_tasks()                      # 停下來之前先存，才分得出哪些是被關閉打斷的
-        self._cbz_close()
-        self._closing = True
+        for cancel in (self._version_checker, self._intro_finder):
+            if cancel is not None:
+                cancel.cancel.set()
+        self.searcher.stop()
+        self.covers.cancel()
+        self.search_covers.cancel()
+        self._shut_engine()
         try:
-            if self._checker is not None:
-                self._checker.cancel.set()
-            if self._version_checker is not None:
-                self._version_checker.cancel.set()
-            for t in list(self.dl.tasks):
-                self.dl.stop_task(t)
-            self.gw.cancel.set()                # 解析章節如果正在等重試，也一起放棄
-            self.searcher.stop()
-            self.covers.cancel()
-            self.search_covers.cancel()
-            self.dl.pool.waitForDone(2000)
             self.covers.pool.waitForDone(500)
             if self._parse_thread is not None and self._parse_thread.isRunning():
                 self._parse_thread.wait(500)
-            if self._checker is not None:
-                self._checker.wait(500)
-                self.updates.save()
-            if self._version_checker is not None:
-                self._version_checker.wait(300)
-            if self._finder is not None:
-                self._finder.wait(300)
-            self._verify_shutdown()
-            if self._intro_finder is not None:
-                self._intro_finder.cancel.set()
-                self._intro_finder.wait(300)
-            for t in self._leftovers:           # 已經叫停的，通常幾毫秒就結束
-                t.wait(300)
-            self.saved.pool.waitForDone(300)
+            for t in (self._version_checker, self._finder, self._intro_finder):
+                if t is not None:
+                    t.wait(300)
         except Exception:  # noqa: BLE001
             pass
         super().closeEvent(event)
 
     def still_busy(self) -> bool:
         """關窗後是否還有背景執行緒卡在等網站回應。"""
-        return (any(p.activeThreadCount() > 0 for p in (
-                    self.dl.pool, self.covers.pool, self.saved.pool, self.search_covers.pool, self.searcher.pool))
+        return (self._engine_busy() or any(p.activeThreadCount() > 0 for p in (
+                    self.covers.pool, self.search_covers.pool, self.searcher.pool))
                 or any(th is not None and th.isRunning()
-                       for th in (self._parse_thread, self._checker, self._version_checker, self._finder, self._intro_finder,
-                                  *self._verifiers, *self._leftovers)))
+                       for th in (self._parse_thread, self._version_checker, self._finder, self._intro_finder)))

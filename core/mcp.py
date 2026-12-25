@@ -2,8 +2,8 @@
 mcp.py — 傳話模式：MangaGet.exe --mcp
 
 AI 程式（Claude Desktop、Antigravity…）會自己把這個模式叫起來，用標準輸入輸出講 MCP：一行一個 JSON。
-這裡不開視窗、不碰書架檔案，只把話轉給正在開著的 MangaGet（core/ai_port.py）；沒開就先打開它。
-所以真正做事的永遠只有一個，好幾個 AI 一起用也不會搶。
+這裡不開視窗、不碰書架檔案，只把話轉給正在跑的 MangaGet（core/ai_port.py）；沒有的話，叫起沒有視窗的那一種（--headless）。
+所以真正做事的永遠只有一個，好幾個 AI 一起用也不會搶。指令版（cli.py）也是用這裡的 Window 傳話。
 
 MCP 有新舊兩種開場，都要會：
   2025-11-25 以前  先 initialize，之後才問事情
@@ -34,11 +34,14 @@ OLD = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 NEW = ("2026-07-28",)
 META = "io.modelcontextprotocol/"
 PORT_FILE = ".ai.json"          # 視窗寫的：在哪個 port、通關碼
-OPEN_WAIT = 30.0                # 打開視窗最多等幾秒
+OPEN_WAIT = 30.0                # 叫起來最多等幾秒
+HEADLESS = "--headless"
+NOTE = ".headless"              # 叫起來時沒辦法帶參數的話，用這個檔案說「不要開視窗」
+NOTE_GOOD = 60                  # 那個檔案幾秒內有效
 ANSWER_WAIT = 120.0             # 一件事最多等幾秒
 BAD_JSON, BAD_REQUEST, NO_METHOD, BAD_PARAMS, BAD_VERSION = -32700, -32600, -32601, -32602, -32022
 
-OFF = ("The user has not allowed AI to use MangaGet. Ask them to open MangaGet, go to the AI page, and turn on "
+OFF = ("The user has not allowed AI and commands to use MangaGet. Ask them to open MangaGet, go to the AI page, and turn on "
        "\"讓 AI 使用 MangaGet\" (\"Let AI use MangaGet\"). Do not try to change the setting yourself.")
 SILENT = ("MangaGet did not answer. It may be showing a message that is waiting for the user, or be an older version. "
           "Ask the user to look at the MangaGet window, then try again.")
@@ -49,7 +52,7 @@ class Refused(Exception):
 
 
 class Window:
-    """正在開著的那個 MangaGet。"""
+    """正在跑的那個 MangaGet，有沒有視窗都一樣。"""
 
     def __init__(self, base: Path):
         self.base, self._opening = Path(base), threading.Lock()
@@ -60,6 +63,9 @@ class Window:
         except (OSError, ValueError):
             return {}
         return data if isinstance(data, dict) else {}
+
+    def read_settings(self) -> dict:
+        return self._read("settings.json")
 
     def _post(self, body: dict, wait: float) -> dict | None:
         """連不上回 None：檔案可能是當機留下的。"""
@@ -95,21 +101,40 @@ class Window:
         return got
 
     def _open(self) -> None:
-        if (self._read("settings.json").get("ai") or {}).get("on") is not True:
+        if (self.read_settings().get("ai") or {}).get("on") is not True:
             raise Refused(OFF)
         with self._opening:
             if self._post({"tool": ""}, 5) is not None:         # 別句話已經把它打開了
                 return
-            if getattr(sys, "frozen", False):
-                spawn(Path(sys.executable), leave_job=True)
+            if getattr(sys, "frozen", False):           # 指令版的 sys.executable 是它自己，所以要寫明
+                spawn(self.base / "MangaGet.exe", HEADLESS, leave_job=True, note=self.base / NOTE)
             else:
-                spawn(Path(sys.executable), str(self.base / "main.py"), cwd=self.base, leave_job=True)
+                spawn(Path(sys.executable), str(self.base / "main.py"), HEADLESS, cwd=self.base, leave_job=True)
             end = time.monotonic() + OPEN_WAIT
             while time.monotonic() < end:
                 time.sleep(0.3)
                 if self._post({"tool": ""}, 5) is not None:
                     return
         raise Refused(SILENT)
+
+
+def make_way(base: Path) -> bool:
+    """視窗要打開了：請正在跑的無頭版收拾好、讓位。沒有無頭版在跑回 False。"""
+    try:
+        return (Window(base)._post({"tool": "", "leave": True}, 5) or {}).get("result") == "leaving"
+    except Refused:
+        return False
+
+
+def quietly(base: Path, args: list[str]) -> bool:
+    """這次是不是要用沒有視窗的方式跑。"""
+    note = Path(base) / NOTE
+    try:
+        fresh = 0 <= time.time() - note.stat().st_mtime < NOTE_GOOD
+        note.unlink()
+    except OSError:
+        fresh = False
+    return HEADLESS in args or fresh
 
 
 class Server:

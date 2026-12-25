@@ -5,17 +5,10 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtWidgets import QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 
-from core.download_manager import DownloadTask, TaskState
+from core.download_manager import DownloadTask, TaskState, group_of
 from core.i18n import tr
-from gui.search_page import short_name
+from core.site_registry import short_name
 from gui.widgets import ElidedLabel, button, label, put, set_look
-
-
-def group_of(t: DownloadTask) -> str:
-    """任務放哪一區："run" 正在抓／"wait" 排隊中／"end" 已結束。"""
-    if t.state == TaskState.RUNNING:
-        return "run"
-    return "wait" if t._submitted or t.state == TaskState.QUEUED else "end"
 
 
 class TaskCard(QFrame):

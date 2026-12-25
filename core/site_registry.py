@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -55,6 +56,20 @@ class SiteConfig:
         cfg = cls(key=key, **filtered)
         cfg._compiled = [re.compile(p) for p in cfg.url_patterns]
         return cfg
+
+
+def short_name(cfg) -> str:
+    """書名下面的位置很小：「動漫屋 DM5」只寫 DM5。"""
+    return (cfg.name.split() or [cfg.key])[-1]
+
+
+def site_domain(cfg: SiteConfig) -> str:
+    """網域，給人看的。設定檔有寫 base_url 就用它；沒有就從網址規則看，例如 (8comic|comicabc)\\.com/… → 8comic.com。"""
+    if host := urlsplit(cfg.base_url or "").netloc:
+        return host.removeprefix("www.")
+    first = (cfg.url_patterns or [""])[0]
+    m = re.search(r"([\w-]+)(?:\|[\w|-]+)?\)?((?:\.[A-Za-z]{2,})+)", first.replace("\\.", "."))
+    return m.group(1) + m.group(2) if m else first
 
 
 DEFAULT_ORDER = ["dm5", "8comic", "mangabz", "copymanga"]      # 還沒自己排過時，先用哪個網站

@@ -22,7 +22,7 @@ WHAT = {"view": ("查看", "搜尋、看書架和下載進度、檢查新話"),
         "tasks": ("管理任務", "暫停、繼續、調順序、移除"),
         "shelf": ("書架與書籤", "加入、移除、追蹤。不會刪檔案"),
         "cbz": ("轉 CBZ", "開始、停止、切換自動轉"),
-        "source": ("換網站", "缺的話改從別的網站抓，或整部換過去"),
+        "source": ("換網站", "缺的話改從別的網站抓，一部或整批換過去"),
         "delete": ("刪除檔案", "只丟到資源回收筒，丟不進去就不刪"),
         "settings": ("改設定", "速度、網站順序、存放位置。這一頁除外"),
         "sites": ("管理網站", "開關、新增、修改、刪除網站")}
@@ -153,7 +153,7 @@ class AiPage:
         text = QVBoxLayout()
         text.setSpacing(3)
         text.addWidget(label("讓 AI 使用 MangaGet", "h2"))
-        text.addWidget(_wrap(label("打開後，Claude 這類 AI 程式就能用 MangaGet 幫你找漫畫、看缺哪幾話、排下載。用說的就好。", "muted")))
+        text.addWidget(_wrap(label("打開後，Claude 這類 AI 程式就能用 MangaGet 幫你找漫畫、看缺哪幾話、排下載。用說的就好。指令版 mangaget-cli 也看這個開關。", "muted")))
         top.addLayout(text, 1)
         self.ai_toggle = Toggle(self._ai_on(), self._set_ai, "讓 AI 使用 MangaGet")
         top.addWidget(self.ai_toggle, 0, Qt.AlignVCenter)

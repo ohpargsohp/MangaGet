@@ -6,9 +6,10 @@ Tell Claude or Antigravity "get the chapters I'm missing", the way you'd say it 
 
 **The app comes in English, but the manga itself is in Chinese.**
 
-- **Made for AI to use**: Instead of making AI look at the screen and click, MangaGet gives it 18 ready-made actions. Faster, and no misclicks
+- **Made for AI to use**: Instead of making AI look at the screen and click, MangaGet gives it 20 ready-made actions. Faster, and no misclicks
 - **One-click connection**: MCP is built into the app. Nothing else to install, no keys to apply for
 - **You set the limits**: Off, Ask me, or Allow, for each kind of action, with a log of everything it did
+- **No window needed**: When the AI calls, it does the work in the background instead of popping up in front of you. Open it when you want to look
 - **Solid work**: Searches four sites at once, checks every page, and downloads only what's missing
 - **Fine without AI, too**: Everything has a button
 
@@ -38,6 +39,7 @@ You can also say:
 - "Pause all downloads. We'll pick it up later."
 - "Bookmark these three." From then on, new chapters show up on their covers
 - "This site doesn't have chapter 50. Get it from another one." It tells you which site, and whether the text would turn into Simplified Chinese
+- "Rescan sources for my whole shelf. Should anything move?" It tells you what it would move first, and moves only when you agree
 - "Turn the whole thing into CBZ for my tablet."
 - "Check whether the unconfirmed chapters on my shelf have pages missing."
 
@@ -49,7 +51,7 @@ You can also say:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/agent-en-dark.svg">
-  <img src="docs/agent-en.svg" alt="Architecture: you ask, an AI app plans the steps and calls MangaGet's tools over MCP. Your permissions come first, then MangaGet queues, schedules, downloads, and checks, and the result goes back to the AI. Without AI, clicking the buttons yourself takes the same path" width="960">
+  <img src="docs/agent-en.svg" alt="Architecture: you ask, an AI app plans the steps and calls MangaGet's tools over MCP. Your permissions come first, then MangaGet queues, schedules, downloads, and checks, and the result goes back to the AI. Without AI, clicking the buttons or typing commands takes the same path" width="960">
 </picture>
 
 An AI app is like an assistant: a good head, but it needs tools to get anything done. MCP is the socket everyone agreed on, and MangaGet plugs into it.
@@ -64,6 +66,7 @@ Most apps are made for people to look at and click, which is hard going for an A
 | :--- | :--- |
 | Reading the screen and clicking is slow and error-prone | Gives it tools, so it can say exactly what it wants |
 | Lists of hundreds of chapters get lost along the way | Sticks to the point, such as "chapters 1-49, 51-68" |
+| Calling an app makes its window jump out at you | It works in the background. Open the window and it picks up right there |
 | Downloads take longer than an AI can wait | Returns a task number right away and keeps working. Later it can ask which chapters failed, and why |
 | It can mishear you or get ahead of itself | Permissions come first, big downloads ask you, and mistakes can be undone |
 | Several AI apps can get in each other's way | Only one MangaGet does the work, and everyone shares its queue |
@@ -84,7 +87,7 @@ Most apps are made for people to look at and click, which is hard going for an A
 | **ChatGPT desktop app** | One-click. Follows OpenAI's documentation, not tested yet. The website won't work |
 | **Any other app that supports MCP** | Click **Copy settings** and paste into its MCP settings |
 
-MangaGet doesn't have to stay open. It opens by itself when the AI needs it, and downloads keep going after you close the AI app. [More in the guide](docs/GUIDE.md#let-ai-do-it)
+MangaGet doesn't have to be open. When the AI needs it, it works in the background and ends by itself when there's nothing left to do. Downloads keep going after you close the AI app. [More in the guide](docs/GUIDE.md#let-ai-do-it)
 
 > If a blue warning appears the first time you open MangaGet, click **More info → Run anyway**. It appears because this app has no paid Windows certificate. It does not mean a virus was found. Avoid unzipping into `C:\Program Files`, because apps can't save their settings there.
 
@@ -96,14 +99,14 @@ MangaGet doesn't have to stay open. It opens by itself when the AI needs it, and
 
 - **Three levels**: Nine kinds of action, each set to **Off**, **Ask me**, or **Allow**.
 - **The big ones ask first**: Changing sites, deleting files, changing settings, and managing sites all start as **Ask me**.
-- **Ask me**: A window opens in MangaGet saying what the AI wants to do. Nothing happens until you allow it.
+- **Ask me**: A window opens in MangaGet saying what the AI wants to do. Nothing happens until you allow it. If no window is open, the question waits until you open one.
 - **AI can't change its permissions**: Only you can, on this page.
 - **Nothing is hidden**: See which AI did what and when, with **Undo** where it's possible.
 - **Deleting only means the Recycle Bin**: If a file can't go there, it isn't deleted, and you can always restore it. More than 5 manga at once asks again, even when set to Allow.
 - **Off by default**: No AI gets in until you turn it on, and the door only opens to your own computer.
 
 <details>
-<summary><b>The 18 tools an AI gets</b></summary>
+<summary><b>The 20 tools an AI gets</b></summary>
 
 <br>
 
@@ -122,15 +125,31 @@ MangaGet doesn't have to stay open. It opens by itself when the AI needs it, and
 | `manage_downloads` | Pause, resume, reorder, or remove | Manage downloads |
 | `edit_shelf` | Add or remove manga, or bookmark them | Shelf and bookmarks |
 | `convert_cbz` | Make CBZ files, or turn automatic conversion on or off | Convert to CBZ |
+| `rescan_sources` | Rescan sources for many manga, balance downloads, and move them in one go | Look; moving needs Change site |
 | `use_other_site` | Get chapters from another site, or move a whole manga there | Change site |
 | `delete_files` | Move a manga's files to the Recycle Bin | Delete files |
 | `change_settings` | Change speed, site order, folders, and other settings | Change settings |
 | `manage_sites` | Turn sites on or off, add, edit, or delete them | Manage sites |
+| `show_window` | Bring up the MangaGet window for you | Look |
 | `check_request` | See whether you said yes | None needed |
 
 No tool can touch the AI permissions. Only you can change those. To add a tool, see the [Developer Guide](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) (Traditional Chinese).
 
 </details>
+
+---
+
+## Commands, Too
+
+The same folder has `mangaget-cli.exe`. It can do everything an AI can, which is handy for scripts and schedules:
+
+```
+mangaget-cli shelf --show new
+mangaget-cli download "星塵便利店" 50-60 --wait
+mangaget-cli download-new --wait
+```
+
+If the window is open, the window does the work. If not, it happens in the background. Commands follow the same switch and permissions as AI. [How to get new chapters every day](docs/GUIDE.md#using-commands)
 
 ---
 

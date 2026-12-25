@@ -13,7 +13,8 @@ from core import chapter_store as cs
 from core.http_gateway import HttpPolicy
 from core.sources import SourceBook, SourceScanner, Wanted
 from core.updates import UpdateBook
-from gui.rescan_dialog import SILENT, RescanDialog
+from engine.rescan import SILENT
+from gui.rescan_dialog import RescanDialog
 from gui.shelf_page import GrabDialog
 from gui.source_dialog import SourceDialog
 

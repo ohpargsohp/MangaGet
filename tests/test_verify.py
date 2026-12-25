@@ -36,7 +36,7 @@ class JudgeTest(Case):
 class VerifyCase(ManageCase):
     def setUp(self):
         super().setUp()
-        for name, how in (("core.verify.PAUSE", 0.0), ("gui.ai_manage.to_trash", self.to_bin)):
+        for name, how in (("core.verify.PAUSE", 0.0), ("engine.ai_manage.to_trash", self.to_bin)):
             p = mock.patch(name, how)
             p.start()
             self.addCleanup(p.stop)
@@ -192,8 +192,8 @@ class ManageTest(VerifyCase):
         self.site.comics = {1: 3, 2: 5}
         self.download(1, "第1話", "第2話")
         self.site.search = {"漫畫1": [[2, "漫畫1"]]}
-        with mock.patch("gui.ai_manage.can_search", return_value=True), \
-                mock.patch("gui.ai_manage.same_title", side_effect=lambda gw, cfg, t: [mock.Mock(url=self.url(2), title=t)]):
+        with mock.patch("engine.ai_manage.can_search", return_value=True), \
+                mock.patch("engine.ai_manage.same_title", side_effect=lambda gw, cfg, t: [mock.Mock(url=self.url(2), title=t)]):
             r = self.ok("find_other_sites", id=self.url(1))
         self.assertEqual([(f["source"], f["site"], f["latest"], f["can_move_whole_manga"], f["has_chapters_not_on_disk"]["numbers"]) for f in r["found"]],
                          [(self.url(2), "別站", "第5話", True, "3-5")])
@@ -270,7 +270,7 @@ class ManageTest(VerifyCase):
         w.desk.decide(w.desk.waiting()[0], False)
         self.assertTrue(self.comic.is_dir())
         self.do("delete")
-        with mock.patch("gui.shelf_page.to_trash", return_value=False):
+        with mock.patch("engine.base.to_trash", return_value=False):
             self.assertIn("Nothing was deleted", self.ask("delete_files", ids=[self.url(1)])["error"])
         self.assertEqual((self.comic.is_dir(), len(w.shelf.all())), (True, 1))
         self.assertEqual(self.ok("delete_files", ids=[self.url(1)], keep_on_shelf=True)["moved_to_recycle_bin"], ["漫畫1"])

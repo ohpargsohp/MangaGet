@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from core.hanzi import fold
 from core.i18n import tr
+from core.site_registry import short_name
 from core.search import NOT_ALIKE, Searcher, is_searchable
 from core.updates import _key
 from gui.covers import CoverStore
@@ -20,11 +21,6 @@ _URL = re.compile(r"^(https?://|[\w-]+(\.[\w-]+)+/)", re.IGNORECASE)
 
 def looks_like_url(text: str) -> bool:
     return bool(_URL.match(text.strip()))
-
-
-def short_name(cfg) -> str:
-    """書名下面的位置很小：「動漫屋 DM5」只寫 DM5。"""
-    return (cfg.name.split() or [cfg.key])[-1]
 
 
 class SearchPage:

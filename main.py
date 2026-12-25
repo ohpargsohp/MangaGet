@@ -126,12 +126,53 @@ def seed_portable_data(base_dir: Path, resource_dir: Path) -> None:
                 pass                    # 唯讀資料夾：沒記到只會多補一次，不影響使用
 
 
+def run_headless(base_dir: Path, logger) -> int:
+    """沒有視窗的那一種：AI 或指令叫起來的。這裡不能載入 gui 或 QtWidgets。"""
+    from PySide6.QtCore import QCoreApplication
+    from core import parser_engine
+    from core.one_copy import OneCopy
+    from engine.headless import Headless
+    app = QCoreApplication(sys.argv)
+    only = OneCopy(base_dir)
+    if not any(only.take() for _ in range(25)):     # 視窗可能剛按關閉、還在收拾，等它幾秒
+        logger.info("已經有一個 MangaGet 在跑，不用再開無頭版")
+        return 0
+    seed_portable_data(base_dir, get_resource_dir())
+    parser_engine.set_plugin_dir(base_dir / "plugins")
+    engine = Headless(base_dir)
+    if not engine._ai_on():
+        logger.info("AI 開關沒有打開，無頭版不執行")
+        return 0
+    logger.info("無頭版開始")
+    engine.begin()
+    code = app.exec()
+    if engine._engine_busy():
+        logger.info("網站沒有回應，不再等待，直接結束程式")
+        os._exit(code)
+    return code
+
+
+def take_seat(only, base_dir: Path, seconds: float = 30) -> bool:
+    """拿到「只能有一個」的位子。被無頭版佔著的話請它讓位，等它收拾好。"""
+    import time
+    from core import mcp
+    if only.take():
+        return True
+    if not mcp.make_way(base_dir):
+        return False
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if only.take():
+            return True
+    return False
+
+
 def main() -> int:
     if "--finish-update" in sys.argv:       # 一鍵更新：這一份是來幫忙換檔案的，沒有畫面
         from core import updater
         at = sys.argv.index(updater.ARG_FINISH)
         return updater.finish(Path(sys.argv[at + 1]), int(sys.argv[at + 2]))
-    if "--mcp" in sys.argv:                 # AI 叫起來的：只傳話給開著的視窗，自己沒有畫面
+    if "--mcp" in sys.argv:                 # AI 叫起來的：只傳話給正在跑的那一個，自己沒有畫面
         from core import mcp
         return mcp.run(get_base_dir())
 
@@ -149,6 +190,9 @@ def main() -> int:
     moving.rename_logs(base_dir)
     logger = init_logging(base_dir)
     install_qt_message_handler()   # Qt 自己的警告也寫進 log（windowed 模式沒有主控台）
+    from core import mcp
+    if mcp.quietly(base_dir, sys.argv):
+        return run_headless(base_dir, logger)
 
     from PySide6.QtWidgets import QApplication
     from gui.main_window import MainWindow
@@ -165,7 +209,7 @@ def main() -> int:
             pass
     from core.one_copy import OneCopy
     only = OneCopy(base_dir)
-    if not only.take():
+    if not take_seat(only, base_dir):
         logger.info("這個資料夾的 MangaGet 已經開著，不再開第二個")
         if not only.show_other():
             from PySide6.QtWidgets import QMessageBox

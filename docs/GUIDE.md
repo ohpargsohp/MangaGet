@@ -142,7 +142,11 @@ Once connected, you can ask an AI app like Claude or Antigravity in your own wor
 | ChatGPT | Desktop app only. The website can't reach programs on your computer |
 | Any other app that supports MCP | Click **Copy settings** and paste into its MCP settings |
 
-MangaGet doesn't have to be open. It opens by itself when the AI needs it, and downloads keep going after you close the AI app.
+MangaGet doesn't have to be open:
+
+- **With no window open**: MangaGet works in the background when the AI needs it, without popping up, and ends by itself after 10 minutes with nothing to do. Downloads keep going after you close the AI app.
+- **To see how it's going**: Open MangaGet, or ask the AI to open it for you. Running downloads carry on in the window, and finished chapters aren't downloaded again. Things the AI did before that can't be undone with **Undo**, though.
+- **When you close the window**: Downloads stop. Nothing continues behind your back. Open it again, or ask the AI to resume, and it picks up where it left off.
 
 ### What It Can Do
 
@@ -151,7 +155,7 @@ MangaGet doesn't have to be open. It opens by itself when the AI needs it, and d
 - **Manage downloads**: Pause, resume, reorder, and remove.
 - **Shelf and bookmarks**: Add, remove, and follow.
 - **Convert to CBZ**: Start, stop, and turn automatic conversion on or off. Choose the CBZ folder first.
-- **Change site**: Get missing chapters from another site, or move a whole manga there. It says which site, and whether the text would turn into Simplified Chinese.
+- **Change site**: Get missing chapters from another site, or move a whole manga there. You can also have it rescan the whole shelf, or balance unfinished downloads, then make all the suggested moves at once. Sites you picked yourself don't change. It says which site, and whether the text would turn into Simplified Chinese.
 - **Delete files**: Moves a whole manga to the Recycle Bin. If it can't go there, it isn't deleted. Nothing is deleted while it's downloading.
 - **Change settings**: Download order, speed, site order, folders, theme, and more. Speeds never go above the app's limits.
 - **Manage sites**: Turn sites on or off, add, edit, or delete them. It can't write plugins, only use ones that are installed.
@@ -163,13 +167,38 @@ MangaGet doesn't have to be open. It opens by itself when the AI needs it, and d
 | Choice | What happens |
 | :--- | :--- |
 | **Off** | The AI can't do it, and it will tell you so |
-| **Ask me** | A window opens in MangaGet. Nothing happens until you click **Allow this once**. After 10 minutes with no answer, it counts as no |
+| **Ask me** | A window opens in MangaGet. Nothing happens until you click **Allow this once**. After 10 minutes with no answer, it counts as no. If no window is open, the question is kept for a day until you open one |
 | **Allow** | It doesn't ask, but it is logged |
 
 - **When Look is set to Ask me**, each AI app asks once, until you close MangaGet.
 - **Very large downloads still ask**: The limit is 200 chapters. You can change it or turn it off. Deleting more than 5 manga at once also asks.
 - **Allow everything**: Sets everything to Allow, **including deleting files**, and removes the limits.
 - **Only you can change this page.** It only covers MangaGet, though. If an AI can already control your computer, for example by running commands, it can still touch your files another way, and MangaGet can't stop that.
+
+### Using Commands
+
+`mangaget-cli.exe` in the MangaGet folder works in a terminal, in scripts, and on a schedule. First turn on the switch at the top of the **AI** page. AI and commands share it.
+
+```
+mangaget-cli shelf --show new                     See what has new chapters
+mangaget-cli download "星塵便利店" 50-60 --wait     Download, and wait for the result
+mangaget-cli download-new --wait                  Check bookmarks and get everything new
+mangaget-cli rescan start --plan balanced --wait  Rescan the shelf and see how to balance downloads
+mangaget-cli --help                               All commands
+```
+
+- **Titles** must match the one on your shelf, in either Chinese script.
+- **For programs**: Add `--json`.
+- **Exit codes**: 0 done, 1 failed, 2 wrong command, 3 waiting for you, 4 some chapters failed.
+- **Permissions are the same as for AI.** Anything that asks first still needs your click in the MangaGet window. There is no command for allowing things, because an AI that can run commands could use it, too.
+
+**Get new chapters every day**: Paste this line into a terminal, with the path to your own MangaGet folder. Every day at 2 AM it checks your bookmarks and gets what's new.
+
+```
+schtasks /Create /SC DAILY /ST 02:00 /TN "MangaGet new chapters" /TR "\"D:\MangaGet\mangaget-cli.exe\" download-new --wait"
+```
+
+The computer has to be on and you have to be signed in (locked is fine). A small black window stays open until it's done. To stop it, run `schtasks /Delete /TN "MangaGet new chapters"`.
 
 ### What AI Has Done
 
@@ -179,7 +208,7 @@ The log is at the bottom of the same page: when, which AI, and what it did. **Un
 
 - **The AI can't find MangaGet**: Check that the switch at the top of the **AI** page is on, then quit the AI app completely and open it again.
 - **It stopped working after you moved the MangaGet folder**: On the **AI** page, click **Use this one** next to that app.
-- **The AI says it's waiting for you**: Look for the window in MangaGet. If another window is open there, close it first.
+- **The AI says it's waiting for you**: Open MangaGet, or look for the window in it. If another window is open there, close it first.
 - **Its settings couldn't be changed**: The file has an unusual format, so MangaGet left it alone. Click **Copy settings** and paste them yourself.
 - **To go back to the old settings**: Click **Remove**. There is also a backup with a name ending in `.bak-mangaget`.
 

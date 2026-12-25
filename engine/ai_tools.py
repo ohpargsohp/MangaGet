@@ -1,5 +1,5 @@
 """
-gui/ai_tools.py — AI 工具真正做事的地方，主視窗的一部分
+engine/ai_tools.py — AI 工具真正做事的地方，引擎的一部分
 
 每個 _ai_xxx(args, who) 都在背景執行緒跑：先用 self.ai.ui() 從主執行緒拿資料，再慢慢連網或看硬碟。
 要改東西的，最後都交給 self.desk.act()：准不准、要不要先問、記下來，都在那裡決定；
@@ -104,6 +104,7 @@ class AiTools:
             "check_new": self._ai_check, "download": self._ai_download, "download_new": self._ai_new,
             "manage_downloads": self._ai_tasks, "edit_shelf": self._ai_edit, "check_request": self._ai_request, **self._ai_more()},
             logger=self._log, parent=self)
+        self.desk.context = lambda: self.ai.current
 
     def _ai_settings(self) -> dict:
         ai = self._settings.get("ai")
@@ -305,6 +306,8 @@ class AiTools:
                                "no_such_tasks": [n for n in only or () if n not in {t.task_id for t in mine}], "sites_paused": held,
                                "checking_bookmarks": f"{step}/{total}" if self._checker is not None else "",
                                "cbz": self._ai_cbz_now(), "checking_pages": self._ai_verify_now() if self._verifying else None,
+                               "rescanning_sources": f"{sum(len(r.offers) > 0 for r in self.rescan.rows)}/{len(self.rescan.rows)}"
+                               if self.rescan is not None and self.rescan.scanning else "",
                                "waiting_for_user": [r.number for r in self.desk.waiting()]})}
         return self.ai.ui(look)
 
