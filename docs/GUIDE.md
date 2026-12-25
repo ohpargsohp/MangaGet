@@ -83,8 +83,34 @@ Both of these are in **Settings**:
 
 Bookmarks are checked one at a time with a short pause, so sites are not flooded with requests. To turn off automatic checks, go to **Settings**.
 
+## CBZ Files for Your Tablet
+
+CBZ is the format most comic readers open, one file per chapter. MangaGet saves an **extra copy**. Your images are never changed or recompressed, but the copy does take up space.
+
+![The CBZ page: the folder and the automatic switch at the top, and each manga's progress and status below](cbz-en.png)
+
+1. Open **CBZ** on the left and choose a **CBZ folder**. It's separate from your downloads and can be on another drive.
+2. Tick the manga you want and click **Convert**. The list shows your bookmarks, or your whole shelf if you switch.
+3. To pick single chapters, or to skip some for good, click **Chapters** on that row.
+
+**Automatic**: Turn on the main switch at the top and the one on the manga's row, and each chapter is converted as soon as it's complete. Bookmarked manga start with theirs on.
+
+| Status | Meaning |
+|--------|---------|
+| Converted | Done |
+| Changed | The images were completed or replaced after converting, so it needs another go |
+| File missing | It was converted, but the CBZ was moved or deleted. It isn't made again by itself. Tick it under **Chapters** if you want it back |
+| Skipped | You chose to leave it out |
+| Pages missing | There's a gap in the pages. Complete the chapter first |
+
+"Never checked" means the chapter came from an old version or another tool. You can convert it, but MangaGet can't tell if the last pages are missing. Automatic converting leaves these out.
+
+If the CBZ drive isn't connected, converting waits and continues when it's back. It never saves somewhere else instead. If you close MangaGet halfway, it continues next time.
+
 ## Troubleshooting
 
+- **If the one-click update doesn't work**: Your old version comes back by itself and works as before. Antivirus software is the usual cause. Try again later, or get the new version from the download page, close MangaGet, and copy the files over.
+- **If the power went out during an update and MangaGet won't open**: Go to the MangaGet folder and double-click `點我完成更新 (Finish update).cmd` to finish.
 - **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
 - **If a finished task says pages are missing on the site**: The site itself has lost them. The task tells you which pages.
 - **If a chapter is marked "number may be a typo"**: Sites sometimes mistype a number, such as "第12319話" right after chapter 329. These are not selected for you and don't count as new. To try one, click it and download. If the site has no pages for it, it is skipped instead of staying stuck in your downloads.
@@ -107,6 +133,7 @@ Bookmarks are checked one at a time with a short pause, so sites are not flooded
 | :--- | :--- |
 | **Settings, shelf, summaries, history, bookmarks, unfinished tasks** | JSON files next to the app |
 | **Cover cache and logs** | `cache/` and `*.log` next to the app |
+| **CBZ files** | The folder you choose on the CBZ page. What's converted is kept in `cbz.json` next to the app |
 | **Downloaded images** | `Comic/` next to the app, or a folder you choose |
 
 To move to another computer, copy the whole MangaGet folder. If you save manga somewhere else, bring that folder too.

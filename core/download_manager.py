@@ -99,6 +99,7 @@ class DownloadTask:
 class _Signals(QObject):
     task_updated = Signal(int)     # task_id（狀態或進度變動）
     task_list_changed = Signal()   # 佇列增刪/調序
+    chapter_ready = Signal(str)    # 有一話剛抓齊（資料夾）
     log = Signal(str)
 
 
@@ -229,6 +230,8 @@ class _TaskRunner(QRunnable):
                         log.exception("章節處理失敗: %s", chapter.title)
                         self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=ce)
                         ok = False
+                    if ok:
+                        self.signals.chapter_ready.emit(str(folder))
                     if not ok and self.gate.troubles == troubles and self._is_typo(chapter, folder):
                         skipped.append(chapter.title)
                         self._say("{title}: 網站的清單打錯號碼，沒有這一話，跳過", title=chapter.title)

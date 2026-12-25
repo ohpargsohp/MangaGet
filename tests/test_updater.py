@@ -1,0 +1,276 @@
+"""一鍵更新：下載、核對、換檔案、退回舊版。用本機假 GitHub 和假程式，不會連到真的網站。"""
+
+import hashlib
+import io
+import json
+import threading
+import time
+import unittest
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
+
+from tests.helper import Case, qt_app
+from tests.test_manage import ManageCase
+from core import VERSION, updater, version
+
+
+def package(text="new", evil=""):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for name in ("MangaGet.exe", "_internal/lib.dll", "LICENSE.txt"):
+            z.writestr(f"MangaGet/{name}", f"{text} {name}" * 30000)
+        if evil:
+            z.writestr(evil, "x")
+    return out.getvalue()
+
+
+class FakeGitHub:
+    def __init__(self, test, data, number=VERSION + 1, digest=None, cut=0, size=None):
+        self.data, self.cut, self.ranges = data, cut, []
+        fake = self
+        name = f"MangaGet-v{number}-windows-x64.zip"
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                if self.path.endswith(".zip"):
+                    return fake.send(self)
+                body = json.dumps({"tag_name": f"v{number}", "assets": [{
+                    "name": name, "size": len(data) if size is None else size, "browser_download_url": f"{fake.url}dl/{name}",
+                    "digest": f"sha256:{digest or hashlib.sha256(data).hexdigest()}"}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{s.server_port}/"
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        test.addCleanup(s.server_close)
+        test.addCleanup(s.shutdown)
+        for target, value in ((version, "LATEST_API"), (updater, "SOURCE")):
+            p = mock.patch.object(target, value, self.url)
+            p.start()
+            test.addCleanup(p.stop)
+
+    def send(self, h):
+        start = int((h.headers.get("Range") or "bytes=0-")[6:-1])
+        self.ranges.append(start)
+        h.send_response(206 if start else 200)
+        h.send_header("Content-Length", str(len(self.data) - start))
+        h.end_headers()
+        if self.cut:                # 送到一半斷線
+            self.cut -= 1
+            h.wfile.write(self.data[start:start + (len(self.data) - start) // 2])
+            h.close_connection = True
+        else:
+            h.wfile.write(self.data[start:])
+
+
+class PrepareTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.app = qt_app()
+        (self.dir / "shelf.json").write_text("mine")
+
+    def run_it(self):
+        u, got = updater.Updater(self.dir), {}
+        u.failed.connect(lambda why: got.update(failed=why))
+        u.ready.connect(lambda: got.update(ready=True))
+        u.run()
+        return got
+
+    def test_ready_and_resumes_after_a_drop(self):
+        gh = FakeGitHub(self, package(), cut=2)
+        with mock.patch.object(updater.threading.Event, "wait", lambda *_: False):
+            self.assertEqual(self.run_it(), {"ready": True})
+        self.assertEqual(len(gh.ranges), 3)
+        self.assertGreater(gh.ranges[1], 0, "接著上次的地方抓")
+        for name in ("new", "helper"):
+            self.assertTrue((self.dir / "_update" / name / "MangaGet" / "MangaGet.exe").is_file())
+        self.assertFalse((self.dir / "_update" / "MangaGet.zip").exists())
+
+    def test_nothing_is_left_when_it_fails(self):
+        for what, kw in (("不一樣", {"digest": "0" * 64}), ("最新版", {"number": VERSION}), ("內容不對", {"size": 10}),
+                         ("空間", {})):
+            with self.subTest(what), mock.patch("core.updater.shutil.disk_usage") as disk:
+                disk.return_value.free = 0 if what == "空間" else 10 ** 12
+                FakeGitHub(self, package(), **kw)
+                self.assertIn(what, self.run_it()["failed"])
+                self.assertEqual([p.name for p in self.dir.iterdir()], ["shelf.json"])
+
+    def test_zip_cannot_write_elsewhere(self):
+        for evil in ("../evil.txt", "MangaGet/../../evil.txt", "other/x.txt", "MangaGet/C:/x"):
+            with self.subTest(evil):
+                FakeGitHub(self, package(evil=evil))
+                self.assertIn("內容不對", self.run_it()["failed"])
+
+    def test_only_our_own_release_files(self):
+        good = {"name": "MangaGet-v30-windows-x64.zip", "size": 5, "digest": "sha256:" + "a" * 64,
+                "browser_download_url": updater.SOURCE + "v30/MangaGet-v30-windows-x64.zip"}
+        self.assertEqual(updater.read_release({"tag_name": "v30", "assets": [good]}).number, 30)
+        for bad in ({"digest": None}, {"digest": "md5:1"}, {"browser_download_url": "https://example.com/a.zip"}, {"name": "x.zip"}):
+            with self.assertRaises(updater.UpdateError):
+                updater.read_release({"tag_name": "v30", "assets": [good | bad]})
+
+
+class FakeApp:
+    """假裝打開程式。ok：會不會說「我開好了」。"""
+
+    def __init__(self, base, ok=True, code=None):
+        self.code, self.killed = code, False
+        if ok:
+            updater.say_ok(base)
+
+    def poll(self):
+        return self.code
+
+    def kill(self):
+        self.killed, self.code = True, 1
+
+    def wait(self, _=None):
+        return self.code
+
+
+class SwapTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.base = self.dir / "app"
+        for root, text in ((self.base, "old"), (self.base / "_update" / "new" / "MangaGet", "new")):
+            (root / "_internal").mkdir(parents=True)
+            (root / "_internal" / "lib.dll").write_text(text)
+            (root / "MangaGet.exe").write_text(text)
+        (self.base / "shelf.json").write_text("mine")
+        (self.base / "sites").mkdir()
+        self.opened = []
+
+    def finish(self, **app):
+        def spawn(exe, *args):
+            self.opened.append((exe.read_text(), args))
+            return FakeApp(self.base, **(app if args else {"ok": False}))
+        return updater.finish(self.base, 0, spawn=spawn, start_wait=1)
+
+    def now(self):
+        self.assertEqual((self.base / "shelf.json").read_text(), "mine")
+        self.assertTrue((self.base / "sites").is_dir())
+        return {(self.base / n).read_text() for n in ("MangaGet.exe", "_internal/lib.dll")}
+
+    def test_success(self):
+        self.assertEqual(self.finish(), 0)
+        self.assertEqual(self.now(), {"new"})
+        self.assertFalse((self.base / updater.FINISH_CMD).exists())
+        self.assertTrue(updater.clean(self.base))
+        self.assertEqual(updater.why_failed(self.base), "")
+
+    def test_new_version_that_does_not_open_is_undone(self):
+        for app in ({"ok": False, "code": 1}, {"ok": False}):       # 自己關掉；一直沒消息
+            with self.subTest(app):
+                self.setUp()
+                self.assertEqual(self.finish(**app), 1)
+                self.assertEqual(self.now(), {"old"})
+                self.assertEqual([t for t, _ in self.opened], ["new", "old"])
+                self.assertIn("新版打不開", updater.why_failed(self.base))
+
+    def test_locked_file_is_undone(self):
+        real = updater.os.rename
+
+        def rename(a, b):
+            if str(a).endswith("MangaGet.exe") and "_update" not in str(a):
+                raise PermissionError("locked")
+            real(a, b)
+        with mock.patch("core.updater.os.rename", rename), mock.patch("core.updater.time.monotonic", side_effect=iter(range(0, 10 ** 6, 30))):
+            self.assertEqual(self.finish(), 1)
+        self.assertEqual(self.now(), {"old"})
+        self.assertIn("佔住", updater.why_failed(self.base))
+
+    def test_interrupted_anywhere_can_be_finished(self):
+        """換到一半停電：在每一步都斷一次，再點「完成更新」都要能接著做完。"""
+        class PowerCut(BaseException):
+            pass
+        for step in range(1, 5):
+            with self.subTest(step):
+                self.setUp()
+                real, left = updater.os.rename, [step]
+
+                def rename(a, b, real=real, left=left):
+                    left[0] -= 1
+                    if not left[0]:
+                        raise PowerCut
+                    real(a, b)
+                with mock.patch("core.updater.os.rename", rename), self.assertRaises(PowerCut):
+                    self.finish()
+                self.assertTrue((self.base / updater.FINISH_CMD).exists())
+                self.assertEqual(self.finish(), 0)
+                self.assertEqual(self.now(), {"new"})
+                self.assertFalse((self.base / updater.FINISH_CMD).exists())
+
+    def test_waits_for_the_old_one_to_close(self):
+        import subprocess
+        import sys
+        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.2)"])
+        threading.Thread(target=p.wait, daemon=True).start()
+        start = time.monotonic()
+        self.assertTrue(updater._wait_gone(p.pid, 10))
+        self.assertGreater(time.monotonic() - start, 0.8)
+
+
+class WindowTest(ManageCase):
+    def press(self, **github):
+        FakeGitHub(self, package(), **github)
+        w = self.w
+        w._settings["latest_version"] = VERSION + 1
+        w._refresh_version()
+        self.assertIn(f"v{VERSION + 1}", w.new_version_btn.text())
+        with mock.patch.object(w, "_can_update", return_value=True):
+            w.new_version_btn.click()
+
+    def test_one_click_closes_and_remembers_downloads(self):
+        w = self.w
+        self.site.rules = {(1001, 1): "hang"}
+        self.parse(1)
+        self.select("第1話")
+        w._on_download()
+        self.pump(lambda: self.site.hits)
+        app = FakeApp(self.dir, ok=False)
+        with mock.patch("gui.update_dialog.updater.hand_over", return_value=app), \
+                mock.patch("gui.update_dialog.updater.helper_is_up", return_value=True):
+            self.press()
+        self.assertFalse(w.isVisible())
+        self.site.rules = {}
+        w = self.w = self.open()
+        w.after_start(True)
+        self.assertIn(f"v{VERSION}", w.toast.words.text())
+        self.finish()
+        self.assertTrue((self.comic / "第1話" / ".done").exists(), "更新前正在抓的要接著抓")
+        self.assertNotIn("resume", w._settings)
+
+    def test_failure_keeps_everything_open(self):
+        with mock.patch("gui.main_window.QMessageBox.exec") as box, \
+                mock.patch("gui.update_dialog.updater.hand_over") as go:
+            self.press(digest="0" * 64)
+        self.assertTrue(box.called and self.w.isVisible() and not go.called)
+        self.assertFalse((self.dir / "_update").exists())
+
+    def test_blocked_helper_does_not_close_the_app(self):
+        with mock.patch("gui.main_window.QMessageBox.exec") as box, \
+                mock.patch("gui.update_dialog.updater.hand_over", return_value=FakeApp(self.dir, ok=False, code=1)):
+            self.press()
+        self.assertTrue(box.called and self.w.isVisible())
+
+    def test_undone_update_is_explained(self):
+        (self.dir / "_update").mkdir()
+        (self.dir / "_update" / "failed").write_text("start")
+        self.w.after_start(False)
+        self.assertIn("已經換回", self.w.toast.words.text())
+
+    def test_source_copy_opens_the_page(self):
+        self.w._settings["latest_version"] = VERSION + 1
+        with mock.patch("gui.main_window.QDesktopServices.openUrl") as url:
+            self.w._on_version_clicked()
+        self.assertEqual(url.call_args[0][0].toString(), version.DOWNLOAD_PAGE)
+
+
+if __name__ == "__main__":
+    unittest.main()

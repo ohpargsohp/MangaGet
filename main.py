@@ -127,6 +127,11 @@ def seed_portable_data(base_dir: Path, resource_dir: Path) -> None:
 
 
 def main() -> int:
+    if "--finish-update" in sys.argv:       # 一鍵更新：這一份是來幫忙換檔案的，沒有畫面
+        from core import updater
+        at = sys.argv.index(updater.ARG_FINISH)
+        return updater.finish(Path(sys.argv[at + 1]), int(sys.argv[at + 2]))
+
     base_dir = get_base_dir()
     resource_dir = get_resource_dir()
     sys.path.insert(0, str(base_dir))
@@ -173,6 +178,7 @@ def main() -> int:
 
     window = MainWindow(base_dir)
     window.show()
+    window.after_start("--after-update" in sys.argv)
     try:
         code = app.exec()
     except Exception:  # noqa: BLE001

@@ -96,7 +96,7 @@ class SettingsPages:
         row("外觀", "晚上用深色比較不刺眼。",
             choices((("system", "跟隨系統"), ("light", "淺色"), ("dark", "深色")),
                     self._settings.get("theme", "system"), self._set_theme))
-        row("自動檢查 MangaGet 新版", "每天最多問 GitHub 一次。有新版只會提醒，不會自己下載。",
+        row("自動檢查 MangaGet 新版", "每天最多問 GitHub 一次。有新版只會提醒，按了「更新」才會下載。",
             Toggle(bool(self._settings.get("version_check", True)), self._set_version_check, "自動檢查 MangaGet 新版"))
         self.version_hint = _note("")
         self.version_btn = button("", self._on_version_clicked)

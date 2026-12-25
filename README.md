@@ -9,6 +9,7 @@
 - **Missing pages fixed**: Every page is checked, and only missing ones are downloaded again
 - **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf
 - **New chapter alerts**: New chapters show up on the cover, and one click gets them all
+- **Ready for your tablet**: Save chapters as CBZ files too, by hand or automatically. Your images stay untouched
 
 **Free. No ads. No sign-up. Just unzip and go.**
 
@@ -91,7 +92,8 @@ Not yet. Manga is saved as ordinary images, so click **Open folder** and use any
 No. It needs a 64-bit PC with Windows 10 or later.
 
 **How do I update?**<br>
-A reminder appears on the left when a new version is out. Close MangaGet and copy the new files over the old ones. Your shelf and settings are kept.
+When there's a new version, an **Update** button appears on the left. One click downloads it, installs it, and opens MangaGet again. Your shelf and settings stay, and if anything goes wrong your old version comes back.<br>
+v28 and earlier don't have this button. Close MangaGet and copy the new files over your folder once.
 
 **Does it collect my data?**<br>
 No. There is no account, and your shelf and history stay on your computer. MangaGet connects only to the manga sites, and asks GitHub at most once a day whether there is a new version. You can turn that off.

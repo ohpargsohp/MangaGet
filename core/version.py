@@ -2,7 +2,7 @@
 version.py — 這是第幾版，以及 GitHub 上有沒有新版
 
 版本號本身在 core/__init__.py。
-只會去問版本號，不會自動下載或安裝任何東西。
+這裡只問版本號。下載和換成新版在 updater.py，使用者按了才會做。
 """
 
 from __future__ import annotations

@@ -32,6 +32,7 @@ core_imports = [
     "core.aes",
     "core.applog",
     "core.by_name",
+    "core.cbz",
     "core.chapter_store",
     "core.chapters",
     "core.download_manager",
@@ -56,6 +57,7 @@ core_imports = [
     "core.sources",
     "core.task_store",
     "core.trash",
+    "core.updater",
     "core.updates",
     "core.version",
 ]

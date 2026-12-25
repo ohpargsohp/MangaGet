@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from dataclasses import replace
@@ -14,7 +15,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from core import chapter_store, safe_json, task_store
+from core import chapter_store, safe_json, task_store, updater
 from core.chapter_store import safe_name
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
@@ -28,6 +29,7 @@ from core.sources import SourceBook
 from core.updates import UpdateBook, UpdateChecker
 from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
 from gui import lang, theme
+from gui.cbz_page import CbzPage
 from gui.covers import CoverStore
 from gui.parse_thread import ParseThread
 from gui.saved import SavedCounts
@@ -36,11 +38,12 @@ from gui.settings_pages import SettingsPages
 from gui.shelf import CoverWall, Hero
 from gui.shelf_page import GrabDialog, ShelfPage
 from gui.task_cards import TaskCard, group_of, make_card
+from gui.update_dialog import UpdateDialog
 from gui.widgets import (
     EDGE, STATUS_ROLE, ChapterGrid, ElidedLabel, NavButton, Toast, UrlBar, button, choices, label, put, scroll_area,
 )
 
-PAGE_DOWNLOAD, PAGE_TASKS, PAGE_HISTORY, PAGE_BOOKMARKS, PAGE_SITES, PAGE_SETTINGS = range(6)
+PAGE_DOWNLOAD, PAGE_TASKS, PAGE_HISTORY, PAGE_BOOKMARKS, PAGE_CBZ, PAGE_SITES, PAGE_SETTINGS = range(7)
 MARGINS = (22, 22, 8, 0)          # 每頁的邊界；標題列和封面自己再往內縮 10，左邊才會對齊
 
 
@@ -60,7 +63,7 @@ class _UiLogBridge(QObject):
     line = Signal(str)
 
 
-class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
+class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
 
     def __init__(self, base_dir: Path):
         super().__init__()
@@ -99,6 +102,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self.dl.signals.task_updated.connect(self._on_task_updated, Qt.QueuedConnection)
         self.dl.signals.task_list_changed.connect(self._refresh_tasks, Qt.QueuedConnection)
         self.dl.signals.log.connect(self._log, Qt.QueuedConnection)
+        self.dl.signals.chapter_ready.connect(self._cbz_chapter_ready, Qt.QueuedConnection)
 
         # 歷史與書籤：共用 JSON 清單持久化，存在 exe 旁邊
         self.history = JsonListStore(base_dir / "history.json", logger=self._log)
@@ -118,6 +122,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         if self.shelf.first_time:                   # v21 以前書架是借用歷史，第一次用 v22 時搬過來
             self.shelf.move_in(self.history.all(), self.bookmarks.all(), self._folder_of)
         self._setup_intros()
+        self._setup_cbz()
         # v12-v13 只有一個全域張數：當作各站的起始值，之後各站分開調整
         self.dl.default_speed = SiteSpeed(images=self._settings.get("image_workers", 4)).clamped()
         self.dl.pace = Pace(base_dir / "cache" / "pace.json")
@@ -141,7 +146,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self.pages = QStackedWidget()
         self.pages.setFocusPolicy(Qt.ClickFocus)
         for build in (self._build_download_page, self._build_tasks_page, self._build_history_page,
-                      self._build_bookmarks_page, self._build_sites_page, self._build_settings_page):
+                      self._build_bookmarks_page, self._build_cbz_page, self._build_sites_page, self._build_settings_page):
             page = build()
             page.setObjectName("page")
             if build != self._build_download_page:          # 下載頁自己管邊界：漫畫頁的橫幅要貼齊視窗
@@ -202,7 +207,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         v.addLayout(brand)
         v.addSpacing(16)
         self.nav = QButtonGroup(self)
-        for i, icon in enumerate(("shelf", "tasks", "history", "bookmark", "sites", "settings")):
+        for i, icon in enumerate(("shelf", "tasks", "history", "bookmark", "cbz", "sites", "settings")):
             b = NavButton(icon)
             self.nav.addButton(b, i)
             if i == PAGE_SITES:
@@ -211,7 +216,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
             self._set_nav(i)
         self.nav.idClicked.connect(self._go)
         v.addSpacing(10)
-        self.new_version_btn = button("", self._open_download_page, name="soft", tip="開啟下載頁面")
+        self.new_version_btn = button("", self._on_version_clicked, name="soft", tip="下載、換成新版，再重新打開")
         v.addWidget(self.new_version_btn)
         v.addSpacing(4)
         # 兩種語言都用自己的寫法，看不懂目前語言的人也找得到
@@ -225,7 +230,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
 
     def _set_nav(self, page: int, n: int = 0) -> None:
         """側欄文字；n 大於 0 時在右邊標數量。"""
-        self.nav.button(page).show_text(tr(("書架", "下載任務", "歷史", "書籤", "站台管理", "設定")[page]), n)
+        self.nav.button(page).show_text(tr(("書架", "下載任務", "歷史", "書籤", "CBZ", "站台管理", "設定")[page]), n)
 
     def _go(self, page: int) -> None:
         self.nav.button(page).setChecked(True)
@@ -236,6 +241,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         else:
             {PAGE_HISTORY: self.history_wall, PAGE_BOOKMARKS: self.bookmarks_wall}.get(page, self.pages).setFocus()
         self._refresh_shelf()
+        if page == PAGE_CBZ:
+            self._cbz_look()
         if page in (PAGE_DOWNLOAD, PAGE_HISTORY):
             self._count_saved()                     # 使用者可能自己在檔案總管搬過、刪過
         if page in (PAGE_HISTORY, PAGE_BOOKMARKS):
@@ -285,26 +292,81 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         newer = latest > VERSION
         self.new_version_btn.setVisible(newer)
         if newer:
-            put(self.new_version_btn, "有新版 v{n}", n=latest)
+            put(self.new_version_btn, "更新到 v{n}", n=latest)
         busy = self._version_checker is not None
         text = "目前是 v{n}。"
         if busy:
             text = "目前是 v{n}。正在檢查…"
         elif newer:
-            text = "目前是 v{n}，最新是 v{latest}。關掉 MangaGet，把新版解壓縮蓋過去就好，書籤和設定都會留著。"
+            text = "目前是 v{n}，最新是 v{latest}。按「更新」就會自己下載、換成新版，書籤和設定都會留著。"
         elif getattr(self, "_version_failed", False):
             text = "目前是 v{n}。這次問不到 GitHub，晚點再試。"
         elif latest:
             text = "目前是 v{n}，已經是最新版。"
         put(self.version_hint, text, n=VERSION, latest=latest)
-        put(self.version_btn, "下載新版" if newer else "檢查新版")
+        put(self.version_btn, "更新" if newer else "檢查新版")
         self.version_btn.setEnabled(not busy)
 
     def _on_version_clicked(self) -> None:
         if self._settings.get("latest_version", 0) > VERSION:
-            self._open_download_page()
+            self._update_now()
         else:
             self._check_version()
+
+    def _can_update(self) -> bool:
+        """打包好的 Windows 版、而且資料夾寫得進去，才能自己更新。"""
+        if not getattr(sys, "frozen", False) or sys.platform != "win32":
+            return False
+        try:
+            (test := self.base_dir / ".write-test").touch()
+            test.unlink()
+            return True
+        except OSError:
+            return False
+
+    def _update_now(self) -> None:
+        """一鍵更新：下載 → 關掉自己 → helper 換成新版 → 重新打開。不能自己更新的，改開下載頁。"""
+        if not self._can_update():
+            self.toast.say("這裡不能自動更新，已經幫你打開下載頁面")
+            self._open_download_page()
+            return
+        self._log(tr("開始更新到 v{n}", n=self._settings.get("latest_version", 0)))
+        d = UpdateDialog(self, self._settings.get("latest_version", 0))
+        ok = d.exec()
+        why = d.why
+        d.deleteLater()
+        if ok:
+            self._settings["resume"] = [t.source_url for t in self.dl.tasks if t._submitted or t.state == TaskState.RUNNING]
+            self._save_settings()
+            self.close()
+        elif why:
+            self._log(tr("更新沒有完成：{reason}", reason=why))
+            box = QMessageBox(QMessageBox.Warning, tr("更新沒有完成"),
+                              tr("{reason}\n\n現在的版本沒有動到，可以繼續用。也可以自己到下載頁面抓新版。", reason=why), parent=self)
+            page = box.addButton(tr("開啟下載頁面"), QMessageBox.ActionRole)
+            box.addButton(tr("關閉"), QMessageBox.RejectRole)
+            box.exec()
+            if box.clickedButton() is page:
+                self._open_download_page()
+
+    def after_start(self, updated: bool) -> None:
+        """視窗出現之後做的事：告訴 helper 新版開好了、清掉更新的暫存檔、更新前正在抓的接著抓。"""
+        QTimer.singleShot(500, lambda: updater.say_ok(self.base_dir))
+        why = updater.why_failed(self.base_dir)
+        if why:
+            self._log(tr("更新沒有完成：{reason}", reason=why))
+            self.toast.say("更新沒有成功，已經換回 v{n}。{reason}", n=VERSION, reason=why)
+        elif updated:
+            self.toast.say("已經更新到 v{n}", n=VERSION)
+        self._cbz_resume()
+        if updater.home(self.base_dir).exists():
+            QTimer.singleShot(12000, lambda: updater.clean(self.base_dir))
+        if urls := self._settings.pop("resume", None):
+            self._save_settings()
+            with self.dl.batch():                   # 只接更新前正在抓的；原本就停著的照舊等使用者按
+                for t in [t for t in self._interrupted if t.source_url in urls]:
+                    self.dl.start_task(t)
+            self._refresh_tasks()
 
     @staticmethod
     def _open_download_page() -> None:
@@ -1134,6 +1196,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self._refresh_sites()
         self._refresh_lists()
         self._refresh_tasks()
+        self._cbz_show()
         self._mark_downloaded()
         if self.searcher.text:
             self._show_results()
@@ -1182,6 +1245,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         """
         self._check_timer.stop()
         self._save_tasks()                      # 停下來之前先存，才分得出哪些是被關閉打斷的
+        self._cbz_close()
         self._closing = True
         try:
             if self._checker is not None:

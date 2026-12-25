@@ -191,7 +191,7 @@ class ShelfTest(_Window):
         w = self.open()
         self.assertFalse(w.new_version_btn.isHidden())
         w._set_language("en")
-        self.assertIn("available", w.new_version_btn.text())
+        self.assertIn("Update", w.new_version_btn.text())
         w.close()
 
     def test_same_version_failure_and_switch(self):

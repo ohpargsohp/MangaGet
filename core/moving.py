@@ -15,7 +15,7 @@ import shutil
 from pathlib import Path
 
 OLD_EXE = "MangaKit.exe"
-FILES = ("settings.json", "shelf.json", "bookmarks.json", "history.json", "updates.json", "tasks.json", "intros.json")
+FILES = ("settings.json", "shelf.json", "bookmarks.json", "history.json", "updates.json", "tasks.json", "intros.json", "cbz.json")
 FOLDERS = ("sites", "plugins", "cache")
 
 

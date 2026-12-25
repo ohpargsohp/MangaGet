@@ -63,6 +63,8 @@ python -m tests
 | `tests/test_dm5.py` | DM5 三種拿網址的方法、什麼時候換下一種，並數每種情況送出幾次請求 |
 | `tests/test_updates.py` | 書籤更新：怎樣才算新的一話、失敗處理、檢查間隔 |
 | `tests/test_window.py` | 主視窗：任務清單關掉再開、書籤標示、檢查途中關閉 |
+| `tests/test_cbz.py` | CBZ 內容、狀態、存放位置、自動轉、管理頁 |
+| `tests/test_updater.py` | 一鍵更新：下載核對、每一步斷電、退回舊版 |
 | `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
 | `tests/test_search.py` | 名稱搜尋：簡繁轉換、兩種寫法都問、排序、搜尋頁解析、畫面 |
 | `tests/test_manage.py` | 書架管理、換網站、整話換一站抓、只能開一個 |
@@ -249,6 +251,19 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 
 **只能開一個**：`core/one_copy.py` 用資料夾裡的 `.lock`，兩個一起開會互相蓋掉存檔。
 
+## CBZ（v29 起）
+
+| 檔案 | 負責什麼 |
+|------|----------|
+| `core/cbz.py` | 看原圖、打包、記狀態（`cbz.json`）、排隊轉檔 |
+| `gui/cbz_page.py` | CBZ 管理頁和「每一話」視窗 |
+
+- **原圖只讀不寫**。CBZ 是另外一份，裡面的圖一個位元都不變（`ZIP_STORED`），副檔名照內容決定。
+- 狀態靠「原圖有幾張、總共多大」判斷，對不上就是要重轉。紀錄的代號是漫畫資料夾，換網站不會變。
+- 先寫 `.part`，讀回來檢查過才改名。轉檔一次一話，在自己的執行緒，跟下載分開。
+- 自動轉只轉有 `.done` 的。沒有的看不出最後幾頁在不在，只能由使用者自己按。
+- `ComicInfo.xml` 不寫左翻右翻：書架上日漫、韓漫都有，猜錯比不寫更糟。
+
 ## 用名稱搜尋（v21 起）
 
 | 檔案 | 負責什麼 |
@@ -273,6 +288,8 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 |------|----------|
 | `core/__init__.py` | `VERSION`，發布新版時只改這裡 |
 | `core/version.py` | 每天最多問一次 GitHub 最新是第幾版 |
+| `core/updater.py` | 一鍵更新：下載、核對、換檔案、不成就退回（v29 起） |
+| `gui/update_dialog.py` | 一鍵更新的進度視窗 |
 | `MangaGet.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
 | `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
@@ -282,6 +299,12 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。
 `python -m tests` 會好幾組同時跑；只跑某些：`python -m tests test_bulk test_window`。
 `ruff.toml` 只開真的會出錯的規則：重複的名稱、沒用到的匯入、沒定義的變數。先 `pip install ruff`，`python -m tests` 就會一起檢查；沒裝會略過。
+
+**一鍵更新怎麼換掉自己**（v29 起，流程寫在 `core/updater.py` 開頭）：舊版把新版解壓縮兩份到 `_update/`，再打開其中一份當 helper；helper 等舊版關掉，把舊檔案移到 `_update/old/`、換上新的、打開新版。新版視窗出現後會寫 `_update/ok`，helper 沒等到就全部移回去。
+
+- 換檔案的程式碼跑的是**新版的**，所以換的方法有錯時，下一版就能修好；但舊版呼叫 helper 的方式（`--finish-update 資料夾 pid`、`_update/helper-up`）和 zip 裡的 `MangaGet/MangaGet.exe`、`MangaGet/_internal/` 不能改。
+- 沒有 GitHub 給的 SHA-256 就不更新。Release 上的 zip 要用原本的名字 `MangaGet-vNN-windows-x64.zip`。
+- 核對碼只能防下載壞掉。能發布 Release 的人就能把程式送進使用者的電腦，GitHub 帳號一定要開兩步驟驗證。
 
 打包後少了某個檔案時，先看 `MangaGet.spec` 是不是把它拿掉了。用到新的 Qt 模組（例如 QtNetwork）也要從清單裡移除。
 
@@ -302,7 +325,7 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 | `gui/intro.py` | 漫畫說明：橫幅上的一兩行、看全部的視窗、封面的提示 |
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定與站台管理兩頁 |
-| `gui/main_window.py` | 其他四個分頁與整體操作 |
+| `gui/main_window.py` | 其他分頁與整體操作 |
 
 書架風（v19）的幾個約定：
 
