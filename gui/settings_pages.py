@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWidget,
 )
 
-from core.download_manager import MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST
+from core.download_manager import MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL, SLOW_REST
 from core.i18n import tr
 from core.parser_engine import has_parallel_lookup
 from core.site_registry import SiteConfig
@@ -64,7 +64,8 @@ class SettingsPages:
         v = _scroll(page)
         v.setSpacing(0)
 
-        def row(title: str, hint, *widgets, last: bool = False) -> None:
+        def row(title: str, hint, *widgets, last: bool = False, into=None) -> None:
+            into = v if into is None else into
             h = QHBoxLayout()
             h.setContentsMargins(0, 14, 0, 14)
             h.setSpacing(8)
@@ -76,12 +77,12 @@ class SettingsPages:
             h.addSpacing(12)
             for x in widgets:
                 h.addWidget(x, 0, Qt.AlignVCenter)
-            v.addLayout(h)
+            into.addLayout(h)
             if not last:
                 line = QFrame()
                 line.setObjectName("divider")
                 line.setFixedHeight(1)
-                v.addWidget(line)
+                into.addWidget(line)
 
         self.settings_root_label = ElidedLabel(str(self.download_root), "muted")
         row("下載位置", self.settings_root_label,
@@ -114,10 +115,26 @@ class SettingsPages:
         v.addWidget(order)
 
         v.addSpacing(22)
+        v.addWidget(label("一次下載幾部", "h3"))
+        v.addSpacing(12)
+        together = QFrame()
+        together.setObjectName("card")
+        box = QVBoxLayout(together)
+        box.setContentsMargins(18, 2, 16, 2)
+        box.setSpacing(0)
+        self.total_hint = _note("")
+        row("全部網站加起來", self.total_hint, stepper(self.dl.total, self._set_total, low=1, high=MAX_TOTAL), into=box)
+        level = _note("")
+        put(level, "快的網站會多休息幾秒（最多 {n} 秒），跟最慢的差不多時間抓完，對網站比較溫和。", n=SLOW_REST)
+        row("放慢快的網站，一起抓完", level, Toggle(self.dl.level, self._set_level, "放慢快的網站，一起抓完"), last=True, into=box)
+        v.addWidget(together)
+        self._refresh_total_hint()
+
+        v.addSpacing(22)
         v.addWidget(label("各網站的開關與速度", "h3"))
         v.addSpacing(4)
         v.addWidget(_note(
-            "不同網站會同時下載，互不影響。同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。"
+            "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。"
             "「同時抓圖」是整個網站合計，不管同時下載幾部。"))
         v.addSpacing(12)
         self.speed_grid = QGridLayout()
@@ -218,7 +235,26 @@ class SettingsPages:
             self._log(tr("[警告] 儲存設定失敗: {reason}", reason=exc))
         self._log(tr("{site}：已開啟" if on else "{site}：已關閉", site=key))
         self._refresh_site_cards()
+        self._refresh_total_hint()
         self._refresh_order()                   # 不重建設定頁的卡片，否則手上的開關會被換掉
+
+    def _refresh_total_hint(self) -> None:
+        """總共的比開著的網站還少：快的網站要等慢的讓出位子，先講清楚。"""
+        sites = sum(c.enabled and not c.page_interval for c in self.registry.all_sites())
+        put(self.total_hint, "比開著的網站少，快的網站可能要等慢的抓完才輪得到。" if self.dl.total < sites
+            else "有空位時，先給正在抓最少的網站，所以會優先同時抓不同的網站。")
+
+    def _set_total(self, n: int) -> None:
+        self.dl.set_total(n)
+        self._settings["total_comics"] = self.dl.total
+        self._save_settings()
+        self._refresh_total_hint()
+        self._log(tr("全部網站加起來，同時下載 {n} 部", n=self.dl.total))
+
+    def _set_level(self, on: bool) -> None:
+        self.dl.level = on                      # 下一話開始生效
+        self._settings["level_sites"] = on
+        self._save_settings()
 
     def _set_speed(self, key: str, **change) -> None:
         sp = replace(self.dl.speed_of(key), **change)
@@ -280,6 +316,7 @@ class SettingsPages:
     def _refresh_sites(self) -> None:
         self._refresh_site_cards()
         self._refresh_order()
+        self._refresh_total_hint()
         self._refresh_speed_cards()
 
     def _refresh_site_cards(self) -> None:

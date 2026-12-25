@@ -22,12 +22,13 @@ from core import chapter_store
 from core.download_manager import TaskState
 from core.i18n import tr
 from core.parser_engine import can_search
+from core.planner import Load, estimate, share
 from core.shelf import record_id
 from core.sources import Offer, SourceScanner, Wanted, behind, choose, split_move
 from core.updates import _key
 from gui import lang, theme
 from gui.search_page import short_name
-from gui.widgets import ElidedLabel, button, choices, label, put
+from gui.widgets import ElidedLabel, button, choices, label, put, restyle
 
 WAIT, SILENT = "wait", "silent"         # 這一格還沒掃到／網站沒回應
 STOP_WAIT = 20                          # 換網站前，等正在抓的任務停下來，最多等幾秒
@@ -45,6 +46,7 @@ class Row:
     pick: str = ""                      # 要用哪個網站
     best: str = ""                      # 建議用哪個
     touched: bool = False               # 使用者自己選過了，之後掃到別的也不要改
+    plan: str = "best"                  # 沒有自己選的話照什麼決定："best" 建議的、"spread" 分流
 
 
 class ApplyThread(QThread):
@@ -116,6 +118,10 @@ class _Cells(QStyledItemDelegate):
             p.setPen(ink2)
             p.drawText(QRect(r.left(), y + h1 + gap, r.width(), h2), align | Qt.AlignVCenter,
                        p.fontMetrics().elidedText(sub, Qt.ElideRight, r.width()))
+
+
+def _minutes(seconds: float) -> int:
+    return max(1, round(seconds / 60))
 
 
 class SourceTable(QTableWidget):
@@ -192,7 +198,7 @@ class RescanDialog(QDialog):
         self.sites = [c for c in win.registry.all_sites() if c.enabled and (
             can_search(c) or any(r.get("site_key") == c.key for r in recs))]
         self.rows = [Row(r, r["title"], win._folder_of(r), self._key_of(r), win._bookmarked(r.get("url", "")), bool(r.get("pin")),
-                         pick=self._key_of(r)) for r in recs]
+                         pick=self._key_of(r), plan="spread" if win._settings.get("source_plan") == "spread" else "best") for r in recs]
         self._by_id = {record_id(row.rec): i for i, row in enumerate(self.rows)}
         self._urls = {_key(r["url"]): record_id(r) for r in win.shelf.all() if r.get("url")}
         self._show = "all"
@@ -224,7 +230,11 @@ class RescanDialog(QDialog):
         bulk.setSpacing(6)
         bulk.addWidget(label("整批選", "muted"))
         bulk.addSpacing(4)
-        bulk.addWidget(button("建議的", lambda: self._bulk("best"), name="soft"))
+        self.plan_btns = {"best": button("建議的", lambda: self._bulk("best"), tip="先看誰有最新話，再照你排的網站順序"),
+                          "spread": button("分流", lambda: self._bulk("spread"),
+                                           tip="一樣新的網站一起分擔還沒抓完的話，快的網站多抓一點；已經抓完的不換")}
+        for b in self.plan_btns.values():
+            bulk.addWidget(b)
         for c in self.sites:
             b = button("", lambda k=c.key: self._bulk(k))
             b.setText(short_name(c))
@@ -250,8 +260,12 @@ class RescanDialog(QDialog):
         v.addLayout(checks)
 
         foot = QHBoxLayout()
-        self.hint = ElidedLabel("", "muted")
-        foot.addWidget(self.hint, 1)
+        self.load, self.hint = ElidedLabel("", "muted"), ElidedLabel("", "muted")
+        words = QVBoxLayout()
+        words.setSpacing(2)
+        words.addWidget(self.load)
+        words.addWidget(self.hint)
+        foot.addLayout(words, 1)
         foot.addWidget(button("取消", self.reject))
         self.ok_btn = button("換上", self.accept, name="primary")
         self.ok_btn.setDefault(True)
@@ -335,8 +349,62 @@ class RescanDialog(QDialog):
         # 現在用的網站沒回應：不知道它是不是比較新，先不要建議換掉
         best = None if row.offers.get(row.key) == SILENT else choose(usable)[0]
         row.best = best.cfg.key if best else ""
-        if not row.touched:
+        if not row.touched and row.plan == "best":
             row.pick = row.key if row.pinned or not row.best else row.best
+
+    def _spread(self) -> None:
+        """
+        分流：還沒抓完的，在一樣新的網站之間照速度分。每一頁要等很久的網站不參加。
+        已經抓完的不換，除非現在的網站話比較舊。使用者指定過的都不動。
+        """
+        rows = [r for r in self.rows if r.plan == "spread" and not r.touched]
+        for r in rows:
+            r.pick = r.key
+        slow = {c.key for c in self.slow_sites}
+        loads = []
+        for r in rows:
+            if r.pinned or r.offers.get(r.key) == SILENT:
+                continue
+            good = [o for o in self._usable(r) if o.sure]
+            newest = [o.cfg.key for o in good if not behind(o, good)]
+            options = tuple(k for k in newest if k not in slow)
+            if options and (left := sum(t.left for t in self._tasks_of(r))):
+                loads.append((r, Load(record_id(r.rec), left, options, r.key)))
+            elif r.best and r.key not in newest:
+                r.pick = r.best
+        if not loads:
+            return
+        mine = {id(t) for r, _ in loads for t in self._tasks_of(r)}
+        fixed = [(k, n) for t, k, n in self._queue_after() if id(t) not in mine]
+        lanes = self._lanes({k for k, _ in fixed} | {k for _, x in loads for k in x.options})
+        where = share([x for _, x in loads], fixed, lanes, self.win.dl.total)
+        for r, x in loads:
+            r.pick = where[x.id]
+            if self._taken(r, r.offers[r.pick]):        # 書架上簡繁各一部，剛好分到同一個網頁
+                r.pick = r.key
+
+    # ---------- 還沒抓完的 ----------
+    def _queue_after(self, change: bool = True) -> list[tuple]:
+        """換好之後 [(任務, 在哪個網站抓, 還有幾話)]，照排隊順序。change=False 是不換的話。"""
+        site = {id(t): r.pick for r in self._changes() for t in self._tasks_of(r)} if change else {}
+        return [(t, site.get(id(t), t.cfg.key), t.left) for t in self.win.dl.tasks if t.left]
+
+    def _lanes(self, keys) -> dict:
+        return {k: self.win.dl.lane_of(k) for k in keys}
+
+    def _show_load(self) -> None:
+        after, before = ([(k, n) for _, k, n in self._queue_after(change)] for change in (True, False))
+        if not after:
+            put(self.load, "")
+            return
+        count: dict[str, int] = {}
+        for k, n in after:
+            count[k] = count.get(k, 0) + n
+        names = {c.key: short_name(c) for c in self.win.registry.all_sites()}
+        parts = [tr("{site} {n} 話", site=names.get(k, k), n=count[k]) for k in sorted(count, key=lambda k: -count[k])]
+        now, then = (_minutes(estimate(q, self._lanes({k for k, _ in q}), self.win.dl.total)) for q in (after, before))
+        put(self.load, "還沒抓完的：{parts}，大約 {n} 分鐘" if now == then else "還沒抓完的：{parts}，大約 {n} 分鐘（不換約 {old} 分鐘）",
+            parts=parts, n=now, **({} if now == then else {"old": then}))
 
     # ---------- 畫面上的字 ----------
     def _words(self, i: int) -> tuple[str, str]:
@@ -370,7 +438,8 @@ class RescanDialog(QDialog):
         elif short:
             sub = tr("少 {n} 話", n=short)
         else:
-            warn, sub = False, tr("建議") if row.best == cfg.key else ""
+            warn, sub = False, tr("建議") if row.best == cfg.key else tr("分流") if (
+                row.pick == cfg.key != row.key and row.plan == "spread" and not row.touched) else ""
         return top, sub, warn, "picked" if row.pick == cfg.key else "can"
 
     def _changes(self) -> list[Row]:
@@ -386,10 +455,16 @@ class RescanDialog(QDialog):
         else:
             put(self.where, "掃完了，共 {total} 部", total=len(self.rows))
         self.again_btn.setVisible(not self._scanners)
+        self._spread()
+        self._show_load()
+        plans = {r.plan for r in self.rows if not r.touched}
+        for name, b in self.plan_btns.items():
+            restyle(b, "soft" if name in plans else "")
         changes = self._changes()
         n = len(changes)
         put(self.ok_btn, "換上 {n} 部" if n else "換上", **({"n": n} if n else {}))
         self.ok_btn.setEnabled(n > 0 and self._applier is None)
+        self.load.setVisible(bool(self.load.full()))
         waiting = sum(bool(self._tasks_of(r)) for r in changes)
         if self._applier is not None:
             put(self.hint, "正在換…")
@@ -421,12 +496,15 @@ class RescanDialog(QDialog):
 
     def _bulk(self, what: str) -> None:
         """整批選，只動目前列出來的。選某個網站時，對不齊的、比現在用的還舊的不選，免得一次換掉反而少了話。"""
+        if what in self.plan_btns:
+            self.win._settings["source_plan"] = what        # 下次打開先照這個
+            self.win._save_settings()
         for i, row in enumerate(self.rows):
             if self.table.isRowHidden(i):
                 continue
-            if what == "best":
-                row.pick = row.key if row.pinned or not row.best else row.best
-                row.touched = False
+            if what in self.plan_btns:
+                row.touched, row.plan = False, what
+                self._suggest(row)
                 continue
             if not what:
                 row.pick, row.touched = row.key, True
@@ -451,7 +529,7 @@ class RescanDialog(QDialog):
         links, moves = [], []
         for r in changes:
             offer = r.offers[r.pick]
-            self.picked.append((r.rec, offer, r.pick != r.best))
+            self.picked.append((r.rec, offer, r.touched and r.pick != r.best))      # 分流分到的不算使用者指定
             links += [(folder, ch.url) for folder, ch in offer.pairs]
             for t in self._tasks_of(r):
                 going = t._submitted

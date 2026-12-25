@@ -40,6 +40,8 @@ Click **Rescan sources** on the **Shelf** or **Bookmarks** page. MangaGet looks 
 
 - **How it suggests**: First by who has the latest chapters (one chapter behind doesn't count), then by your site order. It only suggests a site when at least 90% of the chapters on your disk match.
 - **How to choose**: Click a cell to use that site. To change many at once, use **Select for all**. For example, **DM5** selects DM5 wherever it can be used. Manga that don't match, or are further behind there than on the current site, are left alone.
+- **Balanced**: Shares unfinished downloads among the sites that are up to date. It goes by speed rather than an equal split, so a slow site doesn't hold everything up. Finished manga stay where they are unless their site has fallen behind. Sites you picked yourself don't change, and CopyManga doesn't take part.
+- **See how long it takes**: The bottom left shows how many chapters each site has to go and about how many minutes that takes, with and without the changes. It is an estimate based on recent downloads on your computer.
 - **Nothing changes until you click Use**: Your images are not touched, and **Undo** reverses all of it.
 - **Queued downloads move too**: The remaining chapters come from the new site. Chapters the new site doesn't have stay on the old one.
 - **Your choices are remembered**: A site you picked yourself won't be suggested away next time.
@@ -51,7 +53,13 @@ MangaGet cannot tell you about new chapters for manga saved with other tools, be
 
 In **Settings**, use the arrows under **Site order**. When several sites have the same manga, the search shows one cover, such as "DM5 (3 sites)". Opening it picks a site for you, and the manga page says why. To choose one yourself, right-click the cover. Manga already on your shelf keep their site.
 
-Different sites download at the same time. Set how many manga each site downloads at once on its card below. DM5 starts with two, the others with one.
+## Manga at Once
+
+All of these are in **Settings**:
+
+- **For each site**: On the site's card. The default is one, to go easy on the sites.
+- **All sites together**: The default is three. When there is room, the site with the fewest downloads goes first, so you usually get three manga from three different sites. If you lower it, downloads that are already running finish first.
+- **Slow down fast sites to finish together**: On by default. You have to wait for the slowest site anyway, so faster ones rest a few seconds longer after each chapter, 5 at most, and finish at about the same time. Turn it off if you're in a hurry to read something.
 
 ## Reading Summaries
 

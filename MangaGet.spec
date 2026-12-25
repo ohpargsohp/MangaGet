@@ -52,6 +52,7 @@ core_imports = [
     "core.search",
     "core.shelf",
     "core.site_registry",
+    "core.planner",
     "core.sources",
     "core.task_store",
     "core.trash",

@@ -509,12 +509,32 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
         "When several sites have the same manga, the higher one is used, unless it is behind. Then the one with the latest chapters is used.",
     "網站順序：{names}": "Site order: {names}",
     "同時下載幾部": "Manga at once",
-    "不同網站會同時下載，互不影響。同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。「同時抓圖」是整個網站合計，不管同時下載幾部。":
-        "Different sites download at the same time without slowing each other down. More at once and shorter rests are faster, "
+    "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。「同時抓圖」是整個網站合計，不管同時下載幾部。":
+        "More at once and shorter rests are faster, "
         "but put more load on the site and make a temporary block more likely. Images at once is the total for the site, however many manga are downloading.",
     "{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒":
         "{site}: {comics} manga at once, {images} images at once, {lookups} lookups at once, {rest}s rest per chapter",
-    "等 {site} 前面的抓完，共 {total} 話": "{site} · {total} chapters",
+    "{site}，等前面的抓完，共 {total} 話": "{site} · {total} chapters",
+
+    # ---- v26 分流、總共幾部、放慢快的網站 ----
+    "一次下載幾部": "Manga at once",
+    "全部網站加起來": "All sites together",
+    "有空位時，先給正在抓最少的網站，所以會優先同時抓不同的網站。":
+        "When there is room, the site with the fewest downloads goes first, so different sites download together.",
+    "比開著的網站少，快的網站可能要等慢的抓完才輪得到。":
+        "This is fewer than the sites you have on, so a fast site may have to wait for a slow one to finish.",
+    "放慢快的網站，一起抓完": "Slow down fast sites to finish together",
+    "快的網站會多休息幾秒（最多 {n} 秒），跟最慢的差不多時間抓完，對網站比較溫和。":
+        "Fast sites rest a little longer, up to {n} seconds per chapter, and finish at about the same time as the slowest. This is gentler on the sites.",
+    "全部網站加起來，同時下載 {n} 部": "All sites together: {n} manga at once",
+    "配合比較慢的網站，休息 {n} 秒": "Resting {n}s to match slower sites",
+    "分流": "Balanced",
+    "先看誰有最新話，再照你排的網站順序": "Whoever has the latest chapters, then your site order",
+    "一樣新的網站一起分擔還沒抓完的話，快的網站多抓一點；已經抓完的不換":
+        "Shares unfinished downloads among the sites that are up to date. Faster sites get more. Finished manga stay where they are.",
+    "{site} {n} 話": "{site} {n}",
+    "還沒抓完的：{parts}，大約 {n} 分鐘": "Chapters to go: {parts}. About {n} min",
+    "還沒抓完的：{parts}，大約 {n} 分鐘（不換約 {old} 分鐘）": "Chapters to go: {parts}. About {n} min, or {old} without changes",
     "找到改名前的 MangaKit：\n{path}\n\n要把書架、書籤和設定複製過來嗎？舊的資料夾不會動，漫畫也留在原本的地方。":
         "MangaKit is now MangaGet. An older copy was found:\n{path}\n\nCopy its shelf, bookmarks, and settings here? "
         "The old folder is not changed, and your manga stays where it is.",

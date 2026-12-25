@@ -669,8 +669,9 @@ class ShelfPage:
             backs.append(self._set_source(rec, {"url": offer.url, "cfg": offer.cfg, "chapters": offer.chapters, "pairs": offer.pairs},
                                           follow, pin))
         moved = [(old, self._split_task(old, offer, new, left), going) for old, offer, new, left, going in plans]
-        for old, new, going in moved:
-            self.dl.swap_in(old, new, going)
+        with self.dl.batch():
+            for old, new, going in moved:
+                self.dl.swap_in(old, new, going)
         self.updates.save()
         # 找過了、網站也都回答了，卻沒有選的：不要一直提醒（之後還是可以在封面按右鍵找）
         skipped = list(self._settings.get("match_skipped", []))
@@ -678,8 +679,9 @@ class ShelfPage:
             self._skip_matching([r for r in self._siteless() if record_id(r) in looked])
 
         def undo() -> None:
-            for old, new, going in reversed(moved):
-                self.dl.swap_back(old, new, going)
+            with self.dl.batch():
+                for old, new, going in reversed(moved):
+                    self.dl.swap_back(old, new, going)
             for back in reversed(backs):
                 back()
             self._settings["match_skipped"] = skipped

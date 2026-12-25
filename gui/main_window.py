@@ -21,6 +21,7 @@ from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import LANGUAGES, language, tr
 from core.json_store import JsonListStore
 from core.parser_engine import reading_order
+from core.planner import Pace
 from core.shelf import Shelf, record_id
 from core.site_registry import SiteRegistry
 from core.sources import SourceBook
@@ -119,6 +120,10 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self._setup_intros()
         # v12-v13 只有一個全域張數：當作各站的起始值，之後各站分開調整
         self.dl.default_speed = SiteSpeed(images=self._settings.get("image_workers", 4)).clamped()
+        self.dl.pace = Pace(base_dir / "cache" / "pace.json")
+        if isinstance(total := self._settings.get("total_comics"), int):
+            self.dl.set_total(total)
+        self.dl.level = bool(self._settings.get("level_sites", True))
         for key, sp in self._settings.get("site_speed", {}).items():
             self.dl.site_speed[key] = replace(self.dl.speed_of(key), **{     # v24 以前沒有 comics，用這個網站的預設
                 k: sp[k] for k in ("comics", "images", "lookups", "rest") if k in sp}).clamped()
@@ -766,8 +771,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
             put(self.resume_label, "{n} 部還沒抓完", n=n)
 
     def _on_resume(self) -> None:
-        for t in list(self._interrupted):
-            self.dl.start_task(t)
+        with self.dl.batch():
+            for t in list(self._interrupted):
+                self.dl.start_task(t)
         self._refresh_tasks()
         self._go(PAGE_TASKS)
 
@@ -1045,11 +1051,12 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
             self._refresh_bookmarks()
 
     def _grab(self, jobs: list[tuple]) -> None:
-        for title, chapters, url, cfg, folder in jobs:
-            self.updates.seen(url, self.updates.new(url))
-            if self._settings.get("oldest_first", True):
-                chapters = reading_order(chapters)
-            self._enqueue(cfg, self._new_record(title, url, cfg), chapters, folder)
+        with self.dl.batch():
+            for title, chapters, url, cfg, folder in jobs:
+                self.updates.seen(url, self.updates.new(url))
+                if self._settings.get("oldest_first", True):
+                    chapters = reading_order(chapters)
+                self._enqueue(cfg, self._new_record(title, url, cfg), chapters, folder)
         self.updates.save()
         self._refresh_lists()
         self._go(PAGE_TASKS)

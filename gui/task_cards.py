@@ -167,7 +167,7 @@ class RowCard(TaskCard):
     def refresh(self) -> None:
         t = self.task
         if self.group == "wait":
-            text = tr("等 {site} 前面的抓完，共 {total} 話" if t._submitted else "尚未開始，共 {total} 話",
+            text = tr("{site}，等前面的抓完，共 {total} 話" if t._submitted else "尚未開始，共 {total} 話",
                       site=short_name(t.cfg), total=t.total_chapters)
             status, tone, act = "", "", "停止" if t._submitted else "開始"
         else:

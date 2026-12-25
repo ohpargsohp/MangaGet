@@ -159,7 +159,7 @@ class ScheduleTest(TwoSites):
 
     def test_old_settings_get_the_default_seats(self):
         w = self.w
-        self.assertEqual((w.dl.speed_of("fake").comics, w.dl.speed_of("dm5").comics), (1, 2))
+        self.assertEqual((w.dl.speed_of("fake").comics, w.dl.speed_of("dm5").comics), (1, 1))
         self.assertEqual(SiteSpeed(comics=99).clamped().comics, 4)
 
 
@@ -402,6 +402,5 @@ class MovingTest(Case):
         self.assertEqual(moving.find_old(inside), self.old)
 
 
-del TwoSites
 if __name__ == "__main__":
     unittest.main()

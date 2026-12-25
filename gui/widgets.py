@@ -77,6 +77,14 @@ def set_look(widget, name: str, value: str) -> None:
         widget.style().polish(widget)
 
 
+def restyle(widget, name: str) -> None:
+    """換成另一種樣式（objectName），例如把選中的按鈕換成 "soft"。"""
+    if widget.objectName() != name:
+        widget.setObjectName(name)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+
 def tray(*widgets, name: str = "tray") -> QFrame:
     """把幾個相關的小按鈕放進同一個底色的托盤裡。"""
     f = QFrame()
