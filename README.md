@@ -2,7 +2,11 @@
 
 ### Searches four sites, downloads from several at once, and checks every page.
 
-Type a title and click Download. MangaGet finds the site with the latest chapters, shares the work among several sites, and fills in any page that's missing.
+- **Balanced downloads**: Three sites work for you at once, and faster ones do more
+- **Always the latest**: Type a title, and MangaGet compares four sites and uses one with the latest chapters
+- **Missing pages fixed**: Every page is checked, and only missing ones are downloaded again
+- **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf
+- **New chapter alerts**: New chapters show up on the cover, and one click gets them all
 
 **Free. No ads. No sign-up. Just unzip and go.**
 
@@ -10,25 +14,33 @@ Type a title and click Download. MangaGet finds the site with the latest chapter
 
 [User Guide](docs/GUIDE.md)　·　[What's New](https://github.com/ohpargsohp/MangaGet/releases)　·　[繁體中文](README-TW.md)
 
-![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.png)
+---
 
-<sub>The titles and covers in the picture are made up. The app comes in English and Traditional Chinese. The manga itself is in Chinese.</sub>
+## Balanced: Stop Waiting on One Site
+
+When everything is queued on one site, you wait for one manga after another. Click **Balanced**, and MangaGet shares the work among three sites and tells you about how long it will take.
+
+![The Rescan sources window: 1, see the latest chapter on each site; 2, click Balanced; 3, the bottom left shows how many chapters each site gets and about how many minutes that takes](docs/balanced-en.png)
+
+- **Only sites that are up to date**: A site that has fallen behind gets nothing, so you don't lose chapters.
+- **Shared by speed, not equally**: Otherwise the fast site finishes early and you still wait for the slowest.
+- **Easy on the sites**: Fast sites slow down a little, and everyone finishes together.
+
+**A real queue**: For the author's 709 chapters, the estimate dropped from 69 minutes to **28**.
+
+**How to use it**: Click **Rescan sources** on the **Shelf**, then **Balanced**, then **Use**.
+
+<sub>Times are estimated from speeds measured on the author's computer. Yours depend on your network and how busy the sites are. DM5 uses Simplified Chinese, so a manga that moves there continues in Simplified.</sub>
 
 ---
 
-## Why MangaGet
+## What It Looks Like
 
-| | What you get |
-| :--- | :--- |
-| **Fast** | Three sites download for you at once, and faster ones do more. For the same 709 chapters, the estimate drops from 69 minutes to 28<sup>\*</sup> |
-| **Complete** | Every page is checked, and only missing ones are downloaded again. Close it halfway and carry on later |
-| **Up to date** | It picks the site with the latest chapters. New ones show up on the cover, and one click gets them all |
-| **No dead ends** | If a site goes down, continue on another without starting over, for one manga or your whole shelf |
-| **Easy to find** | Search by title in Simplified or Traditional Chinese. Your manga becomes a shelf of covers, with summaries |
+![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.png)
 
-<sub>\* Estimated from speeds measured on the author's computer. Nearly everything was queued on one site, then shared among three with **Balanced**. Your time depends on your network and how busy the sites are.</sub>
+Your manga becomes a shelf of covers. Point at one to read what it's about. Manga you saved with other tools can go on the shelf too, and your files stay where they are.
 
-Manga you saved with other tools can go on the shelf too. Your files stay where they are.
+<sub>The titles and covers in the pictures are made up. The app comes in English and Traditional Chinese. The manga itself is in Chinese.</sub>
 
 ---
 
