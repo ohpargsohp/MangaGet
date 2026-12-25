@@ -76,7 +76,19 @@ def _unique(pairs) -> dict:
     return {k: i for k, i in out.items() if i is not None}
 
 
-def newest_number(titles: list[str]) -> float:
-    """最新到第幾話（只看正篇），看不出來回 -1。"""
+def _numbers(titles: list[str]) -> list[float]:
     keys = map(chapter_key, titles)
-    return max((k[2] for k in keys if len(k) == 4 and k[0] == "" and k[1] == "话"), default=-1.0)
+    return [k[2] for k in keys if len(k) == 4 and k[0] == "" and k[1] == "话"]
+
+
+def newest_number(titles: list[str], limit: float = float("inf")) -> float:
+    """最新到第幾話（只看正篇，超過 limit 的不算），看不出來回 -1。"""
+    return max((n for n in _numbers(titles) if n <= limit), default=-1.0)
+
+
+def site_newest(titles: list[str]) -> float:
+    """網站的整份章節清單最新到第幾話。網站會打錯字：前一話是第 329 話，不可能突然跳到「第12319話」。"""
+    numbers = sorted(set(_numbers(titles)))
+    while len(numbers) > 1 and numbers[-1] >= 1000 and numbers[-1] > 5 * numbers[-2]:
+        numbers.pop()
+    return numbers[-1] if numbers else -1.0

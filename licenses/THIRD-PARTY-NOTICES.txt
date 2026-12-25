@@ -1,7 +1,7 @@
-Third-party software bundled with MangaKit
+Third-party software bundled with MangaGet
 ==========================================
 
-MangaKit itself is released under the MIT License (see LICENSE.txt).
+MangaGet itself is released under the MIT License (see LICENSE.txt).
 The packages below keep their own licenses. License files shipped with
 each package are in the folders next to this file.
 

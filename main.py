@@ -1,5 +1,5 @@
 """
-main.py — MangaKit 進入點
+main.py — MangaGet 進入點
 
 免安裝設計：所有可寫資料（sites/ 設定、下載檔）都放在 exe 同目錄，
 不寫入使用者 AppData，符合「一包帶著走」的 portable 需求。
@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-# 註：PyInstaller 的動態 plugin 相依已移交 MangaKit.spec 於建置期掃描注入
+# 註：PyInstaller 的動態 plugin 相依已移交 MangaGet.spec 於建置期掃描注入
 # （hiddenimports），本檔不再需要任何 import 錨點。建置期關注點歸建置設定檔。
 
 
@@ -101,16 +101,11 @@ def main() -> int:
     sys.path.insert(0, str(base_dir))
 
     # 最先初始化檔案日誌與全域例外攔截，確保之後任何錯誤都留得下證據
+    from core import moving
     from core.applog import init_logging, install_qt_message_handler
+    moving.rename_logs(base_dir)
     logger = init_logging(base_dir)
     install_qt_message_handler()   # Qt 自己的警告也寫進 log（windowed 模式沒有主控台）
-
-    # 首次啟動：把打包內的預設設定種到 exe 旁邊（可編輯、可持久）
-    seed_portable_data(base_dir, resource_dir)
-
-    # 讓解析引擎優先從 exe 旁邊的 plugins/ 載入外掛（使用者可自行新增，免重打包）
-    from core import parser_engine
-    parser_engine.set_plugin_dir(base_dir / "plugins")
 
     from PySide6.QtWidgets import QApplication
     from gui.main_window import MainWindow
@@ -122,17 +117,29 @@ def main() -> int:
     if sys.platform == "win32":     # 讓工作列用我們的圖示，而不是 Python 的
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MangaKit.App")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MangaGet.App")
         except Exception:  # noqa: BLE001
             pass
     from core.one_copy import OneCopy
     only = OneCopy(base_dir)
     if not only.take():
-        logger.info("這個資料夾的 MangaKit 已經開著，不再開第二個")
+        logger.info("這個資料夾的 MangaGet 已經開著，不再開第二個")
         if not only.show_other():
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.information(None, "MangaKit", only.message())
+            QMessageBox.information(None, "MangaGet", only.message())
         return 0
+    if getattr(sys, "frozen", False) and moving.drop_old_exe(base_dir):
+        logger.info("已收掉改名前的 %s", moving.OLD_EXE)
+    from gui.upgrade import offer_old_data
+    offer_old_data(base_dir, logger)
+
+    # 首次啟動：把打包內的預設設定種到 exe 旁邊（可編輯、可持久）
+    seed_portable_data(base_dir, resource_dir)
+
+    # 讓解析引擎優先從 exe 旁邊的 plugins/ 載入外掛（使用者可自行新增，免重打包）
+    from core import parser_engine
+    parser_engine.set_plugin_dir(base_dir / "plugins")
+
     window = MainWindow(base_dir)
     window.show()
     try:

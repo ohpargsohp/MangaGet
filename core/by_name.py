@@ -1,5 +1,5 @@
 """
-by_name.py — 在背景一部一部問各個網站（抓說明、幫書架找網站共用）
+by_name.py — 在背景一部一部問各個網站（抓說明、掃描來源共用）
 
 用名稱找一定要名稱完全一樣（不分簡繁、空白、標點）才算，寧可說找不到，也不要認錯。
 """
@@ -13,7 +13,7 @@ from PySide6.QtCore import QThread
 
 from .http_gateway import WAIT_QUIETLY, Cancelled, HttpGateway, HttpPolicy
 from .i18n import tr
-from .parser_engine import SearchHit, can_search, is_simplified
+from .parser_engine import SearchHit, can_search
 from .search import alikeness, ask_site
 
 PAUSE = 1.5                 # 兩部之間休息幾秒
@@ -27,8 +27,7 @@ class SiteAsker(QThread):
         super().__init__()
         self.pause = PAUSE if pause is None else pause
         self.cancel = threading.Event()
-        # 不用等的先問；繁體的比簡體的先問
-        self.sites = sorted((c for c in sites if can_search(c)), key=lambda c: (c.page_interval or 0, is_simplified(c)))
+        self.sites = [c for c in sites if can_search(c)]        # 照給的順序問
         self.policy, self.log, self.gate_of = replace(policy, timeout=15.0, max_retry=2), logger, gate_of
         self._gws: dict[str, HttpGateway] = {}
         self._fails: dict[str, int] = {}

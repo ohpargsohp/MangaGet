@@ -38,7 +38,7 @@ def main() -> int:
     registry.load()
 
     print("=" * 50)
-    print(" MangaKit 冒煙測試")
+    print(" MangaGet 冒煙測試")
     print(f" UA: {gw.policy.user_agent}")
     print(f" 已載入站台: {[c.key for c in registry.all_sites()]}")
     print("=" * 50)

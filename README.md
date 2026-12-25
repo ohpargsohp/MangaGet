@@ -1,14 +1,14 @@
-# MangaKit
+# MangaGet
 
 ### Save the manga you love to your own computer, and read it even when you're offline.
 
-MangaKit is a manga downloader for Windows. Type a title, pick your chapters, and click Download. It does the rest and saves everything neatly, one folder per chapter.
+MangaGet is a manga downloader for Windows. Type a title, pick your chapters, and click Download. It does the rest and saves everything neatly, one folder per chapter.
 
 **Free. No ads. No sign-up. Just unzip and go.**
 
-### [⬇️ Download for Windows](https://github.com/ohpargsohp/MangaKit/releases/latest)
+### [⬇️ Download for Windows](https://github.com/ohpargsohp/MangaGet/releases/latest)
 
-[User Guide](docs/GUIDE.md)　·　[What's New](https://github.com/ohpargsohp/MangaKit/releases)　·　[繁體中文](README-TW.md)
+[User Guide](docs/GUIDE.md)　·　[What's New](https://github.com/ohpargsohp/MangaGet/releases)　·　[繁體中文](README-TW.md)
 
 ![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.png)
 
@@ -18,11 +18,12 @@ MangaKit is a manga downloader for Windows. Type a title, pick your chapters, an
 
 ## Sound Familiar?
 
-| You may have run into this | With MangaKit |
+| You may have run into this | With MangaGet |
 | :--- | :--- |
 | You know the title, but not where to find it | Type the title and it **searches four sites at once**, in Simplified or Traditional Chinese |
 | You reach the best part, and pages are missing | **Every page is checked**, and only the missing ones are downloaded again |
-| The site goes down halfway through a series | **Continue on another site** without starting over |
+| Every site is faster, slower, or further behind than the next | **It picks the best one for you**: the latest chapters first, then the order you set |
+| The site goes down halfway through a series | **Continue on another site** without starting over, for one manga or your whole shelf |
 | You keep checking for new chapters by hand | **New chapters show up on the cover**, and one click gets them all |
 | You have so many manga that you forget which is which | See them all as **covers on a shelf**, and point at one to read what it's about |
 | You have to leave in the middle of a download | **Just close it.** Next time, one click picks up where it stopped |
@@ -33,8 +34,8 @@ Manga you saved with other tools can go on the shelf too. Your files stay where 
 
 ## Get Started in Three Steps
 
-1. **[Download](https://github.com/ohpargsohp/MangaKit/releases/latest)** the latest `MangaKit-v…-windows-x64.zip` and unzip it anywhere you like, even on a USB stick.
-2. Double-click `MangaKit.exe`. If a blue warning appears the first time, click **More info → Run anyway**.
+1. **[Download](https://github.com/ohpargsohp/MangaGet/releases/latest)** the latest `MangaGet-v…-windows-x64.zip` and unzip it anywhere you like, even on a USB stick.
+2. Double-click `MangaGet.exe`. If a blue warning appears the first time, click **More info → Run anyway**.
 3. Type a manga title and click **Search**. Double-click a cover, pick your chapters, and click **Download**.
 
 > The blue warning appears because this app has no paid Windows certificate. It does not mean a virus was found. Avoid unzipping into `C:\Program Files`, because apps can't save their settings there.
@@ -50,7 +51,7 @@ Manga you saved with other tools can go on the shelf too. Your files stay where 
 | [Mangabz](https://mangabz.com/) | Traditional | |
 | [CopyManga 拷貝漫畫](https://www.2026copy.com/) | Mixed | Slower, because the site asks for at least 10 seconds between chapters |
 
-All four were tested with real downloads in December 2026. If a site changes its pages, downloads from it may stop working until MangaKit is updated.
+All four were tested with real downloads in December 2026. If a site changes its pages, downloads from it may stop working until MangaGet is updated.
 
 ---
 
@@ -63,19 +64,22 @@ Not yet. Manga is saved as ordinary images, so click **Open folder** and use any
 No. It needs a 64-bit PC with Windows 10 or later.
 
 **How do I update?**<br>
-A reminder appears on the left when a new version is out. Close MangaKit and copy the new files over the old ones. Your shelf and settings are kept.
+A reminder appears on the left when a new version is out. Close MangaGet and copy the new files over the old ones. Your shelf and settings are kept.
 
 **Does it collect my data?**<br>
-No. There is no account, and your shelf and history stay on your computer. MangaKit connects only to the manga sites, and asks GitHub at most once a day whether there is a new version. You can turn that off.
+No. There is no account, and your shelf and history stay on your computer. MangaGet connects only to the manga sites, and asks GitHub at most once a day whether there is a new version. You can turn that off.
 
 **Downloads keep failing. What now?**<br>
 The site is probably busy, or thinks you are going too fast. Take a break, then click **Get missing pages**. There is more help in the [User Guide](docs/GUIDE.md#troubleshooting).
+
+**Is this the same app as MangaKit?**<br>
+Yes. It has been called MangaGet since v25. Copy the new version over your old folder. If you use a new folder instead, it offers to copy your old data the first time you open it.
 
 ---
 
 ## Before You Use It
 
-Please keep what you download to yourself, and follow each site's rules. If there is an official release of something you love, support it. MangaKit is a personal, independent project with no connection to these sites.
+Please keep what you download to yourself, and follow each site's rules. If there is an official release of something you love, support it. MangaGet is a personal, independent project with no connection to these sites.
 
 ---
 
@@ -84,11 +88,11 @@ Please keep what you download to yourself, and follow each site's rules. If ther
 
 <br>
 
-MangaKit is written in Python with PySide6 and needs Python 3.10 or later.
+MangaGet is written in Python with PySide6 and needs Python 3.10 or later.
 
 ```
-git clone https://github.com/ohpargsohp/MangaKit.git
-cd MangaKit
+git clone https://github.com/ohpargsohp/MangaGet.git
+cd MangaGet
 pip install -r requirements.txt
 python main.py
 ```
@@ -98,11 +102,11 @@ python main.py
 | Add a site (simple ones need no code) | [User Guide: Adding a Site](docs/GUIDE.md#adding-a-site) |
 | See how it works inside | [Developer Guide](docs/DEVELOPMENT-TW.md) (Traditional Chinese) |
 | Run the tests (they use a fake site, never a real one) | `python -m tests` |
-| Build the app yourself | Run `pip install pyinstaller`, then `build.bat`. The result is in `dist\MangaKit\` |
+| Build the app yourself | Run `pip install pyinstaller`, then `build.bat`. The result is in `dist\MangaGet\` |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-en-dark.svg">
-  <img src="docs/architecture-en.svg" alt="MangaKit architecture: a manga URL or a bookmark check goes through Parse, Download, and Verify; missing pages go back to Download" width="960">
+  <img src="docs/architecture-en.svg" alt="MangaGet architecture: a manga URL or a bookmark check goes through Parse, Download, and Verify; missing pages go back to Download" width="960">
 </picture>
 
 </details>

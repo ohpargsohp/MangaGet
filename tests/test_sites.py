@@ -325,7 +325,7 @@ class IntroFinderTest(IntroCase):
     def test_quiet_sites_and_traditional_first(self):
         def site(key, **kw):
             return SiteConfig.from_dict(key, {"name": key, "image_plugin": "fakeplug", **kw})
-        with mock.patch("core.by_name.is_simplified", lambda c: c.key == "simp"):
+        with mock.patch("core.intros.is_simplified", lambda c: c.key == "simp"):
             f = IntroFinder([], [site("slow", page_interval=10), site("simp"), site("trad")], HttpPolicy(), None)
         self.assertEqual([c.key for c in f.sites], ["trad", "simp", "slow"])
 

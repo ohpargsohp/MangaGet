@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWidget,
 )
 
-from core.download_manager import MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST
+from core.download_manager import MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST
 from core.i18n import tr
 from core.parser_engine import has_parallel_lookup
 from core.site_registry import SiteConfig
@@ -87,7 +87,6 @@ class SettingsPages:
         row("下載位置", self.settings_root_label,
             button("開啟", lambda: self._open_folder(self.download_root)),
             button("變更", self._on_change_root))
-        row("同時下載幾部漫畫", "建議 1–3。", stepper(self._concurrent, self._set_concurrent))
         row("下載順序", "一次選很多話時，先抓哪邊。從第 1 話開始的話，抓到一半就能先看。",
             choices(((True, "從第 1 話"), (False, "從最新的")),
                     bool(self._settings.get("oldest_first", True)), self._set_oldest_first))
@@ -96,18 +95,30 @@ class SettingsPages:
         row("外觀", "晚上用深色比較不刺眼。",
             choices((("system", "跟隨系統"), ("light", "淺色"), ("dark", "深色")),
                     self._settings.get("theme", "system"), self._set_theme))
-        row("自動檢查 MangaKit 新版", "每天最多問 GitHub 一次。有新版只會提醒，不會自己下載。",
-            Toggle(bool(self._settings.get("version_check", True)), self._set_version_check, "自動檢查 MangaKit 新版"))
+        row("自動檢查 MangaGet 新版", "每天最多問 GitHub 一次。有新版只會提醒，不會自己下載。",
+            Toggle(bool(self._settings.get("version_check", True)), self._set_version_check, "自動檢查 MangaGet 新版"))
         self.version_hint = _note("")
         self.version_btn = button("", self._on_version_clicked)
         row("版本", self.version_hint, self.version_btn, last=True)
 
         v.addSpacing(16)
+        v.addWidget(label("先用哪個網站", "h3"))
+        v.addSpacing(4)
+        v.addWidget(_note("好幾個網站都有同一部時，用排在前面的。但前面的網站話比較舊的話，會改用有最新話的那個。"))
+        v.addSpacing(12)
+        order = QFrame()
+        order.setObjectName("card")
+        self.order_rows = QVBoxLayout(order)
+        self.order_rows.setContentsMargins(18, 8, 10, 8)
+        self.order_rows.setSpacing(0)
+        v.addWidget(order)
+
+        v.addSpacing(22)
         v.addWidget(label("各網站的開關與速度", "h3"))
         v.addSpacing(4)
         v.addWidget(_note(
-            "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。"
-            "數字是整個網站合計，不管同時下載幾部。"))
+            "不同網站會同時下載，互不影響。同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。"
+            "「同時抓圖」是整個網站合計，不管同時下載幾部。"))
         v.addSpacing(12)
         self.speed_grid = QGridLayout()
         self.speed_grid.setSpacing(14)
@@ -122,6 +133,40 @@ class SettingsPages:
         _clear(self.speed_grid)
         for i, cfg in enumerate(self.registry.all_sites()):
             self.speed_grid.addWidget(self._speed_card(cfg), i // 2, i % 2, Qt.AlignTop)
+
+    def _refresh_order(self) -> None:
+        _clear(self.order_rows)
+        sites = self.registry.all_sites()
+        for i, cfg in enumerate(sites):
+            w = QWidget()
+            w.setObjectName(f"order_{cfg.key}")
+            h = QHBoxLayout(w)
+            h.setContentsMargins(0, 5, 0, 5)
+            h.setSpacing(4)
+            n = label("", "h2")
+            n.setText(str(i + 1))
+            n.setFixedWidth(26)
+            h.addWidget(n)
+            h.addWidget(ElidedLabel(cfg.name, "h2"), 1)
+            if not cfg.enabled:
+                h.addWidget(label("已關閉", "pill"), 0, Qt.AlignVCenter)
+                h.addSpacing(6)
+            for icon, tip, delta, can in (("up", "上移", -1, i > 0), ("down", "下移", 1, i < len(sites) - 1)):
+                b = button("", lambda k=cfg.key, d=delta: self._move_site(k, d), icon=icon, name="flat", tip=tip)
+                keep = b.sizePolicy()
+                keep.setRetainSizeWhenHidden(True)      # 最上面的不能再上移：藏起來，但位置留著才會對齊
+                b.setSizePolicy(keep)
+                h.addWidget(b)
+                if not can:
+                    b.hide()
+            self.order_rows.addWidget(w)
+
+    def _move_site(self, key: str, delta: int) -> None:
+        self.registry.move(key, delta)
+        self._settings["site_order"] = self.registry.order
+        self._save_settings()
+        self._log(tr("網站順序：{names}", names=[c.name for c in self.registry.all_sites()]))
+        QTimer.singleShot(0, self._refresh_sites)           # 等這個按鈕的事件跑完再換掉它
 
     def _speed_card(self, cfg: SiteConfig) -> QFrame:
         c = QFrame()
@@ -145,9 +190,10 @@ class SettingsPages:
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(8)
         sp = self.dl.speed_of(cfg.key)
-        fields = [("同時抓圖", "images", 1, MAX_IMAGE_WORKERS), ("每話休息（秒）", "rest", 0, MAX_REST)]
+        fields = [("同時下載幾部", "comics", 1, MAX_COMICS), ("同時抓圖", "images", 1, MAX_IMAGE_WORKERS),
+                  ("每話休息（秒）", "rest", 0, MAX_REST)]
         if has_parallel_lookup(cfg):
-            fields.insert(0, ("同時查網址", "lookups", 1, MAX_LOOKUP_WORKERS))
+            fields.insert(1, ("同時查網址", "lookups", 1, MAX_LOOKUP_WORKERS))
         for text, field, low, high in fields:
             h = QHBoxLayout()
             h.addWidget(label(text), 1)
@@ -171,21 +217,15 @@ class SettingsPages:
         except OSError as exc:
             self._log(tr("[警告] 儲存設定失敗: {reason}", reason=exc))
         self._log(tr("{site}：已開啟" if on else "{site}：已關閉", site=key))
-        self._refresh_site_cards()              # 不重建設定頁的卡片，否則手上的開關會被換掉
-
-    def _set_concurrent(self, n: int) -> None:
-        self._concurrent = n
-        self.dl.set_max_concurrent(n)
-        self._settings["max_concurrent"] = n
-        self._save_settings()
-        self._log(tr("同時下載 {n} 部漫畫", n=n))
+        self._refresh_site_cards()
+        self._refresh_order()                   # 不重建設定頁的卡片，否則手上的開關會被換掉
 
     def _set_speed(self, key: str, **change) -> None:
         sp = replace(self.dl.speed_of(key), **change)
-        self.dl.site_speed[key] = sp        # 下一話開始生效
+        self.dl.set_speed(key, sp)
         self._settings.setdefault("site_speed", {})[key] = asdict(sp)
         self._save_settings()
-        self._log(tr("{site}：同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒",
+        self._log(tr("{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒",
                      site=key, **asdict(sp)))
 
     def _set_oldest_first(self, on: bool) -> None:
@@ -239,6 +279,7 @@ class SettingsPages:
 
     def _refresh_sites(self) -> None:
         self._refresh_site_cards()
+        self._refresh_order()
         self._refresh_speed_cards()
 
     def _refresh_site_cards(self) -> None:

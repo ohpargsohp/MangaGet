@@ -1,4 +1,4 @@
-"""v24：一次幫書架找網站、抓全部新話，和換網站視窗關掉後不留下東西。"""
+"""重掃來源（v25）、抓全部新話（v24），和換網站視窗關掉後不留下東西。"""
 
 import sys
 import unittest
@@ -11,10 +11,9 @@ from tests.helper import JPG
 from tests.test_manage import ManageCase
 from core import chapter_store as cs
 from core.http_gateway import HttpPolicy
-from core.shelf import record_id
-from core.site_match import SiteMatcher
+from core.sources import SourceBook, SourceScanner, Wanted
 from core.updates import UpdateBook
-from gui.match_dialog import MatchDialog
+from gui.rescan_dialog import SILENT, RescanDialog
 from gui.shelf_page import GrabDialog
 from gui.source_dialog import SourceDialog
 
@@ -37,16 +36,18 @@ class BulkCase(ManageCase):
             (folder / c / "001.jpg").write_bytes(JPG)
         return folder
 
-    def match(self, *todo, taken=()):
+    def scan(self, title, folder, url="", book=None):
+        """問假網站一次，回傳（Offer 或 None, 網站有沒有回答）。"""
         w = self.w
-        m = SiteMatcher(todo, taken, [w.registry.sites["fake"]], HttpPolicy(backoff_base=0.01), w.dl.gate_of)
+        s = SourceScanner(w.registry.sites["fake"], [Wanted("d", title, folder, url)], book or SourceBook(self.dir / "s.json"),
+                          HttpPolicy(backoff_base=0.01), w.dl.gate_of)
         got = []
-        m.found.connect(got.append)
-        m.start()
-        self.pump(m.isFinished)
-        m.wait()
+        s.offered.connect(lambda *a: got.append(a))
+        s.start()
+        self.pump(s.isFinished)
+        s.wait()
         self.app.processEvents()
-        return got
+        return got[0][2:]
 
     def bookmarks(self):
         return [b["title"] for b in self.w.bookmarks.all()]
@@ -67,41 +68,42 @@ class LeftoverTest(BulkCase):
         self.assertEqual(errors, [])
 
 
-class SiteMatchTest(BulkCase):
+class ScanTest(BulkCase):
     def test_same_title_is_checked_against_the_chapters_on_disk(self):
         """兩部都叫這個名稱：選話數對得上的那一部。"""
         folder = self.on_disk("漫畫甲", "1話", "2話", "第005话")
         self.site.search = {"漫畫甲": [(1, "漫畫甲"), (2, "漫画甲"), (3, "漫畫甲外傳")]}
-        m, = self.match(("d", "漫畫甲", folder))
-        self.assertEqual((m.url, len(m.pairs), m.sure), (self.url(2), 3, True))
-        self.assertEqual({(f.name, c.title) for f, c in m.pairs}, {("1話", "第1話"), ("2話", "第2話"), ("第005话", "第5話")})
+        o, _ok = self.scan("漫畫甲", folder)
+        self.assertEqual((o.url, len(o.pairs), o.sure, o.latest), (self.url(2), 3, True, 5))
+        self.assertEqual({(f.name, c.title) for f, c in o.pairs}, {("1話", "第1話"), ("2話", "第2話"), ("第005话", "第5話")})
         self.assertFalse((folder / "1話" / cs.ORIGIN).exists(), "只看不寫")
 
-    def test_poor_match_is_listed_but_not_sure(self):
+    def test_poor_match_is_not_sure(self):
         folder = self.on_disk("漫畫甲", "第1話", "第9話", "第10話")
-        self.site.search = {"漫畫甲": [(1, "漫畫甲")]}
-        m, = self.match(("d", "漫畫甲", folder))
-        self.assertEqual((m.url, len(m.pairs), m.sure), (self.url(1), 1, False))
+        self.site.search = {"漫畫甲": [(1, "漫畫甲")], "漫畫乙": [(1, "漫畫乙")]}
+        self.assertFalse(self.scan("漫畫甲", folder)[0].sure)
         loose = self.on_disk("漫畫乙")
-        self.site.search = {"漫畫乙": [(1, "漫畫乙")]}
-        m, = self.match(("d", "漫畫乙", loose))
-        self.assertEqual((m.url, m.sure), (self.url(1), False), "沒有分話的資料夾沒辦法對照，不要自己決定")
-
-    def test_one_comic_is_not_given_to_two_folders(self):
-        a, b = self.on_disk("漫畫甲", "第1話"), self.on_disk("漫画甲", "第1話")
-        self.site.search = {"漫畫甲": [(1, "漫畫甲")], "漫画甲": [(1, "漫畫甲")]}
-        first, second = self.match(("a", "漫畫甲", a), ("b", "漫画甲", b))
-        self.assertEqual((first.url, second.cfg), (self.url(1), None))
-        m, = self.match(("a", "漫畫甲", a), taken=[self.url(1)])
-        self.assertIsNone(m.cfg, "書架上已經有的那一部也不能再配一次")
+        self.assertTrue(self.scan("漫畫乙", loose)[0].sure, "還沒抓過的，名稱一樣就算")
+        (loose / "001.jpg").write_bytes(JPG)
+        self.assertFalse(self.scan("漫畫乙", loose)[0].sure, "有圖卻沒有分話，沒辦法對照，不要自己決定")
 
     def test_silent_site_is_not_the_same_as_not_found(self):
-        folder = self.on_disk("漫畫甲", "第1話")
-        m, = self.match(("a", "漫畫甲", folder))
-        self.assertEqual((m.cfg, m.answered), (None, True))
+        folder, book = self.on_disk("漫畫甲", "第1話"), SourceBook(self.dir / "s.json")
         self.site.down = True
-        m, = self.match(("a", "漫畫甲", folder))
-        self.assertEqual((m.cfg, m.answered), (None, False))
+        self.assertEqual(self.scan("漫畫甲", folder, book=book), (None, False))
+        self.site.down = False
+        self.assertEqual(self.scan("漫畫甲", folder, book=book), (None, True), "沒回應的不能記成沒有")
+
+    def test_known_page_and_a_day_of_memory(self):
+        folder, book = self.on_disk("漫畫甲", "第1話"), SourceBook(self.dir / "s.json")
+        self.assertEqual(self.scan("改過的名稱", folder, self.url(2), book)[0].url, self.url(2), "知道主頁就不用再搜尋")
+        self.assertEqual(self.site.searched, [])
+        book.save()
+        before = self.site.requests
+        self.assertEqual(self.scan("改過的名稱", folder, book=SourceBook(self.dir / "s.json"))[0].latest, 5)
+        self.assertEqual(self.site.requests, before, "一天內不用再問")
+        with mock.patch("core.sources.time.time", lambda: 9e9):
+            self.assertIsNone(SourceBook(self.dir / "s.json").get(folder, "fake"))
 
 
 class MatchPageTest(BulkCase):
@@ -114,8 +116,7 @@ class MatchPageTest(BulkCase):
         self.w._add_folders([self.good, self.poor, self.none])
 
     def dialog(self):
-        w = self.w
-        d = MatchDialog(w, [(record_id(r), r["title"], w._folder_of(r)) for r in w._siteless()])
+        d = RescanDialog(self.w, self.w._siteless(), "幫書架找網站", follow=True)
         d.show()
         self.addCleanup(d.close)
         return d
@@ -123,7 +124,7 @@ class MatchPageTest(BulkCase):
     def accept(self, d):
         d.accept()
         self.pump(lambda: d.result() == QDialog.Accepted)
-        self.w._apply_matches(d.picked, d.follow.isChecked(), d.results)
+        self.w._apply_sources(d.picked, d.plans, d.follow.isChecked(), d.looked)
 
     def sites(self):
         return {r["title"]: r["url"] for r in self.w.shelf.all()}
@@ -134,10 +135,10 @@ class MatchPageTest(BulkCase):
         self.assertIn("3", w.match_label.full())
         before = {f: f.read_bytes() for f in (self.dir / "Comic").rglob("*.jpg")}
         d = self.dialog()
-        self.pump(lambda: not d._finding)
-        self.assertEqual(d.list.count(), 3)
-        self.assertEqual(d.list.possible(), 2, "沒找到的只列出來，不能打勾")
-        self.assertEqual([m.title for m in d.chosen()], ["漫畫甲"], "對得上九成以上的才先打勾")
+        self.pump(lambda: not d._scanners)
+        self.assertEqual({r.title: d._cell(i, 1)[1:3] for i, r in enumerate(d.rows)},
+                         {"漫畫甲": ("建議", False), "漫畫乙": ("對得上 1 / 3", True), "沒人知道的": ("", False)})
+        self.assertEqual([r.title for r in d._changes()], ["漫畫甲"], "對得上九成以上的才先選")
         self.accept(d)
         self.assertEqual(self.sites(), {"漫畫甲": self.url(2), "漫畫乙": "", "沒人知道的": ""})
         self.assertEqual(self.bookmarks(), ["漫畫甲"])
@@ -151,7 +152,7 @@ class MatchPageTest(BulkCase):
 
     def test_without_bookmarks(self):
         d = self.dialog()
-        self.pump(lambda: not d._finding)
+        self.pump(lambda: not d._scanners)
         d.follow.setChecked(False)
         self.accept(d)
         self.assertEqual((self.sites()["漫畫甲"], self.bookmarks()), (self.url(2), []))
@@ -159,7 +160,7 @@ class MatchPageTest(BulkCase):
     def test_matched_folders_are_recognised(self):
         w = self.w
         d = self.dialog()
-        self.pump(lambda: not d._finding)
+        self.pump(lambda: not d._scanners)
         self.accept(d)
         self.parse(2)
         self.assertEqual(w._current_title, "漫畫甲")
@@ -170,7 +171,7 @@ class MatchPageTest(BulkCase):
         w = self.w
         with mock.patch("core.by_name.PAUSE", 60):
             d = self.dialog()
-            self.pump(lambda: d.results)
+            self.pump(lambda: any(r.offers for r in d.rows))
             d.reject()
             self.assertEqual(set(self.sites().values()), {""})
             self.assertFalse(w.match_bar.isHidden(), "取消不算不用了")
@@ -180,7 +181,9 @@ class MatchPageTest(BulkCase):
     def test_use_what_is_found_before_the_rest(self):
         with mock.patch("core.by_name.PAUSE", 60):
             d = self.dialog()
-            self.pump(lambda: d.results)
+            self.pump(lambda: any(r.offers for r in d.rows))
+            if not d._changes():                    # 先問到的那部對不齊：自己選
+                d._choose(next(i for i, r in enumerate(d.rows) if r.offers), 1)
             self.accept(d)
         self.assertEqual(sum(bool(u) for u in self.sites().values()), 1)
         self.assertFalse(self.w.match_bar.isHidden(), "還沒找的那幾部，下次還會問")
@@ -197,8 +200,9 @@ class MatchPageTest(BulkCase):
     def test_silent_site_is_asked_again_next_time(self):
         self.site.down = True
         d = self.dialog()
-        self.pump(lambda: not d._finding)
-        self.w._apply_matches([], True, d.results)
+        self.pump(lambda: not d._scanners)
+        self.assertEqual({o for r in d.rows for o in r.offers.values()}, {SILENT})
+        self.w._apply_sources([], [], True, d.looked)
         self.assertFalse(self.w.match_bar.isHidden())
 
 

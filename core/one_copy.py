@@ -1,5 +1,5 @@
 """
-one_copy.py — 同一個資料夾同時只能開一個 MangaKit
+one_copy.py — 同一個資料夾同時只能開一個 MangaGet
 
 兩個一起開，後存檔的會蓋掉先存的，書籤、書架和設定就不見了。放在不同資料夾的兩份各管各的，不受影響。
 """
@@ -46,7 +46,7 @@ class OneCopy:
 
     @staticmethod
     def message() -> str:
-        return tr("MangaKit 已經開著了。")
+        return tr("MangaGet 已經開著了。")
 
     def show_other(self) -> bool:
         """把已經開著的那個視窗叫到最前面。只有 Windows 做得到。"""

@@ -23,6 +23,7 @@ from core.json_store import JsonListStore
 from core.parser_engine import reading_order
 from core.shelf import Shelf, record_id
 from core.site_registry import SiteRegistry
+from core.sources import SourceBook
 from core.updates import UpdateBook, UpdateChecker
 from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
 from gui import lang, theme
@@ -75,15 +76,18 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self._current_url = ""
         self._current_title = ""
         self._current_cfg = None
+        self._why: tuple[str, dict] | None = None
 
         # 語言要最先決定，後面載入站台時的日誌才會是對的語言
         self._settings_path = base_dir / "settings.json"
         self._settings = self._load_settings()
         lang.use(self._settings.get("language") or self._first_language())
-        lang.bind(self, "setWindowTitle", "MangaKit — 漫畫下載器")
+        lang.bind(self, "setWindowTitle", "MangaGet — 漫畫下載器")
 
         self.registry = SiteRegistry(base_dir / "sites", logger=self._log)
         self.registry.load()
+        if isinstance(order := self._settings.get("site_order"), list):
+            self.registry.order = [str(k) for k in order]
         self.gw = HttpGateway(HttpPolicy(), logger=self._log)
         self.dl = DownloadManager(self.gw)
         self.dl.page_interval = lambda key: float(getattr(self.registry.sites.get(key), "page_interval", 0) or 0)
@@ -100,6 +104,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self.bookmarks = JsonListStore(base_dir / "bookmarks.json", logger=self._log)
         self.shelf = Shelf(base_dir / "shelf.json", logger=self._log)
         self.updates = UpdateBook(base_dir / "updates.json", logger=self._log)
+        self.sources = SourceBook(base_dir / "cache" / "sources.json", logger=self._log)
         self._checker: UpdateChecker | None = None
         self.covers = CoverStore(base_dir / "cache" / "covers", self.gw, self.registry, self, self.dl.gate_of)
         self.covers.ready.connect(self._on_cover_ready)
@@ -112,13 +117,11 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         if self.shelf.first_time:                   # v21 以前書架是借用歷史，第一次用 v22 時搬過來
             self.shelf.move_in(self.history.all(), self.bookmarks.all(), self._folder_of)
         self._setup_intros()
-        self._concurrent = max(1, min(8, int(self._settings.get("max_concurrent", 2))))
-        self.dl.set_max_concurrent(self._concurrent)
         # v12-v13 只有一個全域張數：當作各站的起始值，之後各站分開調整
         self.dl.default_speed = SiteSpeed(images=self._settings.get("image_workers", 4)).clamped()
         for key, sp in self._settings.get("site_speed", {}).items():
-            self.dl.site_speed[key] = replace(self.dl.default_speed, **{
-                k: sp[k] for k in ("images", "lookups", "rest") if k in sp}).clamped()
+            self.dl.site_speed[key] = replace(self.dl.speed_of(key), **{     # v24 以前沒有 comics，用這個網站的預設
+                k: sp[k] for k in ("comics", "images", "lookups", "rest") if k in sp}).clamped()
         theme.apply(QApplication.instance(), self._settings.get("theme", "system"))
 
         # 上次沒下載完的任務：先放回清單，不自動開始
@@ -190,7 +193,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         logo.setPixmap(pm)
         brand.addSpacing(8)
         brand.addWidget(logo)
-        brand.addWidget(label("MangaKit", "brand"), 1)
+        brand.addWidget(label("MangaGet", "brand"), 1)
         v.addLayout(brand)
         v.addSpacing(16)
         self.nav = QButtonGroup(self)
@@ -262,7 +265,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self._version_failed = not latest
         if latest:                                  # 問不到就下次再問，保留原本知道的
             if latest > max(VERSION, self._settings.get("latest_version", 0)):
-                self._log(tr("MangaKit 有新版 v{n}", n=latest))
+                self._log(tr("MangaGet 有新版 v{n}", n=latest))
             self._settings.update(latest_version=latest, version_checked=time.time())
             self._save_settings()
 
@@ -283,7 +286,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         if busy:
             text = "目前是 v{n}。正在檢查…"
         elif newer:
-            text = "目前是 v{n}，最新是 v{latest}。關掉 MangaKit，把新版解壓縮蓋過去就好，書籤和設定都會留著。"
+            text = "目前是 v{n}，最新是 v{latest}。關掉 MangaGet，把新版解壓縮蓋過去就好，書籤和設定都會留著。"
         elif getattr(self, "_version_failed", False):
             text = "目前是 v{n}。這次問不到 GitHub，晚點再試。"
         elif latest:
@@ -455,15 +458,15 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         elif text:
             self._search(text)
 
-    def _parse_url(self, url: str) -> None:
+    def _parse_url(self, url: str, others=()) -> None:
+        """others 是其他網站上同名的這一部，一起讀，由規則挑一個。"""
         # 上一次解析還沒跑完就蓋掉 self._parse_thread，舊 QThread 會在執行中被銷毀，
         # Qt 直接 abort。所以解析中拒絕重入，並把按鈕反灰。
         if self._parse_thread is not None and self._parse_thread.isRunning():
             self._log(tr("上一次解析還在進行中，請等它完成再試"))
             return
-        self._pending_url = url
         self._log(tr("開始解析: {url}", url=url))
-        t = ParseThread(self.gw, self.registry, url, self.dl.gate_of)
+        t = ParseThread(self.gw, self.registry, url, self.dl.gate_of, others)
         # 一律接到 bound method + QueuedConnection（不用 lambda）：保證槽在主執行緒跑
         t.done.connect(self._on_parsed, Qt.QueuedConnection)
         t.failed.connect(self._on_parse_failed, Qt.QueuedConnection)
@@ -487,7 +490,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self._refresh_go()
 
     def _on_parsed(self, result, cfg):
-        self._current_url = self._pending_url
+        self._current_url, self._why = self._parse_thread.url, self._parse_thread.why
         self._current_cfg = cfg
         # 在書架上的用書架的名稱：那就是資料夾名，換過網站後新網站寫的名稱可能不一樣
         self._current_title = (self.shelf.get(self._current_url) or {}).get("title") or result.comic_title or "untitled"
@@ -550,7 +553,10 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
             it.setToolTip(ch.title + tr({"done": "　已下載", "some": "　有檔案，尚未核對是否齊全"}.get(s, "")))
             done += s == "done"
             some += s == "some"
-        self.info_label.setText(tr("{site}，共 {total} 話", site=self._current_cfg.name, total=len(items)))
+        info = tr("{site}，共 {total} 話", site=self._current_cfg.name, total=len(items))
+        if self._why:                               # 好幾個網站都有時，說明為什麼用這個
+            info += " · " + tr(self._why[0], **self._why[1])
+        self.info_label.setText(info)
         left = len(items) - done
         text = tr("全部 {n} 話都抓好了", n=done) if not left else tr("已抓 {done} 話，還有 {left} 話", done=done, left=left)
         if some:
@@ -917,16 +923,12 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self.bookmarks_wall = self._wall(
             "還沒有書籤。\n讀取漫畫後按「加入書籤」，有新的一話就會在這裡標出來。",
             lambda rec: [("移除書籤", self._on_bookmark_delete), ("換網站追…", lambda: self._switch_source(rec))])
-        self.remove_btn = button("移除書籤", self._on_bookmark_delete, name="text")
+        self.scan_btn = button("重掃來源", lambda: self._rescan([self.shelf.get(b["url"]) or b for b in self.bookmarks.all()]),
+                               name="text")
         self.check_btn = button("檢查更新", self._on_check_clicked)
         self.grab_btn = button("抓全部新話", self._on_grab_new, name="primary")
         page, self.bookmark_hint = self._build_wall_page(
-            "書籤", self.bookmarks_wall, self.remove_btn, self.check_btn, self.grab_btn)
-
-        def sync():
-            self.remove_btn.setEnabled(self.bookmarks_wall.current() is not None)
-        self.bookmarks_wall.itemSelectionChanged.connect(sync)
-        sync()
+            "書籤", self.bookmarks_wall, self.scan_btn, self.check_btn, self.grab_btn)
         return page
 
     def _refresh_bookmarks(self):
@@ -960,6 +962,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
             text += tr("　{time} 檢查過", time=time.strftime("%m-%d %H:%M", time.localtime(last)))
         self.bookmark_hint.set_full(text)
         self.grab_btn.setEnabled(n > 0)
+        self.scan_btn.setEnabled(bool(records))
         put(self.check_btn, "停止檢查" if busy else "檢查更新")
         self.check_btn.setEnabled(not self._checker.cancel.is_set() if busy else bool(records))
         if hasattr(self, "nav"):

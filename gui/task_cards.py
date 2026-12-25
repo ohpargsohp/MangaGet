@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabe
 
 from core.download_manager import DownloadTask, TaskState
 from core.i18n import tr
+from gui.search_page import short_name
 from gui.widgets import ElidedLabel, button, label, put, set_look
 
 
@@ -56,6 +57,10 @@ class BigCard(TaskCard):
         head = QHBoxLayout()
         head.setSpacing(4)
         head.addWidget(ElidedLabel(self.task.title, "bigTitle"), 1)
+        site = label("", "pill")
+        site.setText(short_name(self.task.cfg))         # 好幾個網站會一起抓，要看得出各自在抓誰
+        head.addWidget(site, 0, Qt.AlignVCenter)
+        head.addSpacing(4)
         head.addWidget(self._folder())
         head.addWidget(button("停止", lambda: self.toggle.emit(self.task)))
         self.number = label("", "bigNumber")
@@ -162,7 +167,8 @@ class RowCard(TaskCard):
     def refresh(self) -> None:
         t = self.task
         if self.group == "wait":
-            text = tr("等前面的任務完成，共 {total} 話" if t._submitted else "尚未開始，共 {total} 話", total=t.total_chapters)
+            text = tr("等 {site} 前面的抓完，共 {total} 話" if t._submitted else "尚未開始，共 {total} 話",
+                      site=short_name(t.cfg), total=t.total_chapters)
             status, tone, act = "", "", "停止" if t._submitted else "開始"
         else:
             text = t.text()

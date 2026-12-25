@@ -30,8 +30,8 @@ jobs:
       - run: python tools/release.py
       - uses: actions/upload-artifact@v7
         with:
-          name: MangaKit-windows-x64
-          path: dist/MangaKit-*.zip*
+          name: MangaGet-windows-x64
+          path: dist/MangaGet-*.zip*
           if-no-files-found: error
 
   draft:
@@ -43,8 +43,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: MangaKit-windows-x64
-      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "MangaKit $TAG" --generate-notes MangaKit-*.zip
+          name: MangaGet-windows-x64
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "MangaGet $TAG" --generate-notes MangaGet-*.zip
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}

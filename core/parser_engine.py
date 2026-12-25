@@ -170,7 +170,7 @@ def search_site(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
 def get_chapter_downloader(cfg: SiteConfig):
     """
     若站台 plugin 提供 download_chapter（整話委派給外部下載器的通用機制），
-    回傳該函式；否則回傳 None（走 MangaKit 自己的逐圖下載）。
+    回傳該函式；否則回傳 None（走 MangaGet 自己的逐圖下載）。
     這是一個通用委派點，任何需要把整話交給外部後端處理的 plugin 都能用。
     """
     if cfg.image_plugin:

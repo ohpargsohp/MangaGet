@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 366" width="960" height="366" role="img" aria-label="MangaKit 架構：解析漫畫網址、下載圖片、逐張核對" font-family="'Segoe UI','Microsoft JhengHei UI','PingFang TC','Noto Sans CJK TC','Noto Sans TC',Helvetica,Arial,sans-serif">
-<title>MangaKit 架構：解析漫畫網址、下載圖片、逐張核對</title><defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 366" width="960" height="366" role="img" aria-label="MangaGet 架構：解析漫畫網址、下載圖片、逐張核對" font-family="'Segoe UI','Microsoft JhengHei UI','PingFang TC','Noto Sans CJK TC','Noto Sans TC',Helvetica,Arial,sans-serif">
+<title>MangaGet 架構：解析漫畫網址、下載圖片、逐張核對</title><defs>
 <marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
 <marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#1b7047" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
 </defs>

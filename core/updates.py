@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import QThread, Signal
 
 from . import safe_json
-from .chapters import newest_number
+from .chapters import newest_number, site_newest
 from .http_gateway import Cancelled, HttpGateway, HttpPolicy
 from .i18n import tr
 from .parser_engine import Chapter, parse_chapter_list
@@ -111,8 +111,9 @@ class UpdateBook:
 
     def follow(self, url: str, chapters: list[Chapter], have: list[str]) -> None:
         """開始追一部已經有一些話的漫畫：have 是已經有的話名，比最新的那一話還後面的才算新。"""
-        reached = newest_number(have)
-        fresh = [c for c in chapters if reached >= 0 and newest_number([c.title]) > reached]
+        top = site_newest([c.title for c in chapters])
+        reached = newest_number(have, top)
+        fresh = [c for c in chapters if reached >= 0 and reached < newest_number([c.title]) <= top]
         self.seen(url, [c for c in chapters if c not in fresh])
         self.record(url, chapters)
 

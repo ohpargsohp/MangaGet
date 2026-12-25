@@ -13,7 +13,7 @@ from unittest import mock
 from tests.helper import JPG, ROOT, Case
 from tests.test_search import SearchCase
 from core import chapter_store as cs, task_store
-from core.chapters import chapter_key, match, newest_number
+from core.chapters import chapter_key, match, newest_number, site_newest
 from core.one_copy import OneCopy
 from core.parser_engine import Chapter
 from core.shelf import Shelf
@@ -52,6 +52,11 @@ class MatchTest(unittest.TestCase):
     def test_newest(self):
         self.assertEqual(newest_number(["第1卷", "第72话", "外传：第99话", "第73話", "特别篇2"]), 73)
         self.assertEqual(newest_number(["序章"]), -1)
+
+    def test_site_typo_is_not_the_newest(self):
+        self.assertEqual(site_newest(["第12319話", "第329話", "第328話"]), 329)
+        self.assertEqual(site_newest(["第1186話", "第1185話", "第1話"]), 1186)
+        self.assertEqual(site_newest(["序章"]), -1)
 
 
 class FolderTest(Case):
@@ -112,7 +117,7 @@ class TrashTest(Case):
         root = self.dir / "Comic"
         comic = root / "甲"
         comic.mkdir(parents=True)
-        app = root / "MangaKit"
+        app = root / "MangaGet"
         app.mkdir()
         keep = [root, app]
         self.assertFalse(why_not(comic, keep))
@@ -163,6 +168,11 @@ class ShelfStoreTest(Case):
 
 
 class MoveUpdatesTest(Case):
+    def test_site_typo_does_not_hide_new_chapters(self):
+        book = UpdateBook(self.dir / "typo.json")
+        book.follow("a", [Chapter(t, f"/{t}") for t in ("第12319話", "第330話", "第329話")], ["第12319話", "第329話"])
+        self.assertEqual([c.title for c in book.new("a")], ["第330話"])
+
     def test_only_later_chapters_are_new_after_a_switch(self):
         b = UpdateBook(self.dir / "u.json")
         b.seen("old", [Chapter(f"第{n}话", f"https://a/{n}") for n in (3, 2, 1)])

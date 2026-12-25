@@ -14,6 +14,7 @@ from core.download_manager import TaskState
 from core.i18n import tr
 from core.lang_en import ENGLISH
 from core.parser_engine import Chapter
+from gui.parse_thread import ParseThread
 
 CJK = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]")
 FILES = [p for d in ("core", "gui", "plugins") for p in sorted((ROOT / d).glob("*.py"))
@@ -137,7 +138,7 @@ class SwitchTest(Case):
         self.pump(lambda: w.saved.get(self.dir / "x"))      # 話數是背景數的，等它數完再比文字
         w._refresh_lists()
         cfg = w.registry.sites["fake"]
-        w._pending_url = f"{url}/m/7"
+        w._parse_thread = ParseThread(w.gw, w.registry, f"{url}/m/7", w.dl.gate_of)
         w._on_parsed(ParseResult("Title 7", [new, old], {}), cfg)
         w.chapter_grid.item(0).setSelected(True)
         for state in TaskState:

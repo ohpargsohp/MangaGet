@@ -57,8 +57,12 @@ class SiteConfig:
         return cfg
 
 
+DEFAULT_ORDER = ["dm5", "8comic", "mangabz", "copymanga"]      # 還沒自己排過時，先用哪個網站
+
+
 class SiteRegistry:
     def __init__(self, sites_dir: Path, logger=None):
+        self.order: list[str] = list(DEFAULT_ORDER)     # 站台代號，前面的先用；沒列到的排最後
         self.sites_dir = Path(sites_dir)
         self.log = logger or (lambda m: None)
         self.sites: dict[str, SiteConfig] = {}
@@ -87,7 +91,17 @@ class SiteRegistry:
         return None
 
     def all_sites(self) -> list[SiteConfig]:
-        return list(self.sites.values())
+        """照使用者排的順序。"""
+        rank = {k: i for i, k in enumerate(self.order)}
+        return sorted(self.sites.values(), key=lambda c: rank.get(c.key, len(rank)))
+
+    def move(self, key: str, delta: int) -> None:
+        """跟前一個或後一個對調。"""
+        keys = [c.key for c in self.all_sites()]
+        i = keys.index(key)
+        j = max(0, min(len(keys) - 1, i + delta))
+        keys[i], keys[j] = keys[j], keys[i]
+        self.order = keys
 
     def save(self, cfg: SiteConfig) -> None:
         """把一個站台設定寫回檔案（供 GUI 的新增/編輯使用）。"""

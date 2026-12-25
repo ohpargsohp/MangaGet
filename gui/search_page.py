@@ -59,8 +59,8 @@ class SearchPage:
         head.addWidget(self.more_btn)
         head.addWidget(button("回到書架", self._leave_search, name="text"))
         v.addLayout(head)
-        self.result_wall = CoverWall(self.search_covers, "", folder=False)
-        self.result_wall.open_comic.connect(lambda rec: self._parse_url(rec["url"]))
+        self.result_wall = CoverWall(self.search_covers, "", self._hit_menu, folder=False)
+        self.result_wall.open_comic.connect(self._open_hit)
         # 只抓看得到的封面：捲到哪抓到哪，不要一搜就對網站要好幾十張圖
         self._cover_timer = QTimer(self, singleShot=True, interval=120)
         self._cover_timer.timeout.connect(self._want_result_covers)
@@ -102,10 +102,10 @@ class SearchPage:
         shown = found if self._show_all_hits else alike
 
         records = self.shelf.all()
-        self._shelf_urls = {_key(r["url"]) for r in records if r.get("url")}
+        self._shelf_urls = {_key(r["url"]): r["url"] for r in records if r.get("url")}
         self._shelf_titles = {fold(r.get("title", "")) for r in records} - {""}
-        self.result_wall.fill([{"title": f.hit.title, "url": f.hit.url, "cover": f.hit.cover, "info": f.hit.info,
-                                "site": short_name(f.site)} for f in shown],
+        groups = self._same_comic(shown)
+        self.result_wall.fill([self._hit_record(g) for g in groups],
                               lambda r: " · ".join(t for t in (r["site"], r["info"]) if t), self._shelf_badge)
         names = lambda keys: tr("、").join(short_name(s.sites[k]) for k in s.sites if k in keys)     # noqa: E731
         put(self.search_title, "「{text}」的搜尋結果", text=s.text)
@@ -113,7 +113,7 @@ class SearchPage:
         if s.waiting:
             parts.append(tr("正在搜尋 {sites}…", sites=names(s.waiting)))
         if found and not s.waiting:
-            parts.append(tr("找到 {n} 部，簡體和繁體都找過了", n=len(alike)))
+            parts.append(tr("找到 {n} 部，簡體和繁體都找過了", n=len(self._same_comic(alike))))
         parts += [tr("{site} 這次搜不到：{reason}", site=short_name(s.sites[k]), reason=r) for k, r in s.errors.items()]
         self.search_hint.set_full(" · ".join(parts))
         self.search_hint.setVisible(bool(parts))
@@ -127,9 +127,44 @@ class SearchPage:
             else "沒有找到。\n換短一點的名稱試試，或直接貼上漫畫網址。")
         self._cover_timer.start()
 
+    @staticmethod
+    def _same_comic(found: list) -> list[list]:
+        """不同網站上名稱一樣的合成一張封面，排前面的網站當代表。同一個網站有兩部同名的，各自一張。"""
+        groups: list[list] = []
+        for f in found:
+            for g in groups:
+                if fold(g[0].hit.title) == fold(f.hit.title) and all(o.site.key != f.site.key for o in g):
+                    g.append(f)
+                    break
+            else:
+                groups.append([f])
+        return groups
+
+    @staticmethod
+    def _hit_record(group: list) -> dict:
+        first = group[0]
+        site = short_name(first.site)
+        return {"title": first.hit.title, "url": first.hit.url, "info": first.hit.info,
+                "cover": next((f.hit.cover for f in group if f.hit.cover), ""),
+                "site": tr("{site} 等 {n} 站", site=site, n=len(group)) if len(group) > 1 else site,
+                "all": [(f.site.key, short_name(f.site), f.hit.url) for f in group]}
+
+    def _open_hit(self, rec: dict) -> None:
+        """打開搜尋結果。已經在書架上的，用書架上的那個網站；沒有的，好幾個網站都有時挑一個最適合的。"""
+        have = next((self._shelf_urls[_key(u)] for _k, _s, u in rec["all"] if _key(u) in self._shelf_urls), "")
+        # 規定要等很久的網站不一起問，不然每次打開都要等它
+        others = [] if have else [u for k, _s, u in rec["all"] if not (self.registry.sites.get(k) and self.registry.sites[k].page_interval)]
+        self._parse_url(have or (rec["url"] if rec["url"] in others or not others else others[0]), others)
+
+    def _hit_menu(self, rec: dict) -> list:
+        """想指定網站時：右鍵選。"""
+        if len(rec["all"]) < 2:
+            return []
+        return [(tr("用 {site} 打開", site=site), lambda u=url: self._parse_url(u)) for _k, site, url in rec["all"]]
+
     def _shelf_badge(self, rec: dict) -> str:
         """已經有的標出來，免得重複抓。同一部在另一個網站也有時，網址不同但名稱一樣。"""
-        if _key(rec["url"]) in self._shelf_urls:
+        if any(_key(u) in self._shelf_urls for _k, _s, u in rec["all"]):
             return tr("已在書架")
         return tr("書架有同名") if fold(rec["title"]) in self._shelf_titles else ""
 

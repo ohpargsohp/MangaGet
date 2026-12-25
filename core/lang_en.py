@@ -5,7 +5,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "；": "; ",
 
     # ---------- 側欄 ----------
-    "MangaKit — 漫畫下載器": "MangaKit — Manga Downloader",
+    "MangaGet — 漫畫下載器": "MangaGet — Manga Downloader",
     "下載": "Download",
     "下載任務": "Tasks",
     "歷史": "History",
@@ -45,7 +45,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "　已下載": " (downloaded)",
     "　有檔案，尚未核對是否齊全": " (has files, not checked yet)",
     "解析失敗": "Couldn't load this manga",
-    "讀不到這部漫畫的章節。\n\n{reason}": "MangaKit couldn't read the chapter list.\n\n{reason}",
+    "讀不到這部漫畫的章節。\n\n{reason}": "MangaGet couldn't read the chapter list.\n\n{reason}",
     "找不到能處理此網址的站台設定": "No site is set up for this URL",
     "未解析到章節。診斷: {debug}": "No chapters found. Details: {debug}",
     "還沒有資料夾": "No folder yet",
@@ -64,7 +64,6 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "/ {total} 話": "/ {total} chapters",
     "正在抓 {title}，第 {done} / {total} 張": "Getting {title}, page {done} of {total}",
     "正在抓 {title}，查詢圖片中": "Getting {title}, finding pages",
-    "等前面的任務完成，共 {total} 話": "Waiting for earlier tasks · {total} chapters",
     "尚未開始，共 {total} 話": "Not started · {total} chapters",
     "{n} 話都抓齊了": ("The chapter is complete", "All {n} chapters are complete"),
     "　已抓 {done} / {total} 話": " · {done} of {total} chapters downloaded",
@@ -81,7 +80,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "部分完成": "Partially done",
     "錯誤": "Error",
     "已停止": "Stopped",
-    "上次關閉程式時還沒下載完": "Still downloading when MangaKit was closed",
+    "上次關閉程式時還沒下載完": "Still downloading when MangaGet was closed",
     "使用者停止": "Stopped by you",
     "{n} 章未確認齊全，按「全部開始」可再補":
         ("{n} chapter isn't confirmed complete. Click Start all to try again.",
@@ -125,12 +124,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "下載位置": "Download folder",
     "開啟": "Open",
     "變更": "Change",
-    "同時下載幾部漫畫": "Manga at the same time",
-    "建議 1–3。": "1–3 works best.",
     "各網站的開關與速度": "Sites and speed",
-    "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。數字是整個網站合計，不管同時下載幾部。":
-        "More at once and shorter rests are faster, but they load the site more and can get you blocked for a while. "
-        "The numbers are totals for the whole site, however many manga are downloading.",
     "每話休息（秒）": "Rest per chapter (s)",
     "同時查網址": "Lookups at once",
     "同時抓圖": "Images at once",
@@ -138,7 +132,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "增加": "More",
     "自動檢查書籤更新": "Check bookmarks automatically",
     "打開程式時檢查，之後每 6 小時一次。關閉後仍可在書籤頁手動檢查。":
-        "Checks when MangaKit starts, then every 6 hours. You can always check from the Bookmarks page.",
+        "Checks when MangaGet starts, then every 6 hours. You can always check from the Bookmarks page.",
     "外觀": "Appearance",
     "晚上用深色比較不刺眼。": "Dark is easier on the eyes at night.",
     "跟隨系統": "System",
@@ -185,9 +179,6 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "《{title}》有 {n} 話新的: {names}":
         ("\"{title}\" has {n} new chapter: {names}", "\"{title}\" has {n} new chapters: {names}"),
     "已加入書籤: {title}": "Bookmarked: {title}",
-    "同時下載 {n} 部漫畫": "Downloading {n} manga at the same time",
-    "{site}：同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒":
-        "{site}: {images} images at once, {lookups} lookups at once, {rest}s rest per chapter",
     "已重新載入站台設定": "Sites reloaded",
     "[警告] 儲存設定失敗: {reason}": "[Warning] Couldn't save settings: {reason}",
     "[警告] 儲存任務清單失敗: {reason}": "[Warning] Couldn't save the task list: {reason}",
@@ -371,7 +362,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "還沒下載": "Not downloaded yet",
     "{date}　抓了 {n} 話": ("{date} · {n} ch.", "{date} · {n} ch."),
     "連續 {n} 次檢查失敗，可以換網站": "Failed {n} checks in a row. Try another site",
-    "MangaKit 已經開著了。": "MangaKit is already open.",
+    "MangaGet 已經開著了。": "MangaGet is already open.",
 
     # ---------- v21：搜尋 ----------
     "搜尋": "Search",
@@ -399,17 +390,17 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     # ---------- v20：新版、順序、硬碟上的話數 ----------
     "有新版 v{n}": "v{n} is available",
     "開啟下載頁面": "Open the download page",
-    "MangaKit 有新版 v{n}": "MangaKit v{n} is available",
+    "MangaGet 有新版 v{n}": "MangaGet v{n} is available",
     "版本": "Version",
     "目前是 v{n}。": "You have v{n}.",
     "目前是 v{n}。正在檢查…": "You have v{n}. Checking…",
     "目前是 v{n}，已經是最新版。": "You have v{n}, the latest version.",
-    "目前是 v{n}，最新是 v{latest}。關掉 MangaKit，把新版解壓縮蓋過去就好，書籤和設定都會留著。":
-        "You have v{n}. The latest is v{latest}. Close MangaKit and unzip it over this folder. Your bookmarks and settings stay.",
+    "目前是 v{n}，最新是 v{latest}。關掉 MangaGet，把新版解壓縮蓋過去就好，書籤和設定都會留著。":
+        "You have v{n}. The latest is v{latest}. Close MangaGet and unzip it over this folder. Your bookmarks and settings stay.",
     "目前是 v{n}。這次問不到 GitHub，晚點再試。": "You have v{n}. Couldn't reach GitHub. Try again later.",
     "下載新版": "Get the update",
     "檢查新版": "Check now",
-    "自動檢查 MangaKit 新版": "Check for MangaKit updates",
+    "自動檢查 MangaGet 新版": "Check for MangaGet updates",
     "每天最多問 GitHub 一次。有新版只會提醒，不會自己下載。":
         "Asks GitHub at most once a day. It only tells you, and never downloads by itself.",
     "下載順序": "Download order",
@@ -468,21 +459,68 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "幫它們找網站": "Find their sites",
     "不用了": "No thanks",
     "幫書架找網站": "Find Sites for Your Shelf",
-    "用名稱去各個網站找，再拿硬碟上的每一話對照。九成以上對得上的先幫你打勾。圖不會動，按「換上」之前也不會改任何東西。":
-        "Looks up each title, then compares the chapters with the ones on your disk. Manga with 90% or more matching are ticked. "
-        "Your images are not touched, and nothing changes until you click Use.",
     "換上": "Use",
     "換上 {n} 部": "Use {n}",
-    "同時加入書籤，有新的一話會提醒": "Also bookmark them, to be told about new chapters",
-    "正在找 {i} / {total}：《{title}》": "Looking up {i} / {total}: \"{title}\"",
-    "找完了，{n} 部找到，{none} 部沒有": "Done. {n} found, {none} not found",
-    "可以先換上已經找到的，其他的下次再找。": "You can use these now and look for the rest later.",
-    "各個網站都沒有名稱完全一樣的": "No site has this exact title",
-    "有網站沒有回應，晚點再試": "A site didn't respond. Try again later",
-    "{site}，硬碟上沒有分話的資料夾，沒辦法對照": "{site} · No chapter folders on disk to compare",
-    "{site}，硬碟上 {have} 話都對得上": "{site} · All {have} chapters on disk match",
-    "{site}，硬碟上 {have} 話，對得上 {n} 話": "{site} · {n} of {have} chapters on disk match",
-    "已幫 {n} 部找到網站": "Found sites for {n} manga",
+
+    # ---------- v25：重掃來源、網站順序 ----------
+    "重掃來源": "Rescan sources",
+    "去各個網站找每一部，先看誰有最新話，再照你排的網站順序建議。按「換上」之前不會改任何東西，圖也不會動。":
+        "Looks for each manga on every site, then suggests one: first by who has the latest chapters, then by your site order. "
+        "Nothing changes until you click Use, and your images are never touched.",
+    "全部重問一次": "Ask all sites again",
+    "一天內掃過的不會重問；按這裡就全部重問": "Results are kept for a day. Click to ask every site again",
+    "還沒加書籤的也加進書籤": "Also bookmark the ones that aren't yet",
+    "{site} 也全部掃（每一頁要等 {n} 秒）": "Scan all on {site} too ({n} seconds per page)",
+    "整批選": "Select for all",
+    "建議的": "Suggested",
+    "都不換": "Keep all",
+    "漫畫名稱": "Manga",
+    "有書籤的": "Bookmarked",
+    "要換的": "Changes",
+    "第 {n} 話": "Ch. {n}",
+    "{n} 話": ("{n} chapter", "{n} chapters"),
+    "建議": "Suggested",
+    "少 {n} 話": "{n} behind",
+    "對得上 {n} / {have}": "{n} / {have} match",
+    "沒辦法對照": "Can't compare",
+    "書架上已有": "On your shelf",
+    "沒有": "None",
+    "沒回應": "No answer",
+    "沒掃": "Not scanned",
+    "現在用 {site}": "Now on {site}",
+    "現在用 {site}，你指定的": "Now on {site}, your choice",
+    "還不知道是哪個網站": "Site unknown",
+    "正在掃 {i} / {total} 部": "Scanning {i} / {total}",
+    "正在掃比較慢的網站": "Scanning the slower sites",
+    "掃完了，共 {total} 部": "Done, {total} manga",
+    "正在換…": "Switching…",
+    "其中 {n} 部還沒抓完，剩下的話會改到新網站抓。":
+        ("{n} of them is still downloading. The rest of it will come from the new site.",
+         "{n} of them are still downloading. The rest will come from the new site."),
+    "可以先換上已經選好的，其他的下次再掃。": "You can use these now and scan the rest later.",
+    "已換好 {n} 部的來源": ("Switched {n} manga", "Switched {n} manga"),
+    "《{title}》剩下的 {n} 話改到 {site} 抓": "\"{title}\": the remaining {n} chapters will come from {site}",
+    "{site} 只到第 {n} 話": "{site} only goes up to chapter {n}",
+    "{n} 個網站都有，照你排的順序用這個": "On {n} sites. Picked by your site order",
+    "{site} 等 {n} 站": "{site} ({n} sites)",
+    "用 {site} 打開": "Open on {site}",
+    "先用哪個網站": "Site order",
+    "好幾個網站都有同一部時，用排在前面的。但前面的網站話比較舊的話，會改用有最新話的那個。":
+        "When several sites have the same manga, the higher one is used, unless it is behind. Then the one with the latest chapters is used.",
+    "網站順序：{names}": "Site order: {names}",
+    "同時下載幾部": "Manga at once",
+    "不同網站會同時下載，互不影響。同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。「同時抓圖」是整個網站合計，不管同時下載幾部。":
+        "Different sites download at the same time without slowing each other down. More at once and shorter rests are faster, "
+        "but put more load on the site and make a temporary block more likely. Images at once is the total for the site, however many manga are downloading.",
+    "{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒":
+        "{site}: {comics} manga at once, {images} images at once, {lookups} lookups at once, {rest}s rest per chapter",
+    "等 {site} 前面的抓完，共 {total} 話": "{site} · {total} chapters",
+    "找到改名前的 MangaKit：\n{path}\n\n要把書架、書籤和設定複製過來嗎？舊的資料夾不會動，漫畫也留在原本的地方。":
+        "MangaKit is now MangaGet. An older copy was found:\n{path}\n\nCopy its shelf, bookmarks, and settings here? "
+        "The old folder is not changed, and your manga stays where it is.",
+    "舊的 MangaKit 還開著，先把它關掉再按「重試」。": "The old MangaKit is still open. Close it, then click Retry.",
+    "有些檔案複製不過來。也可以自己把舊資料夾裡的 .json 檔複製過來。":
+        "Some files couldn't be copied. You can also copy the .json files from the old folder yourself.",
 
     # ---------- 抓全部新話 ----------
     "抓全部新話": "Get All New",

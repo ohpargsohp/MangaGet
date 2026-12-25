@@ -1,4 +1,4 @@
-# MangaKit 開發文件
+# MangaGet 開發文件
 
 > 給要改程式、加新網站，或想知道內部怎麼運作的人看。只想下載漫畫的話，看[首頁](../README-TW.md)和[使用說明](GUIDE-TW.md)就夠了。
 
@@ -39,7 +39,8 @@ python -m tests
 | `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
 | `tests/test_search.py` | 名稱搜尋：簡繁轉換、兩種寫法都問、排序、搜尋頁解析、畫面 |
 | `tests/test_manage.py` | 書架管理、換網站、整話換一站抓、只能開一個 |
-| `tests/test_bulk.py` | 一次幫書架找網站、抓全部新話 |
+| `tests/test_bulk.py` | 掃描一個網站、幫不知道網站的找、抓全部新話 |
+| `tests/test_sources.py` | 兩個網站時怎麼選、同時抓、重掃來源、排隊中的跟著換、改名升級 |
 | `tests/test_sites.py` | Mangabz、拷貝漫畫、每頁間隔、漫畫說明 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
@@ -63,13 +64,13 @@ Exit code 0=通過 1=失敗，可串進批次腳本。
 
 ## ⚠️ 外部熱插 plugin 的開發鐵律
 
-本工具支援把新寫的 `.py` 直接丟進 `dist\MangaKit\plugins\`、免重打包即生效。但這是 frozen Python 應用，有兩條不可逾越的物理邊界：
+本工具支援把新寫的 `.py` 直接丟進 `dist\MangaGet\plugins\`、免重打包即生效。但這是 frozen Python 應用，有兩條不可逾越的物理邊界：
 
-1. **相依天花板**：執行期熱插的 plugin **只能** import Python 標準庫、以及打包內已存在的函式庫（`requests`、`beautifulsoup4`、`PyYAML`、`core.*`）。引用任何未打包的第三方庫（如 `pycryptodome`、`lxml`），使用者執行時會直接 `ModuleNotFoundError`。若新 plugin 需要新的第三方庫，必須把該庫加進打包環境並重新建置（放進原始碼樹的 `plugins/` 後跑 `build.bat`，`MangaKit.spec` 會於建置期自動掃描收錄）。
+1. **相依天花板**：執行期熱插的 plugin **只能** import Python 標準庫、以及打包內已存在的函式庫（`requests`、`beautifulsoup4`、`PyYAML`、`core.*`）。引用任何未打包的第三方庫（如 `pycryptodome`、`lxml`），使用者執行時會直接 `ModuleNotFoundError`。若新 plugin 需要新的第三方庫，必須把該庫加進打包環境並重新建置（放進原始碼樹的 `plugins/` 後跑 `build.bat`，`MangaGet.spec` 會於建置期自動掃描收錄）。
 2. **併發模型**：plugin 一律維持同步阻塞式函式（在 worker 執行緒中被呼叫），**禁止**改寫為 `async/await`。若特定站台需要加速，由核心層以章內執行緒池實作安全並行，不動 plugin 介面。
 3. **plugin 裡絕對不要碰 GUI**：`resolve()` 跑在背景下載執行緒。要輸出訊息一律用 `gw.log(...)`，它已保證執行緒安全（訊息會排隊交給主執行緒顯示）。不要 import PySide6、不要彈視窗。
 
-建置相關：plugin 的 hiddenimports 由 `MangaKit.spec` 於建置期動態掃描產生（`_` 開頭檔案不收錄），`main.py` 與 `build.bat` 在新增 plugin 時**不需要**任何修改。
+建置相關：plugin 的 hiddenimports 由 `MangaGet.spec` 於建置期動態掃描產生（`_` 開頭檔案不收錄），`main.py` 與 `build.bat` 在新增 plugin 時**不需要**任何修改。
 
 ## 程式當掉時看哪裡
 
@@ -77,10 +78,10 @@ exe 旁邊有兩個日誌檔，回報問題時兩個都附上：
 
 | 檔案 | 記錄什麼 |
 |------|----------|
-| `mangakit.log` | 一般流程：解析、下載進度、重試、每章記憶體用量，以及 Qt 自己的警告（`[Qt]` 開頭） |
-| `mangakit_crash.log` | **C 層當機專用**。視窗無聲消失時，這裡會記下「當下每條執行緒正在跑哪一行程式」，通常一眼就能定位兇手 |
+| `mangaget.log` | 一般流程：解析、下載進度、重試、每章記憶體用量，以及 Qt 自己的警告（`[Qt]` 開頭） |
+| `mangaget_crash.log` | **C 層當機專用**。視窗無聲消失時，這裡會記下「當下每條執行緒正在跑哪一行程式」，通常一眼就能定位兇手 |
 
-`mangakit_crash.log` 每次啟動只會多一行「=== 啟動 時間 ===」；底下若接著出現 `Fatal Python error`，就是那次當機的現場。
+`mangaget_crash.log` 每次啟動只會多一行「=== 啟動 時間 ===」；底下若接著出現 `Fatal Python error`，就是那次當機的現場。
 
 ## 執行緒鐵律（v8 起）
 
@@ -96,11 +97,12 @@ v6 的「下載到一半視窗消失」正是因為第 2 條路當時沒有做�
 
 | 項目 | 範圍 | 預設 | 說明 |
 |------|------|------|------|
+| 同時下載幾部 | 1–4 | DM5 2，其他 1 | 各網站各算各的，會一起跑 |
 | 同時抓圖 | 1–16 | 4 | 整個網站合計同時下載幾張圖，不管同時下載幾部 |
 | 同時查網址 | 1–8 | 3 | 同上，只有要逐頁查網址的站（DM5 的老方法）才有 |
 | 每話休息 | 0–60 秒 | 2 | 下載完一話，休息多久再下載下一話；已下載過而跳過的話不用休息 |
 
-有失敗時會先逐一補做，並把這個任務之後的數量減半（404 除外，那是網站沒有這張圖）。`mangakit.log` 的「章節完成」會分別記錄查網址與下載各花幾秒。
+有失敗時會先逐一補做，並把這個任務之後的數量減半（404 除外，那是網站沒有這張圖）。`mangaget.log` 的「章節完成」會分別記錄查網址與下載各花幾秒。
 
 ## 對網站溫和（v18 起）
 
@@ -171,7 +173,7 @@ v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不
 - **畫面上的固定文字**：`label("設定")`、`button("下載", …)` 直接寫中文就好；之後要改字用 `put(元件, "…", n=3)`，不要用 `setText()`，切換語言時才會跟著變。
 - **任務說明**：用 `task.say("…", n=3)`，存的是原文，換語言或重開後都能重新翻譯。
 - **漫畫名、話名絕對不要翻譯**，它們會變成資料夾名稱。
-- 只寫進 `mangakit.log` 的診斷（`log.info(...)`）維持中文。
+- 只寫進 `mangaget.log` 的診斷（`log.info(...)`）維持中文。
 
 漏翻時 `tests/test_i18n.py` 會列出檔名和行號。plugin 可以 `from core.i18n import tr`；沒有對照的文字會原樣顯示，不會出錯。
 改了內建 plugin，記得把舊檔的 SHA-256（換行用 LF 算）加進 `main.py` 的 `_OLD_BUILTIN`，使用者蓋上新版時才會換新。
@@ -226,7 +228,7 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 |------|----------|
 | `core/__init__.py` | `VERSION`，發布新版時只改這裡 |
 | `core/version.py` | 每天最多問一次 GitHub 最新是第幾版 |
-| `MangaKit.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
+| `MangaGet.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
 | `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
 | `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release |
@@ -236,7 +238,7 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 `python -m tests` 會好幾組同時跑；只跑某些：`python -m tests test_bulk test_window`。
 `ruff.toml` 只開真的會出錯的規則：重複的名稱、沒用到的匯入、沒定義的變數。自己跑：`pip install ruff`，再 `ruff check .`。
 
-打包後少了某個檔案時，先看 `MangaKit.spec` 是不是把它拿掉了。用到新的 Qt 模組（例如 QtNetwork）也要從清單裡移除。
+打包後少了某個檔案時，先看 `MangaGet.spec` 是不是把它拿掉了。用到新的 Qt 模組（例如 QtNetwork）也要從清單裡移除。
 
 ## 介面與封面（v10 起）
 
@@ -250,8 +252,8 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 | `gui/shelf_page.py` | 書架頁：篩選、管理、從硬碟加入、換網站之後要改哪些資料 |
 | `gui/source_dialog.py` | 換網站的視窗：搜尋、選一部、對照章節 |
 | `gui/saved.py` | 背景數「硬碟上有幾話」（看 `.done` 標記），書架用 |
-| `gui/check_list.py` | 可以打勾的清單，和用它做的視窗（從硬碟加入、找網站、抓新話） |
-| `gui/match_dialog.py` | 一次幫好幾部找網站 |
+| `gui/check_list.py` | 可以打勾的清單，和用它做的視窗（從硬碟加入、抓新話） |
+| `gui/rescan_dialog.py` | 重掃來源的那張表 |
 | `gui/intro.py` | 漫畫說明：橫幅上的一兩行、看全部的視窗、封面的提示 |
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定與站台管理兩頁 |
@@ -263,7 +265,7 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 - **左右對齊**：頁面邊界是 `MARGINS`，標題列右邊留 `EDGE`；可捲動的內容用 `scroll_area()`，捲軸出現時寬度才不會跳。
 - **封面上的按鈕是畫出來的**，不是真的元件，點擊位置由 `CoverWall.action_rects()` 決定；鍵盤用 Enter 和選單鍵。
 - **任務換區時換一張新卡**（`group_of()`：`run`／`wait`／`end`），卡片自己不會變形。
-- **排隊順序就是下載順序**：執行緒池裡排的是號碼牌（`_NextTask`），輪到時才挑清單最上面還在等的任務。
+- **排隊順序就是下載順序**（同一個網站裡）：輪到時才從清單最上面挑，見 `DownloadManager._dispatch()`。
 - 使用者的螢幕可能很矮（1920×1080 放大 150% 只剩 1280×720），新增畫面時請用 860×560 檢查。
 
 封面來源依序是：網站封面 → 已下載的第一頁 → 自動畫的網點封面。新站台不必設定就會自動猜；
@@ -290,18 +292,34 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 - `robots.txt` 規定 `Crawl-delay: 10`，寫在 yaml 的 `page_interval`，由 `SiteGate` 執行：`kind="page"` 之間要隔，圖片不用；`kind="part"` 是跟剛才那一頁一起的（章節清單），也不用。
 - 每年換網址。plugin 一律把網址換成 `base_url` 的，標記檔只比對路徑，所以換網址後不用重抓。
 
-## 一次幫書架找網站（v24 起）
+## 選網站與重掃來源（v25 起）
 
-`core/site_match.py` 的 `SiteMatcher` 在背景找，**只看不寫**；使用者按了「換上」，才由 `LinkThread` 寫標記、`ShelfPage._set_source()` 改資料。
+像排程器一樣：漫畫是要派的工作，網站是節點，規則都在 `core/sources.py`。
 
-- 跟抓說明共用 `core/by_name.py` 的 `SiteAsker`：一部一部來、走同一個閘門、網站連續失敗就跳過。
-- 名稱要完全一樣，再用 `chapters.match()` 對照每一話。對得上 `SURE`（九成）以上就採用，不再問別站；都不到就留對上最多的，但不先打勾。
+| 步驟 | 做什麼 |
+|------|--------|
+| 先淘汰 | 名稱要完全一樣，硬碟上的話對得上 `SURE`（九成）以上 |
+| 再挑選 | `choose()`：先看最新到第幾話，差 `LAG_OK`（一話）以內算一樣新；一樣新就照 `SiteRegistry.order` |
+| 位子 | `SiteSpeed.comics`：一個網站同時幾部。`DownloadManager._dispatch()` 從清單最上面往下找，網站還有位子的就開始 |
+
+- **整部一起派，不拆開**：有的網站是簡體、有的是繁體，頁數和裁切也不一樣。派好就固定，只有使用者按了「換上」才會換。
+- **新舊看第幾話，不看總共幾話**：有的網站把一話拆成三段（《轉生賢者》8comic 142 話、Mangabz 373 話，內容一樣多）。
+- `SourceScanner` 一個網站一條執行緒，**只看不寫**。沒回應（`SILENT`）和沒有（`None`）要分開；現在用的網站沒回應時，不建議換掉。
+- 規定要等很久的網站（有 `page_interval`）最後才掃，而且只掃別人都沒有的。
+- 掃過的結果在 `cache/sources.json`，記一天。用資料夾當鑰匙，因為換網站後書架代號會變。
+- 換網站時，還沒抓完的任務由 `split_move()` 分成兩半：新網站有的、只有舊網站有的。抓到一半的話會在標記記下新網址，才會接在同一個資料夾。
+- 同一個資料夾不會有兩個任務同時寫：舊任務還在收尾時，`_dispatch()` 會讓新的等。
+- 打開搜尋結果時，`ParseThread` 會把各網站同名的一起讀，用同一個 `choose()` 挑；話大多對不起來的當成另一部作品，不拿來比。
 - `chapters.match()` 認得檔名裡的 `038_1`（＝38.1），也會拿掉話名前面多寫的漫畫名稱（`鬼滅之刃 001集`、`RE 001`）。
-- 書架上已經有的漫畫主頁不會再配給另一部（`taken`）。
-- 網站沒回應（`answered=False`）不算找不到，下次還會再問；真的找不到或使用者沒選的，記在設定的 `match_skipped`，不再一直提醒。
-- 加書籤時用 `UpdateBook.follow()`：比已經有的最新一話（看資料夾名稱和對上的話）還後面的算新的。硬碟上看不出第幾話（只有單行本）時，不算有新話。
+- DM5 和 Mangabz 的一話都是 `/m123456/`，號碼一樣卻是不同的話，`chapter_store._page()` 會分開。
+- 加書籤時用 `UpdateBook.follow()`：比已經有的最新一話（看資料夾名稱和對上的話）還後面的算新的。
 
 接長期存在的物件（例如 `CoverStore.ready`）的 signal，一定要接到元件自己的函式，不能接 lambda。元件被刪掉時 Qt 只會斷開前者；v22、v23 的換網站視窗就是這樣留下錯誤的。
+
+## 改名（v25）
+
+v24 以前叫 MangaKit。`core/moving.py` 處理兩種升級：蓋到舊資料夾（收掉舊的 exe、日誌改名），和放在新資料夾（問要不要複製資料，見 `gui/upgrade.py`）。
+GitHub 會把舊的專案網址轉到新的，v24 的新版提醒才會繼續有用，所以**不要再開一個叫 MangaKit 的專案**，轉址會失效。
 
 ## 漫畫說明（v23 起）
 

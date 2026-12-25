@@ -15,7 +15,7 @@ def to_trash(path: Path) -> bool:
 
 def why_not(folder: Path, keep: list[Path]) -> bool:
     """
-    這個資料夾不能整個刪掉嗎？磁碟根目錄、使用者資料夾、下載根目錄、MangaKit 自己，或包住它們的上層都不行。
+    這個資料夾不能整個刪掉嗎？磁碟根目錄、使用者資料夾、下載根目錄、MangaGet 自己，或包住它們的上層都不行。
     紀錄裡的路徑可能是舊的或寫錯的，所以每次都要檢查。
     """
     folder = Path(folder)

@@ -16,8 +16,8 @@ from PySide6.QtCore import QThread, Signal
 from . import VERSION  # noqa: F401  畫面從這裡拿
 from .http_gateway import Cancelled, HttpGateway, HttpPolicy
 
-LATEST_API = "https://api.github.com/repos/ohpargsohp/MangaKit/releases/latest"
-DOWNLOAD_PAGE = "https://github.com/ohpargsohp/MangaKit/releases/latest"
+LATEST_API = "https://api.github.com/repos/ohpargsohp/MangaGet/releases/latest"
+DOWNLOAD_PAGE = "https://github.com/ohpargsohp/MangaGet/releases/latest"
 CHECK_EVERY = 24 * 3600
 
 

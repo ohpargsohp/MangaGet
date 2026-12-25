@@ -296,10 +296,13 @@ def pick_folder(out_dir: Path, name: str, url: str, used: set[Path], index: Fold
         n += 1
 
 
-def _page(url: str) -> tuple[str, str]:
-    """只看路徑，http/https 或網域換了仍算同一章。"""
+def _page(url: str) -> tuple[str, str, bool]:
+    """
+    只看路徑，http/https 或網域換了仍算同一章。
+    例外：DM5 和 Mangabz 是同一套系統，兩邊都是 /m123456/，號碼一樣卻是不同的話，要分開。
+    """
     u = urlsplit(url)
-    return u.path.rstrip("/"), u.query
+    return u.path.rstrip("/"), u.query, "mangabz." in u.netloc
 
 
 def _same_page(a: str, b: str) -> bool:

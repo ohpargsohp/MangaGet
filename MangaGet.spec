@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-MangaKit.spec — 建置設定（Spec 驅動）
+MangaGet.spec — 建置設定（Spec 驅動）
 
 動態 plugin 的 hiddenimports 在此於「建置期」掃描產生，
 main.py 不再需要任何 import 錨點（建置期關注點回歸建置設定檔）。
@@ -44,14 +44,15 @@ core_imports = [
     "core.json_store",
     "core.lang_en",
     "core.minijs",
+    "core.moving",
     "core.one_copy",
     "core.packed",
     "core.parser_engine",
     "core.safe_json",
     "core.search",
     "core.shelf",
-    "core.site_match",
     "core.site_registry",
+    "core.sources",
     "core.task_store",
     "core.trash",
     "core.updates",
@@ -61,12 +62,12 @@ core_imports = [
 all_hidden_imports = core_imports + dynamic_plugins
 
 print("=" * 60)
-print(f"[MangaKit.spec] 掃描到 {len(dynamic_plugins)} 個 plugin: {dynamic_plugins}")
+print(f"[MangaGet.spec] 掃描到 {len(dynamic_plugins)} 個 plugin: {dynamic_plugins}")
 print("=" * 60)
 if not dynamic_plugins:
     # fail-loud：plugins/ 空掃通常代表路徑錨定壞了，而不是真的沒有 plugin。
     raise SystemExit(
-        f"[MangaKit.spec] 錯誤：{plugin_dir} 下掃不到任何 plugin。"
+        f"[MangaGet.spec] 錯誤：{plugin_dir} 下掃不到任何 plugin。"
         "若這不是預期行為，請檢查 spec 是否被移動或目錄結構是否變更。"
     )
 
@@ -112,7 +113,7 @@ a = Analysis(
 before = len(a.binaries) + len(a.datas)
 a.binaries = [x for x in a.binaries if not unused_file(x[0])]
 a.datas = [x for x in a.datas if not unused_file(x[0])]
-print(f"[MangaKit.spec] 拿掉 {before - len(a.binaries) - len(a.datas)} 個用不到的檔案")
+print(f"[MangaGet.spec] 拿掉 {before - len(a.binaries) - len(a.datas)} 個用不到的檔案")
 pyz = PYZ(a.pure)
 
 exe = EXE(
@@ -120,7 +121,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="MangaKit",
+    name="MangaGet",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -140,5 +141,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="MangaKit",
+    name="MangaGet",
 )

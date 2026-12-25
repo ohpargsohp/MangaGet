@@ -20,7 +20,7 @@ from . import safe_json
 from .by_name import SiteAsker, same_title
 from .hanzi import fold
 from .i18n import tr
-from .parser_engine import about_comic
+from .parser_engine import about_comic, is_simplified
 
 TRY_AGAIN = 30 * 86400      # 問過了但沒有說明的，多久後再問一次
 
@@ -84,6 +84,8 @@ class IntroFinder(SiteAsker):
 
     def __init__(self, todo: list[tuple], *args, **kw):
         super().__init__(*args, **kw)
+        # 說明跟下載不同，不照使用者排的順序：不用等的先問，繁體的比簡體的先問
+        self.sites.sort(key=lambda c: (c.page_interval or 0, is_simplified(c)))
         self.todo = deque(todo)
 
     def push(self, item: tuple) -> None:

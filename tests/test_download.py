@@ -214,7 +214,6 @@ class DownloadTest(Case):
 
     def test_queue_order_can_be_changed(self):
         """排隊中上移，要真的先下載它。"""
-        self.dl.set_max_concurrent(1)
         self.site.rules[(1, 1)] = "hang"
         tasks = [self.dl.add_task(self.cfg, f"T{n}", [Chapter(f"{n}話", f"{self.site.url}/c/{n}")], self.dir)
                  for n in range(1, 5)]
@@ -230,8 +229,7 @@ class DownloadTest(Case):
 
     def test_total_limit_across_tasks(self):
         self.site.pages = 30
-        self.dl.set_max_concurrent(4)
-        self.dl.default_speed = SiteSpeed(images=3, rest=0)
+        self.dl.default_speed = SiteSpeed(comics=4, images=3, rest=0)
         tasks = [self.dl.add_task(self.cfg, f"T{n}", [Chapter(f"{n}話", f"{self.site.url}/c/{n}")], self.dir)
                  for n in range(1, 5)]
         self.dl.start_all()

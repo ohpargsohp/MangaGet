@@ -23,7 +23,7 @@ import queue
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
@@ -52,7 +52,7 @@ class TaskState(str, Enum):
 _id_counter = itertools.count(1)
 
 
-@dataclass
+@dataclass(eq=False)          # 每個任務都是獨立的，內容一樣也不是同一個
 class DownloadTask:
     cfg: SiteConfig
     title: str
@@ -93,6 +93,8 @@ class _Signals(QObject):
 
 MAX_IMAGE_WORKERS = 16        # 每話同時抓圖的上限（設定頁的最大值也用這個）
 MAX_LOOKUP_WORKERS = 8        # 同時查圖片網址的上限
+MAX_COMICS = 4                # 一個網站同時最多抓幾部
+COMICS = {"dm5": 2}           # 預設：DM5 一話只要兩秒，撐得住兩部；其他一部
 MAX_REST = 60                 # 每話之間最多休息幾秒
 GIVE_UP_AFTER = 3             # 連續幾話因為網站有狀況而失敗，就先停下來
 IMAGE_GIVE_UP = 5             # 一話裡連續幾張抓失敗（中間沒有任何一張成功），這話就先放棄
@@ -102,12 +104,14 @@ GONE_GIVE_UP = 10             # 同上，但是網站說沒有這張圖（404）
 @dataclass(frozen=True)
 class SiteSpeed:
     """一個站台的速度設定。"""
+    comics: int = 1               # 同時抓幾部漫畫；不同網站各算各的，會一起跑
     images: int = 4               # 同時抓幾張圖（整個網站合計，不管同時下載幾部）
     lookups: int = 3              # 同時查幾個圖片網址（同上；只有支援的 plugin 會用到）
     rest: int = 2                 # 下載完一話，休息幾秒再下載下一話；0 = 不休息
 
     def clamped(self) -> "SiteSpeed":
-        return SiteSpeed(max(1, min(MAX_IMAGE_WORKERS, int(self.images))),
+        return SiteSpeed(max(1, min(MAX_COMICS, int(self.comics))),
+                         max(1, min(MAX_IMAGE_WORKERS, int(self.images))),
                          max(1, min(MAX_LOOKUP_WORKERS, int(self.lookups))),
                          max(0, min(MAX_REST, int(self.rest))))
 
@@ -507,20 +511,18 @@ class _TaskRunner(QRunnable):
             self.signals.task_updated.emit(self.task.task_id)
 
 
-class _NextTask(QRunnable):
-    """
-    執行緒池裡排的是「號碼牌」，不是特定任務：輪到時才挑清單最上面、還在等的那個。
-    這樣使用者在排隊中上移、下移，才真的會改變先下載誰。
-    """
+class _Worker(QRunnable):
+    """跑一個任務；跑完後讓下一個接上。"""
 
-    def __init__(self, manager: "DownloadManager"):
+    def __init__(self, manager: "DownloadManager", runner: _TaskRunner):
         super().__init__()
-        self.manager = manager
+        self.manager, self.runner = manager, runner
 
     def run(self) -> None:
-        runner = self.manager._claim()
-        if runner:
-            runner.run()
+        try:
+            self.runner.run()
+        finally:
+            self.manager._finished(self.runner.task)
 
 
 class _Stopped(Exception):
@@ -566,14 +568,20 @@ def _guess_ext(url: str, content_type: str) -> str:
 
 
 class DownloadManager(QObject):
-    def __init__(self, gw: HttpGateway, max_concurrent: int = 2):
+    """
+    排程：每個網站各有幾個位子（SiteSpeed.comics），從清單最上面往下找，網站還有位子的就開始。
+    所以 8comic 排得再長，也不會擋到 DM5；使用者上移、下移，會改變同一個網站裡先抓誰。
+    """
+
+    def __init__(self, gw: HttpGateway):
         super().__init__()
         self.gw = gw
         self.signals = _Signals()
         # 用獨立執行緒池，不共用 Qt 全域池（避免與其他元件搶執行緒、狀態混亂）。
         self.pool = QThreadPool()
-        self.pool.setMaxThreadCount(max_concurrent)
+        self.pool.setMaxThreadCount(64)                 # 幾個一起跑由 _dispatch() 決定
         self.tasks: list = []
+        self._running: list = []                        # 正在跑的；從清單移除了但還在收尾的也算
         self._claim_lock = threading.Lock()
         self.default_speed = SiteSpeed()                # 沒有個別設定的站用這個
         self.site_speed: dict[str, SiteSpeed] = {}      # 站台代號 → 個別設定
@@ -581,7 +589,8 @@ class DownloadManager(QObject):
         self.page_interval = lambda site_key: 0.0       # 網站規定每頁至少隔幾秒，由主視窗接到站台設定
 
     def speed_of(self, site_key: str) -> SiteSpeed:
-        return self.site_speed.get(site_key, self.default_speed)
+        return self.site_speed.get(site_key) or replace(
+            self.default_speed, comics=COMICS.get(site_key, self.default_speed.comics))
 
     def gate_of(self, site_key: str) -> SiteGate:
         """這個網站的閘門。讀章節、檢查書籤、抓封面也用同一個；會從背景執行緒呼叫，所以用 setdefault。"""
@@ -591,9 +600,6 @@ class DownloadManager(QObject):
                 return speed.images if kind == "image" else speed.lookups
             self._gates.setdefault(site_key, SiteGate(limit, lambda: self.page_interval(site_key)))
         return self._gates[site_key]
-
-    def set_max_concurrent(self, n: int) -> None:
-        self.pool.setMaxThreadCount(max(1, n))
 
     def add_task(self, cfg: SiteConfig, title: str, chapters: list, out_dir: Path,
                  source_url: str = "") -> DownloadTask:
@@ -612,16 +618,33 @@ class DownloadManager(QObject):
                 gate.fresh_start()      # 這個網站目前沒有別的任務在跑
             task._cancel.clear()
             task._submitted = True
-            self.pool.start(_NextTask(self))
+            self._dispatch()
 
-    def _claim(self) -> _TaskRunner | None:
-        """在下載執行緒呼叫：領走清單裡第一個在等的任務；沒有了（例如被移除）就回 None。"""
+    def _dispatch(self) -> None:
+        """網站還有位子的就開始。加入任務、有任務跑完、改了設定時呼叫；主執行緒和下載執行緒都會用到。"""
+        ready = []
         with self._claim_lock:
-            task = next((t for t in list(self.tasks) if t._submitted and not t._claimed), None)
-            if task is None:
-                return None
-            task._claimed = True
-        return _TaskRunner(self.gw, task, self.signals, lambda: self.speed_of(task.cfg.key), self.gate_of(task.cfg.key))
+            for t in list(self.tasks):
+                if not t._submitted or t._claimed:
+                    continue
+                same_site = sum(r.cfg.key == t.cfg.key for r in self._running)
+                # 同一個資料夾還有人在寫（剛換網站，舊的還沒收尾完）：等它
+                if same_site < self.speed_of(t.cfg.key).comics and all(r.out_dir != t.out_dir for r in self._running):
+                    t._claimed = True
+                    self._running.append(t)
+                    ready.append(t)
+        for t in ready:
+            self.pool.start(_Worker(self, _TaskRunner(
+                self.gw, t, self.signals, lambda k=t.cfg.key: self.speed_of(k), self.gate_of(t.cfg.key))))
+
+    def _finished(self, task: DownloadTask) -> None:
+        with self._claim_lock:
+            self._running = [r for r in self._running if r is not task]
+        self._dispatch()
+
+    def set_speed(self, site_key: str, speed: SiteSpeed) -> None:
+        self.site_speed[site_key] = speed       # 下一話開始生效
+        self._dispatch()                        # 位子變多的話，馬上多跑一部
 
     def start_all(self) -> None:
         for task in self.tasks:
@@ -629,6 +652,39 @@ class DownloadManager(QObject):
 
     def stop_task(self, task: DownloadTask) -> None:
         task._cancel.set()
+        if self._give_up_waiting(task):
+            task.state = TaskState.STOPPED
+            task.say("使用者停止")
+            self.signals.task_updated.emit(task.task_id)
+
+    def _give_up_waiting(self, task: DownloadTask) -> bool:
+        """還在排隊的，直接不排了。已經在跑的回 False，讓它自己收尾。"""
+        with self._claim_lock:
+            if not task._submitted or task._claimed:
+                return False
+            task._submitted = False
+            return True
+
+    def swap_in(self, old: DownloadTask, new: list[DownloadTask], go: bool) -> None:
+        """把清單裡的一個任務換成別的，位置不變（換網站時用）。go：換好就開始。"""
+        if old not in self.tasks:
+            return
+        i = self.tasks.index(old)
+        self.tasks[i:i + 1] = new
+        old._cancel.set()
+        self._give_up_waiting(old)
+        for t in new:
+            if go:
+                self.start_task(t)
+        self.signals.task_list_changed.emit()
+
+    def swap_back(self, old: DownloadTask, new: list[DownloadTask], go: bool) -> None:
+        """復原 swap_in()。已經用新網站抓好的話不會再抓。"""
+        here = [t for t in new if t in self.tasks]
+        if here:
+            for t in here[1:]:
+                self.remove(t)
+            self.swap_in(here[0], [old], go)
 
     def swap(self, a: DownloadTask, b: DownloadTask) -> None:
         """對調兩個任務的順序；排隊中的話，也就是對調先下載誰。"""
@@ -638,6 +694,7 @@ class DownloadManager(QObject):
 
     def remove(self, task: DownloadTask) -> None:
         task._cancel.set()
+        self._give_up_waiting(task)
         if task in self.tasks:
             self.tasks.remove(task)
             self.signals.task_list_changed.emit()

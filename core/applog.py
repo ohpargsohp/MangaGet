@@ -1,8 +1,8 @@
 """
-applog.py — MangaKit 檔案日誌與全域例外攔截
+applog.py — MangaGet 檔案日誌與全域例外攔截
 
 目的：讓「大量下載時整個程式結束」這類當機留下可追查的證據。
-- 所有 _log 訊息同時寫到 exe 旁的 mangakit.log（輪替，避免無限膨脹）
+- 所有 _log 訊息同時寫到 exe 旁的 mangaget.log（輪替，避免無限膨脹）
 - 安裝全域例外攔截：主執行緒與背景執行緒的未捕捉例外都寫進 log，
   而不是讓程式無聲無息地終止。
 """
@@ -27,11 +27,11 @@ def init_logging(base_dir: Path) -> logging.Logger:
     if _logger is not None:
         return _logger
 
-    logger = logging.getLogger("mangakit")
+    logger = logging.getLogger("mangaget")
     logger.setLevel(logging.DEBUG)
     logger.propagate = False
 
-    log_path = base_dir / "mangakit.log"
+    log_path = base_dir / "mangaget.log"
     try:
         handler = RotatingFileHandler(
             log_path, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
@@ -74,7 +74,7 @@ def init_logging(base_dir: Path) -> logging.Logger:
 
     _enable_crash_dump(base_dir, logger)
 
-    logger.info("==== MangaKit v%s 啟動，日誌檔: %s ====", VERSION, log_path)
+    logger.info("==== MangaGet v%s 啟動，日誌檔: %s ====", VERSION, log_path)
     _logger = logger
     return logger
 
@@ -86,18 +86,18 @@ _crash_file = None
 def _enable_crash_dump(base_dir: Path, logger: logging.Logger) -> None:
     """
     C 層當機（segfault / abort）時，把「每條執行緒當下在跑哪一行 Python」寫進
-    exe 旁的 mangakit_crash.log。
+    exe 旁的 mangaget_crash.log。
 
     為什麼需要：sys.excepthook / threading.excepthook 只攔得到 Python 例外；
     Qt 元件被背景執行緒碰壞這種 C 層毀損，程式是直接被作業系統殺掉，
-    mangakit.log 只會停在最後一筆正常訊息，看不出死在哪——這就是 v6「無聲死亡」
+    mangaget.log 只會停在最後一筆正常訊息，看不出死在哪——這就是 v6「無聲死亡」
     一直查不到的原因。v8 的根因正是靠 faulthandler 的 stack 一眼定位的。
     """
     global _crash_file
     import faulthandler
     import os
     import time
-    crash_path = base_dir / "mangakit_crash.log"
+    crash_path = base_dir / "mangaget_crash.log"
     try:
         # 超過 1MB 就清掉重來，避免無限膨脹
         if crash_path.exists() and crash_path.stat().st_size > 1_000_000:
@@ -116,7 +116,7 @@ _qt_handler = None  # 保留參考，避免被回收
 def install_qt_message_handler() -> None:
     """
     把 Qt 自己的警告（例如「QThread 被銷毀時仍在執行」「不能從別的執行緒建立子物件」）
-    導進 mangakit.log。打包成 --windowed 後沒有主控台，這些訊息原本會直接消失。
+    導進 mangaget.log。打包成 --windowed 後沒有主控台，這些訊息原本會直接消失。
     需在建立 QApplication 之前或之後呼叫皆可。
     """
     global _qt_handler
@@ -145,7 +145,7 @@ def get_logger() -> logging.Logger:
     """取得 logger（若未初始化，回退到一個輸出到 stderr 的臨時 logger）。"""
     if _logger is not None:
         return _logger
-    fallback = logging.getLogger("mangakit.fallback")
+    fallback = logging.getLogger("mangaget.fallback")
     if not fallback.handlers:
         h = logging.StreamHandler(sys.stderr)
         fallback.addHandler(h)

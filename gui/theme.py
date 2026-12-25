@@ -174,6 +174,9 @@ QProgressBar#big::chunk { border-radius: 4px; }
 QListWidget#pickList { background: %(surface)s; border: 1px solid %(line)s; border-radius: 12px; padding: 6px; }
 QListWidget#pickList::item { padding: 7px 8px; border-radius: 7px; color: %(ink)s; }
 QListWidget#pickList::item:hover, QListWidget#pickList::item:selected { background: %(sunken)s; color: %(ink)s; }
+QTableWidget#sources { background: %(surface)s; border: 1px solid %(line)s; border-radius: 12px; outline: none; }
+QTableWidget#sources QHeaderView, QTableWidget#sources QHeaderView::section { background: transparent; border: none; color: %(muted)s; font-weight: 700; padding: 0; }
+QTableWidget#sources QHeaderView::section:first { padding-left: 10px; }
 QCheckBox { spacing: 8px; }
 QCheckBox::indicator, QListWidget#pickList::indicator { width: 16px; height: 16px; border: 1px solid %(muted)s; border-radius: 4px; }
 QCheckBox::indicator:hover, QCheckBox::indicator:focus { border: 1px solid %(accent)s; }
