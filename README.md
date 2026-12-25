@@ -1,83 +1,90 @@
 # MangaKit
 
-[![Release: v24](https://img.shields.io/badge/Release-v24-2ea44f.svg)](https://github.com/ohpargsohp/MangaKit/releases)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#supported-sites--environments)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+### Save the manga you love to your own computer, and read it even when you're offline.
 
-![MangaKit screenshots](docs/preview-en.png)
+MangaKit is a manga downloader for Windows. Type a title, pick your chapters, and click Download. It does the rest and saves everything neatly, one folder per chapter.
 
-> **Search by title or paste a manga page URL, pick the chapters you want, and get complete, verified downloads — in a portable Windows app you can carry on a USB stick.**
+**Free. No ads. No sign-up. Just unzip and go.**
 
-A desktop manga downloader built with **Python + PySide6**. Each supported site is a small config file, so adding a simple site means writing YAML, not code.
+### [⬇️ Download for Windows](https://github.com/ohpargsohp/MangaKit/releases/latest)
 
-> ⬇️ **[Download the latest version for Windows](https://github.com/ohpargsohp/MangaKit/releases/latest)** — no Python needed. See [Quick Start](#quick-start).
->
-> 📖 Guides: **[繁體中文說明 (`README-TW.md`)](README-TW.md)** · **[Developer Guide (`docs/DEVELOPMENT-TW.md`, Traditional Chinese)](docs/DEVELOPMENT-TW.md)** · **[Site Template (`sites/_example.yaml`)](sites/_example.yaml)**
+[User Guide](docs/GUIDE.md)　·　[What's New](https://github.com/ohpargsohp/MangaKit/releases)　·　[繁體中文](README-TW.md)
 
-*The app is available in English and Traditional Chinese. Titles and covers in the screenshots are made-up test data.*
+![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.png)
+
+<sub>The titles and covers in the picture are made up. The app comes in English and Traditional Chinese. The manga itself is in Chinese.</sub>
 
 ---
 
-## Key Features
+## Sound Familiar?
 
-- **Search by Title**: Look through four manga sites at once, in Simplified or Traditional Chinese.
-- **Every Page Checked**: If one is missing, only that page is downloaded again.
-- **Your Own Shelf**: See your downloads as covers, and add manga you saved before.
-- **Summaries Included**: Hover over a cover to see what the manga is about.
-- **New Chapter Alerts**: Covers are marked when a manga you follow has new chapters. Get them all in one click.
-- **Switch Sites Anytime**: If a site goes down, continue on another without starting over.
-- **Close It Whenever You Like**: Unfinished downloads are still there next time, one click away.
-- **No Installation**: Unzip and run, even from a USB stick. English and Chinese, light and dark.
+| You may have run into this | With MangaKit |
+| :--- | :--- |
+| You know the title, but not where to find it | Type the title and it **searches four sites at once**, in Simplified or Traditional Chinese |
+| You reach the best part, and pages are missing | **Every page is checked**, and only the missing ones are downloaded again |
+| The site goes down halfway through a series | **Continue on another site** without starting over |
+| You keep checking for new chapters by hand | **New chapters show up on the cover**, and one click gets them all |
+| You have so many manga that you forget which is which | See them all as **covers on a shelf**, and point at one to read what it's about |
+| You have to leave in the middle of a download | **Just close it.** Next time, one click picks up where it stopped |
 
----
-
-## Supported Sites & Environments
-
-✅ **Verified** means downloads have been confirmed on the live site.
-
-| Site | Status | Example URL | Notes |
-| :--- | :---: | :--- | :--- |
-| **DM5 動漫屋** | ✅ | `https://www.dm5.com/manhua-…/` | Verified 2026-12 |
-| **8comic 無限動漫** | ✅ | `https://www.8comic.com/html/….html` | Verified 2026-12; public reader only, the VIP reader is not supported |
-| **Mangabz** | ✅ | `https://mangabz.com/…bz/` | Verified 2026-12; Traditional Chinese |
-| **CopyManga 拷貝漫畫** | ✅ | `https://www.2026copy.com/comic/…` | Verified 2026-12; the site asks for 10 seconds between pages, so chapters are at least that far apart. If it moves to a new address, change `base_url` in `sites/copymanga.yaml` |
-
-> **OS note**: MangaKit is built for **Windows**. The code has few Windows-specific parts, but **macOS** and **Linux** are not supported targets and there is no packaging for them.
-
-**Prerequisites** (to run or build from source):
-- **Python 3.10+**
-- The packages in [`requirements.txt`](requirements.txt): PySide6, requests, beautifulsoup4, PyYAML
-- **PyInstaller**, only if you want to build the portable app
+Manga you saved with other tools can go on the shelf too. Your files stay where they are.
 
 ---
 
-## Architecture
+## Get Started in Three Steps
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-en-dark.svg">
-  <img src="docs/architecture-en.svg" alt="MangaKit architecture: a manga URL or a bookmark check goes through Parse, Download, and Verify; missing pages go back to Download" width="960">
-</picture>
+1. **[Download](https://github.com/ohpargsohp/MangaKit/releases/latest)** the latest `MangaKit-v…-windows-x64.zip` and unzip it anywhere you like, even on a USB stick.
+2. Double-click `MangaKit.exe`. If a blue warning appears the first time, click **More info → Run anyway**.
+3. Type a manga title and click **Search**. Double-click a cover, pick your chapters, and click **Download**.
 
-| Layer | What It Does | Where It Lives | Needs Code? |
-| :--- | :--- | :--- | :--- |
-| **1. Routing** | Matches a URL to a site | `url_patterns` in `sites/*.yaml` | No |
-| **2. Chapter list** | Reads the title and chapter links | `sites/*.yaml` (RSS or HTML selectors) | Usually not |
-| **3. Image URLs** | Finds the real image addresses | `image_selector`, or `plugins/<site>.py` | Only for sites that hide them |
+> The blue warning appears because this app has no paid Windows certificate. It does not mean a virus was found. Avoid unzipping into `C:\Program Files`, because apps can't save their settings there.
 
 ---
 
-## Quick Start
+## Where It Gets Manga
 
-**Download the portable app** (recommended)
+| Site | Text | Good to know |
+| :--- | :---: | :--- |
+| [DM5 動漫屋](https://www.dm5.com/) | Simplified | |
+| [8comic 無限動漫](https://www.8comic.com/) | Traditional | Manga in the VIP section is not available |
+| [Mangabz](https://mangabz.com/) | Traditional | |
+| [CopyManga 拷貝漫畫](https://www.2026copy.com/) | Mixed | Slower, because the site asks for at least 10 seconds between chapters |
 
-1. Open the [latest release](https://github.com/ohpargsohp/MangaKit/releases/latest) and download `MangaKit-v…-windows-x64.zip` under **Assets**.
-2. Unzip it anywhere you like, such as `D:\MangaKit` or a USB stick. Avoid `C:\Program Files`, because the app saves its settings next to itself.
-3. Run `MangaKit.exe`. If Windows shows a blue warning, click **More info → Run anyway**. It appears because the app is not code-signed.
+All four were tested with real downloads in December 2026. If a site changes its pages, downloads from it may stop working until MangaKit is updated.
 
-When a new version is out, a reminder appears near the bottom of the sidebar. Click it to open the download page. To update, close MangaKit and copy the new version's files over your existing folder. Your settings, bookmarks, and history are kept.
+---
 
-**Run from source**
+## Questions
+
+**Can I read manga inside the app?**<br>
+Not yet. Manga is saved as ordinary images, so click **Open folder** and use any image viewer you like.
+
+**Does it work on a phone or a Mac?**<br>
+No. It needs a 64-bit PC with Windows 10 or later.
+
+**How do I update?**<br>
+A reminder appears on the left when a new version is out. Close MangaKit and copy the new files over the old ones. Your shelf and settings are kept.
+
+**Does it collect my data?**<br>
+No. There is no account, and your shelf and history stay on your computer. MangaKit connects only to the manga sites, and asks GitHub at most once a day whether there is a new version. You can turn that off.
+
+**Downloads keep failing. What now?**<br>
+The site is probably busy, or thinks you are going too fast. Take a break, then click **Get missing pages**. There is more help in the [User Guide](docs/GUIDE.md#troubleshooting).
+
+---
+
+## Before You Use It
+
+Please keep what you download to yourself, and follow each site's rules. If there is an official release of something you love, support it. MangaKit is a personal, independent project with no connection to these sites.
+
+---
+
+<details>
+<summary><b>Want to change the code or add a site?</b></summary>
+
+<br>
+
+MangaKit is written in Python with PySide6 and needs Python 3.10 or later.
 
 ```
 git clone https://github.com/ohpargsohp/MangaKit.git
@@ -86,125 +93,19 @@ pip install -r requirements.txt
 python main.py
 ```
 
-**Build the portable app** (Windows)
-
-```
-pip install -r requirements.txt pyinstaller
-build.bat
-```
-
-The app is created in `dist\MangaKit\`. Copy the whole folder anywhere and run `MangaKit.exe`.
-
-**Download your first manga**
-
-1. Type a manga title and click **Search**, then double-click a cover in the results. You can also paste a manga page URL and click **Parse**.
-2. Select chapters: `Shift` for a range, `Ctrl` to add, or drag across them.
-3. Click **Download** and follow progress on the **Tasks** page. Chapters download from the first one, so you can start reading early. To get the newest first, change **Download order** in **Settings**. Move queued tasks up or down to choose what downloads first.
-
-### Searching by Title
-
-- **Either script works**: 鬼滅之刃 and 鬼灭之刃 find exactly the same manga. MangaKit asks each site both ways, because some sites use Simplified, some use Traditional, and some mix them.
-- **See where it comes from**: The line under each title names the site and shows the number of chapters or the latest one.
-- **No accidental duplicates**: Manga you already have is marked **On your shelf**. The same title on another site is marked **Same title on shelf**.
-- **Weak matches stay hidden**: Some sites fill the page with vaguely similar titles. Click **N less similar** to see them.
-- **If nothing turns up**: Try a shorter title. Only the first page of each site's results is used. MangaKit converts characters, not translations, so a manga with different names in Taiwan and China needs the other name.
-
-### The Shelf
-
-- **What is on it**: Manga you downloaded, bookmarked, or added from disk. Only you can remove them. Clearing the history does not touch the shelf.
-- **Find something**: Type in the box at the top and the shelf filters right away, in either Chinese script. Press `Enter` to search online. You can also show only **New chapters** or **Incomplete** ones.
-- **Open a manga**: Double-click a cover, or point at it and click **Chapters**, to reload its chapters.
-- **See the progress**: The blue line at the bottom of a cover shows how much is downloaded, and the text under the title says how many chapters are left. Once everything is complete, it shows how many chapters are on your disk, even if you moved or deleted some yourself.
-- **More actions**: Right-click a cover for the full menu. With the keyboard, use the arrow keys and `Enter`.
-- **Hidden buttons**: On the **Tasks** page, point at a queued or finished task to open its folder or remove it. Queued tasks can also be moved up or down.
-
-### Managing the Shelf
-
-- **Add from disk**: Lists folders that are not on the shelf yet. Adding them does not move any files. Manga downloaded with MangaKit get their site back automatically. For others, right-click the cover and choose **Find its site**.
-- **Remove from shelf**: Removes the entry and its bookmark. **The files stay.** Click **Undo** if you change your mind.
-- **Delete files**: Moves the whole folder to the **Recycle Bin**, after asking. If it does not fit there, nothing is deleted.
-- **Several at once**: Click **Manage**, pick covers, then choose what to do.
-
-### Finding Sites for Many Manga at Once
-
-MangaKit cannot tell you about new chapters for manga saved with other tools, because it does not know their site. The shelf shows how many there are. Click **Find their sites**:
-
-1. MangaKit looks up each title, then compares the chapters with the ones on your disk.
-2. You see how many chapters match. **Manga with 90% or more matching are ticked for you**, and the rest are up to you.
-3. Nothing changes until you click **Use**. Your images are not touched, and **Undo** reverses all of it.
-
-If you also bookmark them, chapters after the newest one on your disk are marked as new right away.
-
-### Reading Summaries
-
-- **Automatic**: Manga on your shelf get their summaries one by one in the background.
-- **Where to read them**: Hover over a cover on the shelf, or look at the top of the manga page. Click it to read everything.
-- **Manga whose site is unknown**: MangaKit looks up the title on each site and only accepts an exact match, in either Chinese script. The window says when a summary was found by title. If it is a different manga, click **Remove**.
-- **To refresh one**: Open the summary and click **Get again**.
-
-### Changing Sites
-
-- **The whole manga**: Right-click a cover and choose **Follow on another site**, or click **Change site** on the manga page. MangaKit first shows how many of your chapters match, and nothing changes until you click **Switch**. Matching chapters are not downloaded again, and the bookmark moves too.
-- **Only some chapters**: If a chapter never completes or looks bad, select it and click **Other site**. Your old copy is replaced only when the new one is complete, and goes to the Recycle Bin.
-- **Pages from different sites are never mixed in one chapter**, because their page counts and cropping differ.
-
-### Following New Chapters
-
-1. Open a manga and click **Add bookmark**.
-2. MangaKit checks your bookmarks when it starts, then every 6 hours while it stays open. Click **Check for updates** on the **Bookmarks** page to check right away.
-3. Covers with new chapters get an **N new** label. To get them all, click **Get All New** on the **Bookmarks** page. It lists the chapters first, so you can untick any you don't want.
-
-Bookmarks are checked one at a time with a short pause, so sites are not flooded with requests. To turn off automatic checks, go to **Settings**.
-
-### Adding a Site
-
-1. Copy `sites/_example.yaml` to `sites/mysite.yaml`.
-2. Fill in `url_patterns`, `list_container`, `list_item`, and `image_selector`.
-3. Restart the app, or click **Reload** on the **Sites** page.
-
-If the site hides its image URLs, write `plugins/mysite.py` with a `resolve(gw, cfg, chapter_url)` function and set `image_plugin: mysite`. Add `search(gw, cfg, text)` to the same file to make the site searchable. The [Developer Guide](docs/DEVELOPMENT-TW.md) covers the plugin rules.
-
-### Running the Tests
-
-```
-python -m tests
-```
-
-The tests use a fake site on your own computer and never connect to a real one.
-
----
-
-## Good to Know
-
-- **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
-- **If a finished task says pages are missing on the site**: The site itself has lost them. The task tells you which pages.
-- **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangakit.log`.
-- **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
-- **If the bookshelf says "to check"**: The folders exist, but MangaKit has not confirmed that every page is there. They usually come from very old versions or other tools. Open the manga, select those chapters, and click **Download**. Only missing pages are fetched.
-- **If starting MangaKit brings up a window that was already open**: Only one copy can run per folder, because two would overwrite each other's files. Copies in different folders can run together.
-- **If you want to know your version**: Look at the bottom of the sidebar, or **Version** in **Settings**.
-- **If you report a problem**: Attach both `mangakit.log` and `mangakit_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
-- **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
-- **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Get missing pages** on that row later and it continues with what is left.
-- **If you want to turn a site off for a while**: On the **Settings** page, use the switch on that site's card.
-- **If downloads start failing**: On the **Settings** page, lower **Images at once** and raise **Rest per chapter** for that site. Going too fast can get you blocked temporarily.
-
----
-
-## Privacy & Responsible Use
-
-- **No Account, No Server in Between**: MangaKit has no telemetry and no server of its own. It connects only to the manga sites you use and the servers that host their images. Titles you search for go only to those sites, and Simplified/Traditional conversion happens on your computer. Checking bookmarks for updates connects to those same sites, and you can turn it off. MangaKit also asks GitHub at most once a day whether there is a new version. It only reads the version number and never downloads by itself, and **Settings** has a switch for that too.
-
-| Data | Where It Stays |
+| To do this | Go here |
 | :--- | :--- |
-| **Settings, shelf, summaries, history, bookmarks, unfinished tasks** | JSON files next to the app |
-| **Cover cache and logs** | `cache/` and `*.log` next to the app |
-| **Downloaded images** | `Comic/` next to the app, or a folder you choose |
+| Add a site (simple ones need no code) | [User Guide: Adding a Site](docs/GUIDE.md#adding-a-site) |
+| See how it works inside | [Developer Guide](docs/DEVELOPMENT-TW.md) (Traditional Chinese) |
+| Run the tests (they use a fake site, never a real one) | `python -m tests` |
+| Build the app yourself | Run `pip install pyinstaller`, then `build.bat`. The result is in `dist\MangaKit\` |
 
-- **Respect Copyright**: Downloads are for personal reading only. Do not redistribute them, and follow each site's terms.
-- **Not Affiliated**: MangaKit is an independent project with no connection to the sites it supports.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-en-dark.svg">
+  <img src="docs/architecture-en.svg" alt="MangaKit architecture: a manga URL or a bookmark check goes through Parse, Download, and Verify; missing pages go back to Download" width="960">
+</picture>
 
----
+</details>
 
 ## Credits & License
 
