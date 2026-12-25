@@ -255,14 +255,16 @@ python main.py
 
 **Who did what**
 
-- **Gregory** (author): Decides what to build and what makes it good to use, and signs off on every version. Assigning manga to sites the way Kubernetes assigns work, sites that never wait for each other, rescanning a whole shelf at once, and letting AI use MangaGet were all his ideas. He runs the app on his own shelf and catches design problems that automated tests miss.
+- **Gregory** (author): Decides what to build and what makes it good to use, and signs off on every version. Assigning manga to sites the way Kubernetes assigns work, sites that never wait for each other and each have their own settings, going easy on the sites, rescanning a whole shelf at once, and building MCP right in so AI works within the permissions you set were all his ideas. He runs the app on his own shelf and catches design problems that automated tests miss.
 - **Claude** (Anthropic's AI assistant): Turns those ideas into a working app under his direction. It made the code, automated tests, packages, guides, translations, and pictures.
+- **Antigravity** (Google's AI development tool): Reviews the work and suggests ideas. It read through the code and found problems in updating and CBZ conversion. It also suggested the CBZ format, the design of the windowless and command-line versions, and checking all sites for new chapters at the same time.
 
 **References and license**
 
+- **Connection and checking design**: Builds on lessons from refactoring [JComicDownloader](https://github.com/abc9070410/JComicDownloader): keep every connection rule in one place, and ship a quick check that sites can still be read
 - **8comic parsing**: Written from scratch, with reference to [WLComics](https://github.com/WebberLai/WLComics), [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **DM5 parsing**: Getting a whole chapter's images at once follows [ComicCrawler](https://github.com/eight04/ComicCrawler). Reading images directly from the chapter page, and the cover location, follow [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
 - **CBZ book details**: Uses the `ComicInfo.xml` format, which originated with ComicRack
-- **MCP**: Written from the public [Model Context Protocol](https://modelcontextprotocol.io/) specification, without anyone else's package
+- **MCP**: Written from the public [Model Context Protocol](https://modelcontextprotocol.io/) specification, with no one else's package in the app. Tested with the official [Python SDK](https://github.com/modelcontextprotocol/python-sdk) as the client
 - **Simplified/Traditional tables**: Based on [OpenCC](https://github.com/BYVoid/OpenCC) (Apache License 2.0)
 - **License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses.

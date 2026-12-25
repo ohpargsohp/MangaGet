@@ -252,14 +252,16 @@ python main.py
 
 **誰做了什麼**
 
-- **Gregory**（作者）：決定要做什麼、怎樣才算好用，每一版都由他拍板。像 Kubernetes 一樣把漫畫分派給各網站、每個網站互不等待、整個書架一次重掃來源、讓 AI 也能用 MangaGet，都是他的主意。他用自己的書架實際跑，抓出自動測試抓不到的設計問題。
+- **Gregory**（作者）：決定要做什麼、怎樣才算好用，每一版都由他拍板。像 Kubernetes 一樣分派漫畫、每個網站互不等待也各自設定、對網站要溫和、整批重掃來源，還有把 MCP 直接內建、讓 AI 照你設的權限做事，都是他的主意。他用自己的書架實際跑，抓出自動測試抓不到的設計問題。
 - **Claude**（Anthropic 的 AI 助理）：依照他的方向，把想法做成程式。程式碼、自動測試、打包、說明文件、翻譯和圖，都是它做的。
+- **Antigravity**（Google 的 AI 開發工具）：負責審查和出主意。它讀過程式碼，找出更新和 CBZ 轉檔的問題，也建議了 CBZ 的格式、無頭版與指令版的架構，以及檢查新話時各站同時進行。
 
 **參考與授權**
 
+- **連線與檢查的設計**：延續重構 [JComicDownloader](https://github.com/abc9070410/JComicDownloader) 時學到的經驗，把連線規則集中在一個地方，並附上可以快速確認網站還讀不讀得到的檢查工具
 - **8comic 解析**：程式碼是重新寫的，做法參考了 [WLComics](https://github.com/WebberLai/WLComics)、[keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 和 [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **DM5 解析**：一次取得整話圖片的做法參考 [ComicCrawler](https://github.com/eight04/ComicCrawler)；直接讀取章節頁圖片的做法與封面位置，參考 [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
 - **CBZ 書籍資訊**：採用源自 ComicRack 的 `ComicInfo.xml` 格式
-- **MCP**：照 [Model Context Protocol](https://modelcontextprotocol.io/) 的公開規格自己寫的，沒有用別人的套件
+- **MCP**：照 [Model Context Protocol](https://modelcontextprotocol.io/) 的公開規格自己寫的，程式裡沒有用別人的套件；測試時用官方 [Python SDK](https://github.com/modelcontextprotocol/python-sdk) 當客戶端確認
 - **簡繁對照表**：整理自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache License 2.0）
 - **授權**：以 [MIT License](LICENSE) 釋出。打包進去的第三方套件（包括 PySide6 / Qt）仍依各自的授權。
