@@ -4,7 +4,7 @@
 
 **The app comes in English, but the manga itself is in Chinese.**
 
-- **Balanced downloads**: Three sites work for you at once. Faster ones do more, and none waits for another
+- **Balanced downloads**: Work is spread over three sites, so you wait less and no single site gets hammered
 - **Always the latest**: Type a title, and MangaGet compares four sites and uses one with the latest chapters
 - **Missing pages fixed**: Every page is checked, and only missing ones are downloaded again
 - **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf
@@ -19,12 +19,13 @@
 
 ---
 
-## Balanced: Stop Waiting on One Site
+## Balanced: Faster for You, Easier on the Sites
 
-When everything is queued on one site, you wait for one manga after another. Click **Balanced**, and MangaGet shares the work among three sites and tells you about how long it will take.
+When everything is queued on one site, you wait a long time, and that site has to serve every page. Click **Balanced**, and MangaGet spreads the work over three sites and tells you about how long it will take.
 
 ![The Rescan sources window: 1, see the latest chapter on each site; 2, click Balanced; 3, the bottom left shows how many chapters each site gets and about how many minutes that takes](docs/balanced-en.png)
 
+- **No hammering one site**: Each site handles only part of the work. By default, that's one manga at a time with a 2-second rest after each chapter. If a site says it's busy, MangaGet waits.
 - **Only sites that are up to date**: A site that has fallen behind gets nothing, so you don't lose chapters.
 - **Shared by speed, not equally**: Otherwise the fast site finishes early and you still wait for the slowest.
 - **Independent**: Each site has its own queue. If one is slow or goes down, the others keep going.
