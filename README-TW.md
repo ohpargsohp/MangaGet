@@ -133,7 +133,13 @@ python main.py
 
 ## 致謝與授權
 
-- **作者**：Gregory
+**誰做了什麼**
+
+- **Gregory**（作者）：決定要做什麼、怎樣才算好用，每一版都由他拍板。像 Kubernetes 一樣把漫畫分派給各網站、每個網站互不等待、整個書架一次重掃來源，都是他的主意。他用自己的書架實際跑，抓出自動測試抓不到的設計問題。
+- **Claude**（Anthropic 的 AI 助理）：依照他的方向，把想法做成程式。程式碼、自動測試、打包、說明文件、翻譯和圖，都是它做的。
+
+**參考與授權**
+
 - **8comic 解析**：程式碼是重新寫的，做法參考了 [WLComics](https://github.com/WebberLai/WLComics)、[keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)（DM5 封面位置也參考自此）、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 和 [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **簡繁對照表**：整理自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache License 2.0）
 - **授權**：以 [MIT License](LICENSE) 釋出。打包進去的第三方套件（包括 PySide6 / Qt）仍依各自的授權。
