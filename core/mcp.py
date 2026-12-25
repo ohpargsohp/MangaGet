@@ -1,0 +1,211 @@
+"""
+mcp.py — 傳話模式：MangaGet.exe --mcp
+
+AI 程式（Claude Desktop、Antigravity…）會自己把這個模式叫起來，用標準輸入輸出講 MCP：一行一個 JSON。
+這裡不開視窗、不碰書架檔案，只把話轉給正在開著的 MangaGet（core/ai_port.py）；沒開就先打開它。
+所以真正做事的永遠只有一個，好幾個 AI 一起用也不會搶。
+
+MCP 有新舊兩種開場，都要會：
+  2025-11-25 以前  先 initialize，之後才問事情
+  2026-07-28       沒有開場，每句話自己帶版本；server/discover 可以先問有哪些版本
+
+這個檔案只用 Python 內建的東西，也不載入 Qt，才會一叫就醒。
+用得到的一開始就全部載入（ctypes、encodings.idna 平常是用到才載入）：AI 連著的時候可能會一鍵更新，
+檔案換掉以後才去讀，就讀不到了。
+"""
+
+from __future__ import annotations
+
+import ctypes  # noqa: F401
+import encodings.idna  # noqa: F401
+import http.client
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+from . import VERSION
+from .ai_tools import INSTRUCTIONS, NAMES, TOOLS
+from .spawn import spawn
+
+OLD = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+NEW = ("2026-07-28",)
+META = "io.modelcontextprotocol/"
+PORT_FILE = ".ai.json"          # 視窗寫的：在哪個 port、通關碼
+OPEN_WAIT = 30.0                # 打開視窗最多等幾秒
+ANSWER_WAIT = 120.0             # 一件事最多等幾秒
+BAD_JSON, BAD_REQUEST, NO_METHOD, BAD_PARAMS, BAD_VERSION = -32700, -32600, -32601, -32602, -32022
+
+OFF = ("The user has not allowed AI to use MangaGet. Ask them to open MangaGet, go to the AI page, and turn on "
+       "\"讓 AI 使用 MangaGet\" (\"Let AI use MangaGet\"). Do not try to change the setting yourself.")
+SILENT = ("MangaGet did not answer. It may be showing a message that is waiting for the user, or be an older version. "
+          "Ask the user to look at the MangaGet window, then try again.")
+
+
+class Refused(Exception):
+    """轉不過去，內容是要告訴 AI 的話。"""
+
+
+class Window:
+    """正在開著的那個 MangaGet。"""
+
+    def __init__(self, base: Path):
+        self.base, self._opening = Path(base), threading.Lock()
+
+    def _read(self, name: str) -> dict:
+        try:
+            data = json.loads((self.base / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _post(self, body: dict, wait: float) -> dict | None:
+        """連不上回 None：檔案可能是當機留下的。"""
+        door = self._read(PORT_FILE)
+        if not door.get("port"):
+            return None
+        con = http.client.HTTPConnection("127.0.0.1", int(door["port"]), timeout=wait)
+        try:
+            con.connect()
+        except OSError:
+            return None
+        try:
+            con.request("POST", "/", json.dumps(body).encode(), {"Authorization": f"Bearer {door.get('token', '')}",
+                                                                "Content-Type": "application/json"})
+            r = con.getresponse()
+            raw = r.read()
+            if r.status != 200:
+                return None             # 那個 port 現在是別的程式的
+            return json.loads(raw)
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            raise Refused(SILENT) from exc
+        finally:
+            con.close()
+
+    def ask(self, name: str, args: dict, who: str) -> dict:
+        body = {"tool": name, "args": args, "who": who}
+        got = self._post(body, ANSWER_WAIT)
+        if got is None:
+            self._open()
+            got = self._post(body, ANSWER_WAIT)
+        if got is None:
+            raise Refused(SILENT)
+        return got
+
+    def _open(self) -> None:
+        if (self._read("settings.json").get("ai") or {}).get("on") is not True:
+            raise Refused(OFF)
+        with self._opening:
+            if self._post({"tool": ""}, 5) is not None:         # 別句話已經把它打開了
+                return
+            if getattr(sys, "frozen", False):
+                spawn(Path(sys.executable), leave_job=True)
+            else:
+                spawn(Path(sys.executable), str(self.base / "main.py"), cwd=self.base, leave_job=True)
+            end = time.monotonic() + OPEN_WAIT
+            while time.monotonic() < end:
+                time.sleep(0.3)
+                if self._post({"tool": ""}, 5) is not None:
+                    return
+        raise Refused(SILENT)
+
+
+class Server:
+    def __init__(self, base: Path, out, window: Window | None = None):
+        self.window, self._out, self._lock = window or Window(base), out, threading.Lock()
+        self.who = ""
+
+    def _send(self, message: dict) -> None:
+        raw = json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False).encode("utf-8") + b"\n"
+        with self._lock:
+            self._out.write(raw)
+            self._out.flush()
+
+    def _fail(self, rid, code: int, text: str, **more) -> None:
+        self._send({"id": rid, "error": {"code": code, "message": text, **more}})
+
+    def line(self, raw: bytes) -> threading.Thread | None:
+        """處理一行。工具可能要等網站回答，所以另開執行緒，才不會擋住後面的話。"""
+        try:
+            m = json.loads(raw)
+        except ValueError:
+            return self._fail(None, BAD_JSON, "Parse error")
+        if not isinstance(m, dict) or not isinstance(m.get("method"), str):
+            if not (isinstance(m, dict) and ("result" in m or "error" in m)):       # 對方的回答不用理
+                self._fail(m.get("id") if isinstance(m, dict) else None, BAD_REQUEST, "Invalid request")
+            return None
+        if "id" not in m:
+            return None                     # 只是通知（initialized、cancelled…），不用回
+        rid, method = m["id"], m["method"]
+        params = m.get("params") if isinstance(m.get("params"), dict) else {}
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        version = meta.get(META + "protocolVersion")
+        if version is not None and version not in OLD + NEW:
+            return self._fail(rid, BAD_VERSION, "Unsupported protocol version",
+                              data={"supported": [*NEW, *OLD], "requested": version})
+        client = meta.get(META + "clientInfo") or params.get("clientInfo")
+        if isinstance(client, dict):
+            self.who = str(client.get("title") or client.get("name") or "")[:60]
+        new = version in NEW
+
+        def reply(result: dict, keep: bool = False) -> None:
+            if new:
+                result = {**result, "resultType": "complete",
+                          "_meta": {META + "serverInfo": {"name": "MangaGet", "version": str(VERSION)}}}
+                if keep:
+                    result |= {"ttlMs": 0, "cacheScope": "private"}
+            self._send({"id": rid, "result": result})
+
+        if method == "initialize":
+            asked = params.get("protocolVersion")
+            reply({"protocolVersion": asked if asked in OLD else OLD[-1], "capabilities": {"tools": {}},
+                   "serverInfo": {"name": "MangaGet", "version": str(VERSION)}, "instructions": INSTRUCTIONS})
+        elif method == "server/discover":
+            reply({"supportedVersions": list(NEW), "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS}, keep=True)
+        elif method == "ping":
+            reply({})
+        elif method == "tools/list":
+            reply({"tools": TOOLS}, keep=True)
+        elif method == "tools/call":
+            args = params.get("arguments") or {}
+            if not isinstance(args, dict):
+                return self._fail(rid, BAD_PARAMS, "arguments must be an object")
+            t = threading.Thread(target=self._call, args=(params.get("name"), args, reply), daemon=True)
+            t.start()
+            return t
+        else:
+            self._fail(rid, NO_METHOD, f"Method not found: {method}")
+        return None
+
+    def _call(self, name, args: dict, reply) -> None:
+        try:
+            if name not in NAMES:
+                raise Refused(f"Unknown tool: {name}")
+            got = self.window.ask(name, args, self.who)
+            text, bad = json.dumps(got.get("result"), ensure_ascii=False), False
+            if "error" in got:
+                text, bad = str(got["error"]), True
+        except Refused as exc:
+            text, bad = str(exc), True
+        except Exception as exc:  # noqa: BLE001  不管出什麼事都要回答，不然 AI 會一直等
+            text, bad = f"MangaGet could not do this: {exc}", True
+        reply({"content": [{"type": "text", "text": text}], "isError": bad})
+
+
+def run(base: Path) -> int:
+    if sys.stdin is None or sys.stdout is None:     # 使用者自己點開的，沒有人在另一頭
+        return 0
+    out = sys.stdout.buffer
+    sys.stdout = sys.stderr or open(os.devnull, "w")    # 這條線只能講 MCP，別的東西不准印進去
+    server, calls = Server(base, out), []
+    try:
+        for raw in sys.stdin.buffer:
+            if raw.strip() and (t := server.line(raw)):
+                calls = [c for c in calls if c.is_alive()] + [t]
+        for t in calls:                             # 對方不再說話了，已經在問的還是回完
+            t.join(5)
+    except (OSError, KeyboardInterrupt):            # AI 程式關掉了
+        pass
+    return 0

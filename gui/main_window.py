@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from core import chapter_store, safe_json, task_store, updater
 from core.chapter_store import safe_name
-from core.download_manager import DownloadManager, SiteSpeed, TaskState
+from core.download_manager import DownloadManager, DownloadTask, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import LANGUAGES, language, tr
 from core.json_store import JsonListStore
@@ -28,6 +28,8 @@ from core.site_registry import SiteRegistry
 from core.sources import SourceBook
 from core.updates import UpdateBook, UpdateChecker
 from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
+from gui.ai_page import AiPage
+from gui.ai_tools import AiTools
 from gui import lang, theme
 from gui.cbz_page import CbzPage
 from gui.covers import CoverStore
@@ -43,7 +45,7 @@ from gui.widgets import (
     EDGE, STATUS_ROLE, ChapterGrid, ElidedLabel, NavButton, Toast, UrlBar, button, choices, label, put, scroll_area,
 )
 
-PAGE_DOWNLOAD, PAGE_TASKS, PAGE_HISTORY, PAGE_BOOKMARKS, PAGE_CBZ, PAGE_SITES, PAGE_SETTINGS = range(7)
+PAGE_DOWNLOAD, PAGE_TASKS, PAGE_HISTORY, PAGE_BOOKMARKS, PAGE_CBZ, PAGE_AI, PAGE_SITES, PAGE_SETTINGS = range(8)
 MARGINS = (22, 22, 8, 0)          # 每頁的邊界；標題列和封面自己再往內縮 10，左邊才會對齊
 
 
@@ -63,7 +65,7 @@ class _UiLogBridge(QObject):
     line = Signal(str)
 
 
-class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
+class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiPage, AiTools):
 
     def __init__(self, base_dir: Path):
         super().__init__()
@@ -123,6 +125,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
             self.shelf.move_in(self.history.all(), self.bookmarks.all(), self._folder_of)
         self._setup_intros()
         self._setup_cbz()
+        self._setup_ai()
         # v12-v13 只有一個全域張數：當作各站的起始值，之後各站分開調整
         self.dl.default_speed = SiteSpeed(images=self._settings.get("image_workers", 4)).clamped()
         self.dl.pace = Pace(base_dir / "cache" / "pace.json")
@@ -146,7 +149,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
         self.pages = QStackedWidget()
         self.pages.setFocusPolicy(Qt.ClickFocus)
         for build in (self._build_download_page, self._build_tasks_page, self._build_history_page,
-                      self._build_bookmarks_page, self._build_cbz_page, self._build_sites_page, self._build_settings_page):
+                      self._build_bookmarks_page, self._build_cbz_page, self._build_ai_page, self._build_sites_page, self._build_settings_page):
             page = build()
             page.setObjectName("page")
             if build != self._build_download_page:          # 下載頁自己管邊界：漫畫頁的橫幅要貼齊視窗
@@ -176,6 +179,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
         self._check_timer.timeout.connect(self._auto_check)
         self._check_timer.timeout.connect(self._auto_check_version)
         self._check_timer.start(30 * 60 * 1000)
+        if self._ai_on():
+            self.ai.start()
 
     def _load_settings(self) -> dict:
         return safe_json.load(self._settings_path, dict, self._log)
@@ -207,7 +212,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
         v.addLayout(brand)
         v.addSpacing(16)
         self.nav = QButtonGroup(self)
-        for i, icon in enumerate(("shelf", "tasks", "history", "bookmark", "cbz", "sites", "settings")):
+        for i, icon in enumerate(("shelf", "tasks", "history", "bookmark", "cbz", "ai", "sites", "settings")):
             b = NavButton(icon)
             self.nav.addButton(b, i)
             if i == PAGE_SITES:
@@ -230,7 +235,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
 
     def _set_nav(self, page: int, n: int = 0) -> None:
         """側欄文字；n 大於 0 時在右邊標數量。"""
-        self.nav.button(page).show_text(tr(("書架", "下載任務", "歷史", "書籤", "CBZ", "站台管理", "設定")[page]), n)
+        self.nav.button(page).show_text(tr(("書架", "下載任務", "歷史", "書籤", "CBZ", "AI", "站台管理", "設定")[page]), n)
 
     def _go(self, page: int) -> None:
         self.nav.button(page).setChecked(True)
@@ -243,6 +248,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
         self._refresh_shelf()
         if page == PAGE_CBZ:
             self._cbz_look()
+        if page == PAGE_AI:
+            self._ai_show_apps()                    # 可能剛裝了別的 AI 程式，或自己改過設定檔
+            self._ai_show_log()
         if page in (PAGE_DOWNLOAD, PAGE_HISTORY):
             self._count_saved()                     # 使用者可能自己在檔案總管搬過、刪過
         if page in (PAGE_HISTORY, PAGE_BOOKMARKS):
@@ -675,12 +683,14 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
         self.chapter_grid.clearSelection()
         self._go(PAGE_TASKS)
 
-    def _enqueue(self, cfg, rec: dict, chapters: list, target: Path) -> None:
+    def _enqueue(self, cfg, rec: dict, chapters: list, target: Path) -> DownloadTask:
         self._log(tr("加入任務：{title}（{n} 章）→ {path}", title=rec["title"], n=len(chapters), path=target))
-        self.dl.start_task(self.dl.add_task(cfg, rec["title"], chapters, target, source_url=rec["url"]))
+        task = self.dl.add_task(cfg, rec["title"], chapters, target, source_url=rec["url"])
+        self.dl.start_task(task)
         rec = rec | {"path": str(target)}
         self.shelf.add(rec)
         self.history.add(rec | {"chapters": len(chapters)}, dedup_key="url")
+        return task
 
     def _current_record(self) -> dict:
         return self._new_record(self._current_title, self._current_url, self._current_cfg)
@@ -811,12 +821,13 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
         self._refresh_shelf()
         self._save_tasks()
 
-    def _on_task_move(self, task, delta: int) -> None:
-        """跟同一區的上一個或下一個對調；中間隔著別區的任務也沒關係。"""
+    def _on_task_move(self, task, delta: int) -> bool:
+        """跟同一區的上一個或下一個對調；中間隔著別區的任務也沒關係。回傳有沒有動。"""
         same = [t for t in self.dl.tasks if group_of(t) == group_of(task)]
         i = same.index(task) + delta
         if 0 <= i < len(same):
             self.dl.swap(task, same[i])
+        return 0 <= i < len(same)
 
     def _save_tasks(self) -> None:
         """清單或狀態有變才寫檔；下載中的進度不寫，免得一直存。"""
@@ -1031,6 +1042,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
         n = sum(1 for r in records if self._bookmark_new(r))
         text = tr("{n} 部有新的一話", n=n) if n else tr("點兩下讀取章節")
         busy = self._checker is not None
+        self._check_step = (step, total) if busy else (0, 0)
         if busy:
             text = tr("正在檢查 {step} / {total}", step=step, total=total) if total else tr("正在檢查…")
         elif records and (last := max(self.updates.checked(r.get("url", "")) for r in records)):
@@ -1113,22 +1125,24 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
             dlg = GrabDialog(self, jobs)
             if dlg.exec():
                 self._grab(dlg.chosen())
+                self._go(PAGE_TASKS)
             dlg.deleteLater()
         else:
             self.toast.say("新的話都已經抓好了")
             self.updates.save()
             self._refresh_bookmarks()
 
-    def _grab(self, jobs: list[tuple]) -> None:
+    def _grab(self, jobs: list[tuple]) -> list[DownloadTask]:
+        tasks = []
         with self.dl.batch():
             for title, chapters, url, cfg, folder in jobs:
                 self.updates.seen(url, self.updates.new(url))
                 if self._settings.get("oldest_first", True):
                     chapters = reading_order(chapters)
-                self._enqueue(cfg, self._new_record(title, url, cfg), chapters, folder)
+                tasks.append(self._enqueue(cfg, self._new_record(title, url, cfg), chapters, folder))
         self.updates.save()
         self._refresh_lists()
-        self._go(PAGE_TASKS)
+        return tasks
 
     def _refresh_bookmark_btn(self) -> None:
         have = self._bookmarked(self._current_url)
@@ -1197,6 +1211,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
         self._refresh_lists()
         self._refresh_tasks()
         self._cbz_show()
+        self._ai_show_log()
+        self.ask_box.next()
         self._mark_downloaded()
         if self.searcher.text:
             self._show_results()
@@ -1244,6 +1260,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
         網站完全沒回應時等不到，剩下的交給 main.py：見 still_busy()。
         """
         self._check_timer.stop()
+        self.ai.stop()
+        self.desk.close()
         self._save_tasks()                      # 停下來之前先存，才分得出哪些是被關閉打斷的
         self._cbz_close()
         self._closing = True

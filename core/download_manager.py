@@ -788,6 +788,17 @@ class DownloadManager(QObject):
         if here:
             self.signals.task_list_changed.emit()
 
+    def put_back(self, places: list[tuple[int, DownloadTask]]) -> None:
+        """復原 remove()：放回原本的位置，先停著，要不要接著抓由使用者決定。"""
+        with self._claim_lock:
+            for i, task in sorted(places, key=lambda p: p[0]):
+                if task not in self.tasks:
+                    if task.state in (TaskState.QUEUED, TaskState.RUNNING):
+                        task.state = TaskState.STOPPED
+                        task.say("使用者停止")
+                    self.tasks.insert(i, task)
+        self.signals.task_list_changed.emit()
+
     def clear_finished(self) -> None:
         with self._claim_lock:
             self.tasks = [t for t in self.tasks

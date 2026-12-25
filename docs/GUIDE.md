@@ -14,7 +14,7 @@ New here? The three steps on the [front page](../README.md) are all you need. Th
 - **See where it comes from**: The line under each title names the site and shows the number of chapters or the latest one.
 - **No accidental duplicates**: Manga you already have is marked **On your shelf**. The same title on another site is marked **Same title on shelf**.
 - **Weak matches stay hidden**: Some sites fill the page with vaguely similar titles. Click **N less similar** to see them.
-- **If nothing turns up**: Try a shorter title. Only the first page of each site's results is used. MangaGet converts characters, not translations, so a manga with different names in Taiwan and China needs the other name.
+- **If nothing turns up**: Try a shorter title. Only the first page of each site's results is used. MangaGet converts characters, not translations, so a manga with different names in Taiwan and China needs the other name. You can also ask an AI to try them for you.
 
 ## The Shelf
 
@@ -109,7 +109,59 @@ If the CBZ drive isn't connected, converting waits and continues when it's back.
 
 If you stop a move yourself, the rest stay where they were. To go on, click **Change** and choose the same folder again.
 
+## Let AI Do It
+
+Once connected, you can ask an AI app like Claude or Antigravity in your own words, and it will use MangaGet for you.
+
+![The AI page: the main switch, Connect buttons, and a three-way choice for each permission](ai-en.png)
+
+### Connecting
+
+1. Open **AI** on the left and click **Connect** next to your app. Its settings are backed up first, and only the MangaGet entry is added.
+2. **Quit that app completely, then open it again.** For Claude Desktop, also quit it from the icon at the bottom right of the taskbar.
+3. Start a new chat and ask, "What's on my MangaGet shelf?"
+
+| App | Notes |
+| :--- | :--- |
+| Claude Desktop, Antigravity | One click |
+| ChatGPT | Desktop app only. The website can't reach programs on your computer |
+| Any other app that supports MCP | Click **Copy settings** and paste into its MCP settings |
+
+MangaGet doesn't have to be open. It opens by itself when the AI needs it, and downloads keep going after you close the AI app.
+
+### What It Can Do
+
+- **Look**: Search, see your shelf, find skipped chapters, see downloads, and check bookmarks for new chapters.
+- **Download**: Get the chapters you name, the ones you're missing, or everything new. It never downloads what you already have.
+- **Manage downloads**: Pause, resume, reorder, and remove.
+- **Shelf and bookmarks**: Add, remove, and follow.
+
+AI can't change sites, make CBZ files, change settings, or delete files yet. Do those yourself.
+
+### Permissions
+
+| Choice | What happens |
+| :--- | :--- |
+| **Off** | The AI can't do it, and it will tell you so |
+| **Ask me** | A window opens in MangaGet. Nothing happens until you click **Allow this once**. After 10 minutes with no answer, it counts as no |
+| **Allow** | It doesn't ask, but it is logged |
+
+- **When Look is set to Ask me**, each AI app asks once, until you close MangaGet.
+- **Very large downloads still ask**: The limit is 200 chapters. You can change it or turn it off.
+- **Allow everything**: Sets all four to Allow and removes the chapter limit.
+- **Only you can change this page.** It only covers MangaGet, though. If an AI can already control your computer, for example by running commands, it can still touch your files another way, and MangaGet can't stop that.
+
+### What AI Has Done
+
+The log is at the bottom of the same page: when, which AI, and what it did. **Undo** appears where it's possible, until you close MangaGet.
+
 ## Troubleshooting
+
+- **The AI can't find MangaGet**: Check that the switch at the top of the **AI** page is on, then quit the AI app completely and open it again.
+- **It stopped working after you moved the MangaGet folder**: On the **AI** page, click **Use this one** next to that app.
+- **The AI says it's waiting for you**: Look for the window in MangaGet. If another window is open there, close it first.
+- **Its settings couldn't be changed**: The file has an unusual format, so MangaGet left it alone. Click **Copy settings** and paste them yourself.
+- **To go back to the old settings**: Click **Remove**. There is also a backup with a name ending in `.bak-mangaget`.
 
 - **If the one-click update doesn't work**: Your old version comes back by itself and works as before. Antivirus software is the usual cause. Try again later, or get the new version from the download page, close MangaGet, and copy the files over.
 - **If the power went out during an update and MangaGet won't open**: Open `MangaGet.exe` again and it finishes the update first. If that doesn't work, double-click `點我完成更新 (Finish update).cmd` in the same folder.
@@ -136,6 +188,7 @@ If you stop a move yourself, the rest stay where they were. To go on, click **Ch
 | **Settings, shelf, summaries, history, bookmarks, unfinished tasks** | JSON files next to the app |
 | **Cover cache and logs** | `cache/` and `*.log` next to the app |
 | **CBZ files** | The folder you choose on the CBZ page. What's converted is kept in `cbz.json` next to the app |
+| **What AI has done** | `ai_log.json` next to the app. Permissions are kept with the other settings |
 | **Downloaded images** | `Comic/` next to the app, or a folder you choose |
 
 To move to another computer, copy the whole MangaGet folder. If you save manga somewhere else, bring that folder too.

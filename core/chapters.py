@@ -112,3 +112,42 @@ def typos(titles: list[str]) -> set[int]:
     """網站的「整份」章節清單裡，哪幾個（第幾個）的號碼是打錯的。只給一部分的話會誤判，不要那樣用。"""
     top = site_newest(titles)
     return {i for i, t in enumerate(titles) if (n := _number(t)) is not None and n > top}
+
+
+# ---------- 用一句話說有哪幾話（給 AI 看的） ----------
+def _count(title: str, comic: str = "") -> float | None:
+    """正篇第幾話。前面多寫漫畫名稱的（鬼滅之刃 001集）也認得。"""
+    k, name = chapter_key(title), fold(comic)
+    if len(k) != 4 or k[1] != "话":
+        return None
+    return k[2] if not k[0] or (len(k[0]) >= 2 and (name.startswith(k[0]) or name.endswith(k[0]))) else None
+
+
+def _runs(numbers: set[float]) -> str:
+    whole, out = sorted(int(n) for n in numbers if n == int(n)), []
+    for n in whole:
+        if out and out[-1][1] == n - 1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    words = [(a, f"{a}" if a == b else f"{a}-{b}") for a, b in out] + [(n, f"{n:g}") for n in numbers if n != int(n)]
+    return ", ".join(w for _n, w in sorted(words))
+
+
+def spans(titles: list[str], comic: str = "") -> tuple[str, list[str]]:
+    """（"1-49, 51-68", 看不出第幾話的話名）。"""
+    numbers = {t: _count(t, comic) for t in titles}
+    return _runs({n for n in numbers.values() if n is not None}), [t for t in titles if numbers[t] is None]
+
+
+def holes(have: list[str], comic: str = "") -> str:
+    """中間跳過了哪幾話，例如 "50"。網站打錯號碼的不算，也不管最後一話之後的。"""
+    numbers = {n for t in have if (n := _count(t, comic)) is not None}
+    ordered = sorted(numbers)
+    while len(ordered) > 1 and ordered[-1] >= TYPO_FROM and ordered[-1] > TYPO_JUMP * ordered[-2]:
+        ordered.pop()
+    if not ordered:
+        return ""
+    low, high = int(ordered[0]), int(ordered[-1])
+    parts = {int(n) for n in ordered}           # 只有 10.5 沒有 10，多半是分成上下兩半，不算缺
+    return _runs({float(n) for n in range(low, high) if n not in parts})

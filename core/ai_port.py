@@ -1,0 +1,160 @@
+"""
+ai_port.py — 視窗這一端的門：讓傳話模式（core/mcp.py）把 AI 的話送進來
+
+只開在 127.0.0.1，別台電腦連不到。每次打開都換一個 port 和通關碼，寫在 .ai.json；
+網頁或別的程式不知道通關碼，就算猜到 port 也進不來。關掉開關或關閉視窗，門就不在了。
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import secrets
+import threading
+from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from socketserver import TCPServer
+
+from PySide6.QtCore import QObject, Qt, Signal
+
+from .i18n import tr
+from .mcp import PORT_FILE
+
+BIGGEST = 1 << 20           # 一句話最多多長
+UI_WAIT = 20.0              # 等主執行緒最多幾秒
+
+
+NAMES = (("claude", "Claude"), ("antigravity", "Antigravity"), ("codex", "ChatGPT"), ("chatgpt", "ChatGPT"), ("openai", "ChatGPT"))
+
+
+def nice_name(who) -> str:
+    """AI 程式自己報的名字，換成看得懂的。名字是它自己說的，只給人看，不能拿來決定准不准。"""
+    who = " ".join(str(who or "").split())[:40]
+    return next((nice for key, nice in NAMES if key in who.lower()), who) or "AI"
+
+
+class ToolError(Exception):
+    """做不到，內容是要告訴 AI 的話（寫英文）。"""
+
+
+class _Http(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False         # Windows 上開著的話，別的程式可以搶走同一個 port
+
+    def server_bind(self) -> None:      # 原本的會去查電腦的網域名稱，有的網路要等好幾秒
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+class AiPort(QObject):
+    """
+    tools 是 {名稱: 函式(args, 誰)}，在背景執行緒跑，可以慢慢連網；要碰書架或畫面的部分用 ui() 包起來。
+    """
+    _asked = Signal(object)
+
+    def __init__(self, base: Path, tools: dict[str, Callable[[dict, str], object]], logger=None, parent=None):
+        super().__init__(parent)
+        self.file, self.tools, self.log = Path(base) / PORT_FILE, tools, logger or (lambda m: None)
+        self._http: _Http | None = None
+        self._asked.connect(lambda job: job(), Qt.QueuedConnection)
+
+    @property
+    def is_open(self) -> bool:
+        return self._http is not None
+
+    def start(self) -> None:
+        if self._http is not None:
+            return
+        token = secrets.token_urlsafe(32)
+        try:
+            self._http = _Http(("127.0.0.1", 0), self._handler(token))
+            tmp = self.file.with_name(self.file.name + ".tmp")
+            tmp.write_text(json.dumps({"port": self._http.server_port, "token": token}), encoding="ascii")
+            os.replace(tmp, self.file)
+        except OSError as exc:
+            self.log(tr("[警告] AI 連線打不開: {reason}", reason=exc))
+            if self._http is not None:
+                self._http.server_close()
+                self._http = None
+            return
+        threading.Thread(target=self._http.serve_forever, kwargs={"poll_interval": 0.2}, name="ai", daemon=True).start()
+
+    def stop(self) -> None:
+        if self._http is None:
+            return
+        http, self._http = self._http, None
+        try:
+            self.file.unlink(missing_ok=True)
+        except OSError:
+            pass                            # 刪不掉也沒關係：門關了，那個通關碼就沒用了
+        http.shutdown()
+        http.server_close()
+
+    def ui(self, fn: Callable[[], object]) -> object:
+        """在主執行緒做一件很快的事，等它做完。"""
+        done, box = threading.Event(), {}
+
+        def job() -> None:
+            try:
+                box["ok"] = fn()
+            except Exception as exc:  # noqa: BLE001  交回去給問的那一邊
+                box["bad"] = exc
+            done.set()
+        self._asked.emit(job)
+        if not done.wait(UI_WAIT):
+            raise ToolError("MangaGet is busy. Try again in a moment.")
+        if "bad" in box:
+            raise box["bad"]
+        return box["ok"]
+
+    def _answer(self, ask: dict) -> dict:
+        name, args = ask.get("tool"), ask.get("args")
+        if not name:
+            return {"result": "here"}
+        tool = self.tools.get(name)
+        if tool is None:
+            return {"error": f"This version of MangaGet cannot do {name}. Restart the AI app after updating MangaGet."}
+        who = nice_name(ask.get("who"))
+        self.log(tr("AI（{who}）：{what}", who=who, what=name))
+        try:
+            return {"result": tool(args if isinstance(args, dict) else {}, who)}
+        except ToolError as exc:
+            return {"error": str(exc)}
+        except Exception as exc:  # noqa: BLE001  網站連不上之類的
+            return {"error": f"{type(exc).__name__}: {exc}"[:500]}
+
+    def _handler(self, token: str):
+        port, want = self, f"Bearer {token}".encode()
+
+        class Handler(BaseHTTPRequestHandler):
+            timeout = 30
+
+            def do_POST(self) -> None:
+                size = self.headers.get("Content-Length", "")
+                if not size.isdigit() or int(size) > BIGGEST:
+                    self.close_connection = True
+                    return self._say(400, {})
+                raw = self.rfile.read(int(size))        # 不管要不要理它都先聽完，不然 Windows 會直接斷線，對方收不到回答
+                if not hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8", "replace"), want):
+                    return self._say(403, {})
+                try:
+                    ask = json.loads(raw)
+                except ValueError:
+                    return self._say(400, {})
+                self._say(200, port._answer(ask if isinstance(ask, dict) else {}))
+
+            def _say(self, code: int, body: dict) -> None:
+                raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
+                try:
+                    self.send_response(code)
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                except OSError:
+                    pass                    # 問的人已經走了
+
+            def log_message(self, *args) -> None:
+                pass
+        return Handler

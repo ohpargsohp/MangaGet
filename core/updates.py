@@ -90,6 +90,13 @@ class UpdateBook:
         self._remember(book, chapters)
         book.update(new=[], checked=time.time(), error="", fails=0)
 
+    def took(self, url: str, chapters: list[Chapter]) -> None:
+        """這幾話已經排進下載了，不用再提醒。其他新的話照樣留著。"""
+        if book := self._books.get(url):
+            keys = {_key(c.url) for c in chapters}
+            book["new"] = [n for n in book.get("new", []) if _key(n[1]) not in keys]
+            self._remember(book, chapters)
+
     def forget(self, url: str) -> dict | None:
         """不再記得這部漫畫。回傳原本的內容，復原時交給 put_back()。"""
         return self._books.pop(url, None)

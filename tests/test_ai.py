@@ -1,0 +1,633 @@
+"""AI 工具：傳話模式講的 MCP、進視窗的門、權限與紀錄、接上 AI 程式、每個工具。不開真的 AI 程式，也不連真的網站。"""
+
+import http.client
+import io
+import json
+import subprocess
+import sys
+import threading
+import tomllib
+import unittest
+from unittest import mock
+
+from tests.helper import JPG, ROOT, Case, qt_app
+from tests.test_window import WindowTest as _Window
+from core import ai_apps, ai_desk, chapter_store, mcp
+from core.ai_desk import AiDesk
+from core.ai_port import ToolError, nice_name
+from core.ai_tools import NAMES, TOOLS
+from core.chapters import holes, spans
+from core.download_manager import TaskState
+from core.parser_engine import Chapter, SearchHit
+
+NEW = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                 "io.modelcontextprotocol/clientInfo": {"name": "new-app", "version": "1"},
+                 "io.modelcontextprotocol/clientCapabilities": {}}}
+
+
+class Echo:
+    """假的視窗：把收到的回出去。"""
+
+    def ask(self, name, args, who):
+        if args.get("text") == "壞":
+            return {"error": "no good"}
+        if args.get("text") == "當":
+            raise RuntimeError("boom")
+        return {"result": {"name": name, "args": args, "who": who}}
+
+
+class TalkTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.out = io.BytesIO()
+        self.server = mcp.Server(self.dir, self.out, Echo())
+
+    def say(self, message) -> dict | None:
+        self.out.seek(0)
+        self.out.truncate()
+        raw = message if isinstance(message, bytes) else json.dumps(message, ensure_ascii=False).encode()
+        if t := self.server.line(raw):
+            t.join(5)
+        lines = self.out.getvalue().splitlines()
+        self.assertLessEqual(len(lines), 1)
+        return json.loads(lines[0]) if lines else None
+
+    def test_old_apps(self):
+        for asked, got in (("2025-06-18", "2025-06-18"), ("2024-11-05", "2024-11-05"), ("2099-01-01", "2025-11-25"),
+                           ("2026-07-28", "2025-11-25")):
+            r = self.say({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+                "protocolVersion": asked, "capabilities": {}, "clientInfo": {"name": "claude-ai", "version": "1"}}})
+            self.assertEqual((r["id"], r["result"]["protocolVersion"]), (0, got), "id 是 0 也要回")
+        self.assertIsNone(self.say({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+        tools = self.say({"jsonrpc": "2.0", "id": "a", "method": "tools/list"})["result"]
+        self.assertEqual(tools, {"tools": TOOLS}, "舊的規格不要多塞東西")
+        r = self.say({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_shelf", "arguments": {"text": "龍"}}})
+        self.assertEqual(json.loads(r["result"]["content"][0]["text"]),
+                         {"name": "list_shelf", "args": {"text": "龍"}, "who": "claude-ai"})
+        self.assertFalse(r["result"]["isError"])
+        self.assertEqual(self.say({"jsonrpc": "2.0", "id": 3, "method": "ping"})["result"], {})
+
+    def test_new_apps(self):
+        r = self.say({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": NEW})["result"]
+        self.assertEqual((r["supportedVersions"], r["resultType"], r["cacheScope"]), (["2026-07-28"], "complete", "private"))
+        r = self.say({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": NEW})["result"]
+        self.assertEqual((r["tools"], r["ttlMs"]), (TOOLS, 0))
+        r = self.say({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_status", **NEW}})["result"]
+        self.assertEqual(json.loads(r["content"][0]["text"])["who"], "new-app")
+        self.assertEqual(r["resultType"], "complete")
+
+    def test_nonsense(self):
+        bad = json.loads(json.dumps(NEW).replace("2026-07-28", "2099-01-01"))
+        for message, code in ((b"{", -32700), (b"[]", -32600), ({"id": 1}, -32600), ({"id": 1, "method": "nope"}, -32601),
+                              ({"id": 1, "method": "tools/list", "params": bad}, -32022),
+                              ({"id": 1, "method": "tools/call", "params": {"name": "get_status", "arguments": [1]}}, -32602)):
+            self.assertEqual(self.say(message)["error"]["code"], code, message)
+        self.assertIsNone(self.say({"jsonrpc": "2.0", "id": 9, "result": {}}), "對方的回答不用回")
+        for args, words in (({"text": "壞"}, "no good"), ({"text": "當"}, "boom")):
+            r = self.say({"id": 1, "method": "tools/call", "params": {"name": "list_shelf", "arguments": args}})["result"]
+            self.assertTrue(r["isError"] and words in r["content"][0]["text"])
+        self.assertIn("Unknown tool", self.say(
+            {"id": 1, "method": "tools/call", "params": {"name": "delete_all"}})["result"]["content"][0]["text"])
+
+    def test_not_allowed(self):
+        """開關沒打開就不要把視窗叫出來；檔案不在、內容壞掉都算沒打開。"""
+        for text in (None, "{", "{}", '{"ai": {"on": false}}', '{"ai": {"on": "yes"}}', '{"ai": null}'):
+            if text is not None:
+                (self.dir / "settings.json").write_text(text, encoding="utf-8")
+            with mock.patch("core.mcp.spawn") as spawn, self.assertRaises(mcp.Refused) as no:
+                mcp.Window(self.dir).ask("get_status", {}, "")
+            self.assertEqual(str(no.exception), mcp.OFF)
+            spawn.assert_not_called()
+
+    def test_opens_the_window_once(self):
+        (self.dir / "settings.json").write_text('{"ai": {"on": true}}', encoding="utf-8")
+        (self.dir / ".ai.json").write_text('{"port": 9, "token": "old"}', encoding="utf-8")       # 當機留下的
+        from core.ai_port import AiPort
+        port = AiPort(self.dir, {"get_status": lambda a, who: "ok"})
+        self.addCleanup(port.stop)
+        window, got = mcp.Window(self.dir), []
+        with mock.patch("core.mcp.spawn", side_effect=lambda *a, **k: threading.Timer(0.5, port.start).start()) as spawn:
+            asks = [threading.Thread(target=lambda: got.append(window.ask("get_status", {}, "x"))) for _ in range(3)]
+            [t.start() for t in asks]
+            [t.join(20) for t in asks]
+        self.assertEqual(got, [{"result": "ok"}] * 3)
+        self.assertEqual(spawn.call_count, 1)
+
+    def test_nothing_is_loaded_late(self):
+        """AI 連著時一鍵更新，檔案會換掉；那之後才載入的東西會讀不到。也不該載入 Qt，不然叫起來很慢。"""
+        code = """if 1:
+            import json, pathlib, sys, threading
+            from http.server import BaseHTTPRequestHandler, HTTPServer
+            from core import mcp
+
+            class H(BaseHTTPRequestHandler):
+                def do_POST(self):
+                    self.rfile.read(int(self.headers["Content-Length"]))
+                    self.send_response(200); self.end_headers(); self.wfile.write(b'{"result": 1}')
+
+                def log_message(self, *a):
+                    pass
+            s = HTTPServer(("127.0.0.1", 0), H)
+            before = set(sys.modules)
+            threading.Thread(target=s.handle_request, daemon=True).start()
+            base = pathlib.Path(sys.argv[1])
+            (base / ".ai.json").write_text(json.dumps({"port": s.server_port, "token": "x"}))
+            assert mcp.Window(base).ask("get_status", {}, "") == {"result": 1}
+            print(sorted(set(sys.modules) - before), "PySide6" in sys.modules)"""
+        p = subprocess.run([sys.executable, "-c", code, str(self.dir)], cwd=ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.stdout.strip(), "[] False", p.stderr)
+
+    def test_never_answers(self):
+        (self.dir / "settings.json").write_text('{"ai": {"on": true}}', encoding="utf-8")
+        with mock.patch("core.mcp.spawn"), mock.patch("core.mcp.OPEN_WAIT", 0.5), self.assertRaises(mcp.Refused) as no:
+            mcp.Window(self.dir).ask("get_status", {}, "")
+        self.assertEqual(str(no.exception), mcp.SILENT)
+
+
+class WordsTest(unittest.TestCase):
+    def test_spans_and_holes(self):
+        t = [f"第{i}话" for i in range(1, 69) if i != 50] + ["第10.5话", "单行本1卷特别篇", "第2卷"]
+        self.assertEqual(spans(t), ("1-49, 10.5, 51-68", ["单行本1卷特别篇", "第2卷"]))
+        self.assertEqual(holes(t), "50")
+        self.assertEqual(holes(["鬼滅之刃 001集", "鬼滅之刃 004集"], "鬼滅之刃"), "2-3")
+        self.assertEqual(holes(["第1话", "第3话", "第12319话"]), "2", "網站打錯的號碼不能算成缺一萬話")
+        self.assertEqual(holes(["第9话", "第10.1话", "第10.2话", "第11话"]), "", "分成上下兩半的不算缺")
+        self.assertEqual((holes([]), holes(["番外"]), spans([])), ("", "", ("", [])))
+
+    def test_pick(self):
+        from gui.ai_tools import pick
+        c = [Chapter(f"第{i}话", str(i)) for i in range(1, 11)] + [Chapter("第1卷", "v"), Chapter("第12319话", "x")]
+
+        def names(*want, done=()):
+            got, lost = pick(c, list(want), set(done), {"x"})
+            return [g.url for g in got], lost
+        self.assertEqual(names("missing", done=["1", "2"]), ([str(i) for i in range(3, 11)] + ["v"], []))
+        self.assertEqual(names("8-9", "2"), (["2", "8", "9"], []))
+        self.assertEqual(names("第3話", "4 到 5"), (["3", "4", "5"], []))
+        self.assertEqual(names("latest 2"), (["10", "v"], []))
+        self.assertEqual(names("Latest"), (["v"], []))
+        self.assertEqual(names("第1卷", "第12319话"), (["v", "x"], []), "寫出完整話名就照做")
+        self.assertEqual(names("12319", "99", "哈囉", "latest 0"), ([], ["12319", "99", "哈囉", "latest 0"]))
+
+    def test_names(self):
+        for raw, nice in (("claude-ai", "Claude"), ("antigravity-client", "Antigravity"), ("codex-mcp-client", "ChatGPT"),
+                          ("  我的\n AI ", "我的 AI"), ("", "AI"), (None, "AI"), ("x" * 99, "x" * 40)):
+            self.assertEqual(nice_name(raw), nice)
+
+
+class DeskTest(Case):
+    def setUp(self):
+        super().setUp()
+        qt_app()
+        self.ai: dict = {}
+        self.desk = self.new()
+        self.did: list = []
+
+    def new(self):
+        return AiDesk(self.dir / "log.json", lambda: self.ai)
+
+    def act(self, size=1, bad=None):
+        def run():
+            if bad:
+                raise bad
+            self.did.append("do")
+            return {"n": 1}, lambda: self.did.append("undo")
+        return self.desk.act("download", "Claude", run, "下載《{title}》", ["第1話"], size, title="甲")
+
+    def states(self):
+        return [r["state"] for r in self.desk.rows()]
+
+    def test_do(self):
+        self.assertEqual(self.act(), {"status": "done", "n": 1})
+        row = self.desk.rows()[0]
+        self.assertTrue(self.desk.can_undo(row))
+        self.desk.undo(row)
+        self.desk.undo(row)
+        self.assertEqual((self.did, row["state"], self.desk.can_undo(row)), (["do", "undo"], "undone", False))
+
+    def test_off(self):
+        for how in ("off", "???", None, 1):
+            self.ai = {"allow": {"download": how}}
+            with self.assertRaises(ToolError):
+                self.act()
+        self.assertEqual((self.did, set(self.states())), ([], {"off"}), "看不懂的設定要當成關閉")
+
+    def test_ask(self):
+        self.ai = {"allow": {"download": "ask"}}
+        shown = []
+        self.desk.asked.connect(shown.append)
+        a, b, c = self.act(), self.act(), self.act()
+        self.assertEqual((a["status"], self.did, len(shown)), ("waiting_for_user", [], 3))
+        ra, rb, rc = (self.desk.requests[x["request"]] for x in (a, b, c))
+        self.desk.decide(ra, True)
+        self.desk.decide(ra, True)
+        self.desk.decide(rb, False)
+        self.desk.decide(rb, True)
+        self.assertEqual(self.did, ["do"], "按過就定了，不能再改")
+        self.assertEqual([r.answer()["status"] for r in (ra, rb, rc)], ["done", "not_allowed", "waiting_for_user"])
+        rc.since -= ai_desk.PATIENCE + 1
+        self.desk._expire()
+        self.desk.decide(rc, True)
+        self.assertEqual((rc.answer()["status"], self.did), ("expired", ["do"]))
+        self.assertFalse(self.desk._clock.isActive())
+
+    def test_too_many(self):
+        self.assertEqual(self.act(size=200)["status"], "done")
+        self.assertEqual(self.act(size=201)["status"], "waiting_for_user")
+        self.ai = {"big": 0}
+        self.assertEqual(self.act(size=99999)["status"], "done")
+        self.ai = {"big": -3}
+        self.assertEqual(self.act(size=201)["status"], "waiting_for_user")
+
+    def test_failing(self):
+        for bad in (ToolError("正在下載"), OSError("硬碟滿了")):
+            with self.assertRaises(ToolError) as e:
+                self.act(bad=bad)
+            self.assertIn(str(bad), str(e.exception))
+        self.ai = {"allow": {"download": "ask"}}
+        r = self.desk.requests[self.act(bad=OSError("壞了"))["request"]]
+        self.desk.decide(r, True)
+        self.assertEqual(r.answer()["status"], "failed")
+        self.assertEqual(self.states(), ["failed"] * 3)
+
+    def test_look(self):
+        self.assertIsNone(self.desk.look("Claude", "看書架"))
+        self.assertIsNone(self.desk.look("Claude", "看書架"))
+        self.assertEqual([r["times"] for r in self.desk.rows()], [2], "連續看同樣的合成一筆")
+        self.ai = {"allow": {"view": "ask"}}
+        a, b = self.desk.look("Claude", "看書架"), self.desk.look("Claude", "看下載進度")
+        self.assertEqual(a["request"], b["request"], "同一個 AI 只問一次")
+        self.assertNotEqual(self.desk.look("別人", "看書架")["request"], a["request"])
+        self.desk.decide(self.desk.requests[a["request"]], True)
+        self.assertIsNone(self.desk.look("Claude", "看書架"))
+        self.assertIsNotNone(self.desk.look("別人", "看書架"))
+        self.ai = {"allow": {"view": "off"}}
+        with self.assertRaises(ToolError):
+            self.desk.look("Claude", "看書架")
+
+    def test_log_on_disk(self):
+        self.act()
+        self.ai = {"allow": {"download": "ask"}}
+        self.act()
+        self.desk.save()
+        again = self.new()
+        self.assertEqual([r["state"] for r in again.rows()], ["expired", "done"], "當機時還沒決定的，不能一直說在等")
+        self.assertFalse(again.can_undo(again.rows()[1]))
+        self.desk.clear()
+        self.assertEqual(self.states(), ["waiting"], "還在等的不能清掉")
+        self.desk.close()
+        self.assertEqual(self.states(), ["expired"])
+        self.ai = {}
+        for _ in range(ai_desk.KEEP + 5):
+            self.act()
+        self.assertEqual((len(self.desk.rows()), len(self.desk._undo)), (ai_desk.KEEP, ai_desk.KEEP))
+
+
+class AppsTest(Case):
+    CMD = [r"D:\漫畫 工具\MangaGet.exe", "--mcp"]
+
+    def setUp(self):
+        super().setUp()
+        self.env = {"LOCALAPPDATA": str(self.dir / "Local"), "APPDATA": str(self.dir / "Roaming")}
+
+    def app(self, key):
+        return next(a for a in ai_apps.find(self.dir, self.env) if a.key == key)
+
+    def put(self, name, text):
+        f = self.dir / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(text.encode("utf-8"))
+        return f
+
+    def test_nothing_installed(self):
+        for a in ai_apps.find(self.dir, self.env):
+            self.assertEqual((a.file, ai_apps.state(a, self.CMD)), (None, "missing"))
+            with self.assertRaises(ai_apps.Unreadable):
+                ai_apps.connect(a, self.CMD)
+
+    def test_claude_moved(self):
+        """真的遇過：資料搬到 Claude-Data，舊的資料夾只剩一個記號。"""
+        self.put("Roaming/Claude/.user-data-left.claude_x", "")
+        self.put("Roaming/Claude/claude_desktop_config.json", "{}")
+        new = self.put("Local/Claude-Data/claude_x/claude_desktop_config.json", '{"preferences": {"a": 1}}')
+        self.assertEqual(self.app("claude").file, new)
+        new.unlink()
+        self.assertEqual(self.app("claude").file, new, "還沒有設定檔就新建一個")
+        ai_apps.connect(self.app("claude"), self.CMD)
+        self.assertEqual(ai_apps.state(self.app("claude"), self.CMD), "here")
+
+    def test_json(self):
+        for text in ('{\n    "mcpServers": {\n        "別的": {\n            "command": "npx",\n            "env": {"K": "密"}\n        }\n    },\n    "big": 12345678901234567890\n}\n',
+                     '{"mcpServers": {}}', "", "{}", '\ufeff{\r\n  "x": 1\r\n}'):
+            f = self.put(".gemini/config/mcp_config.json", text)
+            a = self.app("antigravity")
+            before = json.loads(text.removeprefix("\ufeff")) if text else {}
+            self.assertEqual(ai_apps.state(a, self.CMD), "no")
+            ai_apps.connect(a, self.CMD)
+            self.assertEqual(ai_apps.state(a, self.CMD), "here")
+            self.assertEqual(ai_apps.state(a, [r"E:\MangaGet.exe", "--mcp"]), "other")
+            raw = f.read_bytes().decode("utf-8")
+            self.assertEqual(("\r\n" in raw, raw.startswith("\ufeff")), ("\r\n" in text, text.startswith("\ufeff")))
+            self.assertEqual((f.with_name(f.name + ".bak-mangaget")).read_bytes().decode("utf-8"), text)
+            ai_apps.connect(a, self.CMD)
+            ai_apps.disconnect(a)
+            after = json.loads(f.read_bytes().decode("utf-8-sig"))
+            self.assertEqual({k: v for k, v in after.items() if v or k in before}, before)
+
+    def test_toml(self):
+        keep = '# 我的設定\nmodel = "x"\n\n[mcp_servers.other]\ncommand = "npx"  # 註解\nargs = [\n  "a",\n]\n\n[projects."D:\\\\x"]\ntrust = true\n'
+        for text in (keep, "", keep + '\n[mcp_servers.mangaget]\ncommand = "old"\n\n[mcp_servers.mangaget.env]\nA = "1"\n\n[last]\nz = 1\n'):
+            f = self.put(".codex/config.toml", text)
+            a = self.app("chatgpt")
+            ai_apps.connect(a, self.CMD)
+            self.assertEqual(ai_apps.state(a, self.CMD), "here")
+            got = f.read_text("utf-8")
+            self.assertEqual(tomllib.loads(got)["mcp_servers"]["mangaget"], {"command": self.CMD[0], "args": ["--mcp"]})
+            for line in keep.splitlines() if text else ():
+                self.assertIn(line, got, "別人的設定和註解都要留著")
+            ai_apps.disconnect(a)
+            want = tomllib.loads(text)
+            want.get("mcp_servers", {}).pop("mangaget", None)
+            self.assertEqual(tomllib.loads(f.read_text("utf-8")), want)
+
+    def test_strange_files_are_left_alone(self):
+        for name, key, texts in ((".gemini/config/mcp_config.json", "antigravity", ('{"mcpServers": {} // 註解\n}', "[]", '{"mcpServers": []}', "{")),
+                                 (".codex/config.toml", "chatgpt", ("a = ", 'mcp_servers = 1', 'mcp_servers = { mangaget = { command = "x" } }'))):
+            for text in texts:
+                f = self.put(name, text)
+                with self.assertRaises(ai_apps.Unreadable, msg=text):
+                    ai_apps.connect(self.app(key), self.CMD)
+                self.assertEqual(f.read_bytes().decode("utf-8"), text)
+
+
+class ToolTest(_Window):
+    def ask(self, w, name, **args):
+        box = []
+        threading.Thread(target=lambda: box.append(mcp.Window(self.dir).ask(name, args, "test")), daemon=True).start()
+        self.pump(lambda: box)
+        return box[0]
+
+    def on(self):
+        w = self.open()
+        self.addCleanup(w.close)
+        w._set_ai(True)
+        return w
+
+    def shelf(self, w, n=1, title="漫畫", **more):
+        rec = {"title": title, "url": f"{self.site.url}/m/{n}", "site": "假站", "site_key": "fake",
+               "time": f"2026-01-0{n} 00:00:00", "path": str(self.dir / "Comic" / title)} | more
+        w.shelf.add(rec)
+        return rec
+
+    def have(self, title, *chapters, gone=()):
+        for n in chapters:
+            f = self.dir / "Comic" / title / f"第{n}話"
+            f.mkdir(parents=True)
+            (f / "001.jpg").write_bytes(JPG)
+            chapter_store.mark_complete(f, 1 + len(gone), f"{self.site.url}/c/{1000 + n}", gone)
+
+    def test_door(self):
+        w = self.open()
+        self.addCleanup(w.close)
+        self.assertFalse((self.dir / ".ai.json").exists(), "預設是關的")
+        w._set_ai(True)
+        door = json.loads((self.dir / ".ai.json").read_text("ascii"))
+        for key in ("", "Bearer ", "Bearer x", f"bearer {door['token']}"):
+            con = http.client.HTTPConnection("127.0.0.1", door["port"], timeout=5)
+            con.request("POST", "/", '{"tool": "get_status"}', {"Authorization": key})
+            self.assertEqual(con.getresponse().status, 403, key)
+            con.close()
+        self.assertIn("downloads", self.ask(w, "get_status")["result"])
+        w._set_ai(False)
+        self.assertFalse((self.dir / ".ai.json").exists())
+        with self.assertRaises(OSError):
+            http.client.HTTPConnection("127.0.0.1", door["port"], timeout=2).connect()
+        w._set_ai(True)
+        self.assertNotEqual(json.loads((self.dir / ".ai.json").read_text("ascii"))["token"], door["token"])
+        w.close()
+        self.assertFalse((self.dir / ".ai.json").exists(), "關閉視窗，門也要關")
+        w = self.open()
+        self.addCleanup(w.close)
+        self.assertTrue(w.ai.is_open, "開關要記得")
+
+    def test_all_tools_exist(self):
+        self.assertEqual(set(self.on().ai.tools), NAMES)
+
+    def test_shelf(self):
+        w = self.on()
+        self.assertEqual(self.ask(w, "list_shelf")["result"], {"total": 0, "manga": []})
+        self.shelf(w, 1, "龍珠")
+        self.shelf(w, 2, "海賊王")
+        self.have("龍珠", 1, 2)
+        r = self.ask(w, "list_shelf")["result"]
+        self.assertEqual((r["total"], [m["title"] for m in r["manga"]]), (2, ["海賊王", "龍珠"]))
+        self.assertEqual(r["manga"][1]["downloaded_chapters"], 2)
+        self.assertEqual([m["title"] for m in self.ask(w, "list_shelf", text="龙珠")["result"]["manga"]], ["龍珠"], "簡體也找得到")
+        self.assertEqual([m["title"] for m in self.ask(w, "list_shelf", show="unfinished")["result"]["manga"]], ["海賊王"])
+        r = self.ask(w, "list_shelf", limit=1)["result"]
+        self.assertEqual((len(r["manga"]), r["more"]), (1, 1))
+        for odd in ("x", -5, True, None):
+            self.assertIn("manga", self.ask(w, "list_shelf", limit=odd)["result"])
+
+    def test_one_manga(self):
+        w = self.on()
+        rec = self.shelf(w)
+        self.site.comics = {1: 60, 2: 3}
+        self.have("漫畫", 1, 2, gone=(2,))
+        r = self.ask(w, "get_manga", id=rec["url"])["result"]
+        self.assertEqual((r["chapters_on_site"], r["downloaded"], r["not_downloaded"]), (60, 2, {"count": 58, "numbers": "3-60"}))
+        self.assertEqual([p["pages"] for p in r["pages_missing_on_site"]], [[2], [2]])
+        before = self.site.requests
+        r = self.ask(w, "get_manga", id="漫畫", ask_site=False)["result"]
+        self.assertEqual((r["chapters_on_disk"], self.site.requests), ({"count": 2, "numbers": "1-2"}, before), "說不要問網站就不要連")
+        r = self.ask(w, "get_manga", id=f"{self.site.url}/m/2")["result"]
+        self.assertEqual((r["title"], r["downloaded"], r["latest"], "on_shelf" in r), ("漫畫2", 0, "第3話", False), "沒上架的也能看")
+        self.assertIn("No manga", self.ask(w, "get_manga", id="沒有這部")["error"])
+        self.shelf(w, 3, path=str(self.dir / "x"))
+        self.assertIn("Several", self.ask(w, "get_manga", id="漫畫")["error"])
+        self.site.down = True
+        self.assertIn("error", self.ask(w, "get_manga", id=rec["url"]))
+
+    def test_busy_site_is_left_alone(self):
+        w = self.on()
+        rec = self.shelf(w)
+        w.dl.gate_of("fake").hold(600)
+        before = self.site.requests
+        self.assertIn("error", self.ask(w, "get_manga", id=rec["url"]))
+        self.assertEqual(self.site.requests, before)
+        self.assertIn("假站", self.ask(w, "get_status")["result"]["sites_paused"])
+
+    def test_search(self):
+        w = self.on()
+        self.shelf(w, 1, "龍珠")
+        hits = [SearchHit("龙珠", f"{self.site.url}/m/1"), SearchHit("龙珠超", f"{self.site.url}/m/2"), SearchHit("别的", "u")]
+        with mock.patch("gui.ai_tools.can_search", return_value=True), mock.patch("gui.ai_tools.ask_site", return_value=hits) as ask:
+            r = self.ask(w, "search_manga", text=" 龍珠 ")["result"]
+            self.assertEqual([(m["title"], m.get("on_shelf", False)) for m in r["results"]], [("龙珠", True), ("龙珠超", False)])
+            ask.side_effect = OSError("斷線")
+            r = self.ask(w, "search_manga", text="龍珠")["result"]
+            self.assertEqual((r["found"], r["sites_that_failed"]), (0, {"假站": "斷線"}))
+        self.assertIn("error", self.ask(w, "search_manga", text="  "))
+
+    def test_status(self):
+        w = self.on()
+        self.site.rules = {(2, 3): "hang"}
+        t = self.add(w, 1, 2)
+        w.dl.start_task(t)
+        self.pump(lambda: (2, 3) in self.site.hits)
+        r = self.ask(w, "get_status")["result"]["downloads"][0]
+        self.assertEqual((r["state"], r["chapters"], r["now"]), ("running", "1/2", "2話"))
+        self.site.release.set()
+
+
+    # ---------- 會改東西的 ----------
+    def ok(self, w, name, **args):
+        got = self.ask(w, name, **args)
+        self.assertNotIn("error", got)
+        return got["result"]
+
+    def test_download_then_undo(self):
+        w = self.on()
+        self.site.comics = {1: 6, 2: 3}
+        rec = self.shelf(w)
+        self.have("漫畫", 1, 2, 4)
+        r = self.ok(w, "get_manga", id=rec["url"])
+        self.assertEqual((r["missing_in_between"], r["not_downloaded"]["numbers"]), ("3", "3, 5-6"))
+        self.assertEqual([m["missing_in_between"] for m in self.ok(w, "list_shelf", show="gaps")["manga"]], ["3"])
+        r = self.ok(w, "download", id=rec["url"], chapters=["1-3", "99"])
+        self.assertEqual((r["status"], r["queued"], r["already_downloaded"], r["not_found"]), ("done", {"count": 1, "numbers": "3"}, 2, ["99"]))
+        self.pump(lambda: w.dl.tasks[0].state == TaskState.DONE)
+        self.assertEqual(self.ok(w, "download", id=rec["url"], chapters=["1-3"])["status"], "nothing_to_do")
+        self.assertEqual(len(w.dl.tasks), 1)
+
+        self.site.rules = {(2001, 2): "hang"}                   # 還沒上架的：自動上架，按復原就都拿掉
+        r = self.ok(w, "download", id=f"{self.site.url}/m/2", chapters=["missing"])
+        self.assertEqual((r["title"], r["queued"]["numbers"], len(w.shelf.all())), ("漫畫2", "1-3", 2))
+        self.assertEqual(self.ok(w, "download", id=f"{self.site.url}/m/2", chapters=["1-2"])["already_queued"], 2, "排隊中的不要再排一次")
+        self.assertIn("error", self.ask(w, "download", id=rec["url"], chapters=[]))
+        self.site.release.set()
+
+    def test_ask_first(self):
+        w = self.on()
+        self.site.comics = {1: 3}
+        rec = self.shelf(w)
+        w._set_level("download", "ask")
+        r = self.ok(w, "download", id=rec["url"], chapters=["missing"])
+        self.assertEqual((r["status"], w.dl.tasks, w.ask_box.isVisible(), w.nav.button(5).count), ("waiting_for_user", [], True, 1))
+        self.assertIn("漫畫", w.ask_box.title.text())
+        self.assertFalse(w.ask_box.yes_btn.isEnabled(), "剛跳出來的那一下不能按，免得連點")
+        self.assertEqual(self.ok(w, "check_request", request=r["request"], wait=0)["status"], "waiting_for_user")
+        self.assertIn("error", self.ask(w, "check_request", request=99))
+        self.pump(w.ask_box.yes_btn.isEnabled)
+        w.ask_box.yes_btn.click()
+        self.assertEqual((len(w.dl.tasks), w.ask_box.isVisible()), (1, False))
+        self.assertEqual(self.ok(w, "check_request", request=r["request"])["queued"]["count"], 3)
+        w._set_level("tasks", "ask")
+        r = self.ok(w, "manage_downloads", action="remove", tasks=[w.dl.tasks[0].task_id])
+        w.ask_box.reject()                                      # 按 X
+        self.assertEqual((self.ok(w, "check_request", request=r["request"])["status"], len(w.dl.tasks)), ("not_allowed", 1))
+        w._set_level("shelf", "off")
+        self.assertIn("turned this off", self.ask(w, "edit_shelf", action="remove", ids=[rec["url"]])["error"])
+        self.assertEqual(len(w.shelf.all()), 1)
+        saved = json.loads((self.dir / "settings.json").read_text("utf-8"))["ai"]["allow"]
+        self.assertEqual(saved, {"download": "ask", "tasks": "ask", "shelf": "off"})
+
+    def test_tasks(self):
+        w = self.on()
+        w.dl.set_total(1)
+        self.site.rules = {(1, 1): "hang"}
+        a, b, c = (self.add(w, n, title=t) for n, t in ((1, "甲"), (2, "乙"), (3, "丙")))
+        for i, t in enumerate((a, b, c)):
+            t.out_dir = self.dir / str(i)
+        w.dl.start_all()
+        self.pump(lambda: a.state == TaskState.RUNNING)
+        self.ok(w, "manage_downloads", action="first", tasks=[c.task_id])
+        self.assertEqual([t.title for t in w.dl.tasks], ["甲", "丙", "乙"])
+        w.desk.undo(w.desk.rows()[0])
+        self.assertEqual([t.title for t in w.dl.tasks], ["甲", "乙", "丙"])
+        self.assertEqual(len(self.ok(w, "manage_downloads", action="pause")["tasks"]), 3)
+        self.site.release.set()
+        self.pump(lambda: not any(t._submitted for t in w.dl.tasks))
+        self.assertEqual(self.ok(w, "manage_downloads", action="pause")["status"], "nothing_to_do")
+        self.ok(w, "manage_downloads", action="remove", tasks=[b.task_id])
+        self.assertEqual([t.title for t in w.dl.tasks], ["甲", "丙"])
+        w.desk.undo(w.desk.rows()[0])
+        self.assertEqual([(t.title, t.state) for t in w.dl.tasks], [("甲", TaskState.STOPPED), ("乙", TaskState.STOPPED), ("丙", TaskState.STOPPED)])
+        self.ok(w, "manage_downloads", action="resume", tasks=[b.task_id])
+        self.pump(lambda: b.state == TaskState.DONE)
+        self.assertEqual((a.state, c.state), (TaskState.STOPPED, TaskState.STOPPED))
+        for bad in ({"action": "remove"}, {"action": "x"}, {"action": "pause", "tasks": [999]}):
+            self.assertIn("error", self.ask(w, "manage_downloads", **bad))
+
+    def test_edit_shelf(self):
+        w = self.on()
+        self.site.comics = {1: 2, 2: 3}
+        one, two = f"{self.site.url}/m/1", f"{self.site.url}/m/2"
+        r = self.ok(w, "edit_shelf", action="add", ids=[one, two, "沒有這部", one])
+        self.assertEqual((sorted(r["manga"]), list(r["failed"])), (["漫畫1", "漫畫2"], ["沒有這部"]))
+        self.assertEqual(self.ok(w, "edit_shelf", action="add", ids=[one])["status"], "nothing_to_do")
+        self.ok(w, "edit_shelf", action="follow", ids=[one])
+        self.pump(lambda: w._checker is None)
+        self.assertEqual([b["title"] for b in w.bookmarks.all()], ["漫畫1"])
+        self.site.comics[1] = 4
+        self.assertEqual(self.ok(w, "check_new")["status"], "started")
+        self.pump(lambda: w._checker is None)
+        self.assertEqual(self.ok(w, "list_shelf", show="new")["manga"][0]["new_chapters"], {"count": 2, "numbers": "3-4"})
+        self.ok(w, "edit_shelf", action="unfollow", ids=[one])
+        self.assertEqual(w.bookmarks.all(), [])
+        w.desk.undo(w.desk.rows()[0])
+        self.assertEqual((len(w.bookmarks.all()), len(w.updates.new(one))), (1, 2), "復原要連新話的紀錄一起回來")
+        r = self.ok(w, "download", id=one, chapters=["3"])
+        self.assertEqual([c.title for c in w.updates.new(one)], ["第4話"], "排進下載的不用再提醒，其他的要留著")
+        self.pump(lambda: w.dl.tasks[0].state == TaskState.DONE)
+        r = self.ok(w, "download_new")
+        self.assertEqual([(t["title"], t["chapters"]) for t in r["tasks"]], [("漫畫1", 1)])
+        self.pump(lambda: all(t.state == TaskState.DONE for t in w.dl.tasks))
+        self.assertEqual(self.ok(w, "download_new")["status"], "nothing_to_do")
+        self.ok(w, "edit_shelf", action="remove", ids=[one, two])
+        self.assertEqual((w.shelf.all(), w.bookmarks.all()), ([], []))
+        w.desk.undo(w.desk.rows()[0])
+        self.assertEqual((len(w.shelf.all()), len(w.bookmarks.all())), (2, 1))
+        r = self.ok(w, "edit_shelf", action="follow", ids=[two])
+        w.desk.undo(w.desk.rows()[0])
+        self.assertEqual((len(w.shelf.all()), len(w.bookmarks.all())), (2, 1))
+
+    def test_busy_manga_stays(self):
+        w = self.on()
+        rec = self.shelf(w)
+        self.site.rules = {(1, 1): "hang"}
+        w.dl.start_task(self.add(w, 1))
+        got = self.ask(w, "edit_shelf", action="remove", ids=[rec["url"]])
+        self.assertIn("downloading", got["error"])
+        self.assertEqual((len(w.shelf.all()), w.desk.rows()[0]["state"]), (1, "failed"))
+        self.site.release.set()
+
+    def test_page(self):
+        w = self.on()
+        self.shelf(w, title="<b>粗</b>")
+        self.ok(w, "list_shelf")
+        w._go(5)
+        w._ai_allow_all()
+        self.assertEqual((w.desk.big, [b.isChecked() for b in w.big_box.buttons]), (0, [False, False, False, True]))
+        w.toast.btn.click()
+        self.assertEqual(w.desk.big, 200)
+        with mock.patch("gui.ai_page.ai_apps.find", return_value=[ai_apps.App("antigravity", "Antigravity", self.dir / "c" / "mcp.json")]):
+            w._set_ai(False)
+            w._ai_connect(ai_apps.find()[0], True)
+            self.assertTrue(w.ai.is_open and w.ai_toggle.isChecked(), "接上就是要用，開關一起打開")
+            w._ai_connect(ai_apps.find()[0], False)
+        self.assertEqual(json.loads((self.dir / "c" / "mcp.json").read_text("utf-8")), {"mcpServers": {}})
+        w._ai_copy()
+        for code in ("en", "zh"):
+            w._set_language(code)
+        self.app.processEvents()
+        w.desk.clear()
+        self.app.processEvents()
+        self.assertEqual(w.desk.rows(), [])
+
+
+for _name in [n for n in dir(_Window) if n.startswith("test_") and n not in ToolTest.__dict__]:
+    setattr(ToolTest, _name, None)          # 只借用準備動作，不重跑視窗的測試
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3,6 +3,7 @@
 ### 四個網站一起找、一起抓，每一頁都檢查。
 
 - **一鍵分流**：工作分散到三個網站，你不用乾等，也不會一直猛抓同一個網站
+- **用說的也行**：接上 Claude、Antigravity 這類 AI 程式，說一句「幫我補齊缺的話」，它就去做
 - **自動挑最新**：打名稱就好，四個網站比一比，用有最新話的那個
 - **缺頁自己補**：每張圖都檢查，缺哪張只補哪張，抓到一半關掉也接得上
 - **網站掛了不怕**：換一個接著追，抓過的不用重來，整個書架也能一次換
@@ -36,6 +37,32 @@
 
 ---
 
+## 用說的：讓 AI 幫你操作 MangaGet
+
+MangaGet 內建 **MCP**，這是 AI 程式接外部工具的共通插座。接上之後，你平常聊天的 AI 就能直接用 MangaGet，不用自己一部一部點。
+
+| 你可以這樣說 | AI 會做的事 |
+| :--- | :--- |
+| 「我的書架上，哪些漫畫中間有漏話？」 | 翻過整個書架，告訴你哪部缺第幾話 |
+| 「幫我找間諜家家酒，用話數最新的那個網站」 | 換不同譯名去四個網站找，再比一比 |
+| 「把缺的那幾話補齊」 | 排進下載，抓過的不會重抓 |
+| 「有新話的都抓回來，再跟我說有哪些」 | 檢查書籤、排下載、整理給你看 |
+
+![AI 頁：上面是開關和接上 AI 程式的按鈕，下面是每種權限的三段選擇](docs/ai.png)
+
+**權限你來定**：查看、下載、管理任務、書架與書籤，每一項都能選**不開放**、**先問我**或**直接做**。
+
+- **先問我**：MangaGet 跳出視窗，你按允許才做。AI 自己改不了權限。
+- **做過什麼都有紀錄**：哪個 AI、什麼時候、做了什麼，按錯了還能**復原**。
+- **不會刪你的檔案**：AI 沒有這個功能。對網站也一樣溫和，該休息就休息。
+- **預設是關的**：不用 AI 的話，什麼都不會變。
+
+**怎麼接**：到左邊的 **AI**，在你用的程式旁邊按**接上**，再把那個 AI 程式完全關掉、重新打開。可以接 **Claude Desktop**、**Antigravity** 和 **ChatGPT 桌面版**，其他支援 MCP 的程式按**複製設定**貼過去。[詳細說明](docs/GUIDE-TW.md#讓-ai-幫你操作)
+
+<sub>Antigravity 已經實際接上用過。ChatGPT 是照官方文件做的，還沒有實際測過。</sub>
+
+---
+
 ## 用起來像這樣
 
 ![四個步驟：打名稱找漫畫、挑章節、下載、收進書架](docs/preview.png)
@@ -48,11 +75,11 @@
 
 ## 背後怎麼運作
 
-像一間有調度員的工廠：漫畫先排隊，調度員看哪個網站最新、哪個比較快，再把工作分下去。每一話都驗收過，才算完成。
+像一間有調度員的工廠。不管是你自己按按鈕，還是請 AI 幫忙，走的都是同一條線：漫畫先排隊，調度員看哪個網站最新、哪個比較快，再把工作分下去。每一話都驗收過，才算完成。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-tw-dark.svg">
-  <img src="docs/architecture-tw.svg" alt="架構圖：漫畫先排隊，分派給 DM5、8comic、Mangabz，各抓各的、互不等待；每一頁都核對過才收進書架，缺的只補缺的" width="960">
+  <img src="docs/architecture-tw.svg" alt="架構圖：自己按按鈕，或透過 MCP 請 AI 幫忙，走同一套流程。漫畫先排隊，分派給 DM5、8comic、Mangabz，各抓各的、互不等待；每一頁都核對過才收進書架，缺的只補缺的" width="960">
 </picture>
 
 <sub>這套做法借自 Kubernetes 的排程和工作佇列。想看細節：[開發文件](docs/DEVELOPMENT-TW.md#架構總覽)</sub>
@@ -94,7 +121,10 @@
 有新版時左邊會出現**更新**按鈕，按一下就會下載、換成新版再打開，書架和設定都會留著。換不成會自動退回舊版。<br>v28 以前沒有這個按鈕，要先關掉 MangaGet，把新版的檔案蓋過去一次。
 
 **它會蒐集我的資料嗎？**<br>
-不會。不用帳號，書架和紀錄都只存在你的電腦。它只會連到漫畫網站，另外每天最多問一次 GitHub 有沒有新版，這個可以關掉；按了更新才會下載。
+不會。不用帳號，書架和紀錄都只存在你的電腦。它只會連到漫畫網站，另外每天最多問一次 GitHub 有沒有新版，這個可以關掉；按了更新才會下載。<br>如果你接上 AI，它查到的東西（例如書架上有哪些漫畫）會傳給那個 AI 的公司，就像你自己打字告訴它一樣。
+
+**用 AI 操作要另外付錢嗎？**<br>
+MangaGet 不收錢。AI 程式要不要錢、能用多少，看你用的那一家。
 
 **抓到一半一直失敗？**<br>
 多半是網站在忙，或覺得你抓太快。先休息一下，再按**補齊缺圖**。更多狀況看[使用說明](docs/GUIDE-TW.md#遇到狀況時)。
@@ -128,6 +158,7 @@ python main.py
 | :--- | :--- |
 | 加一個新網站（簡單的不用寫程式） | [使用說明：新增網站](docs/GUIDE-TW.md#新增網站要懂一點網頁) |
 | 了解內部怎麼運作 | [開發文件](docs/DEVELOPMENT-TW.md) |
+| 給 AI 多加一個工具（MCP） | [開發文件：讓 AI 使用](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) |
 | 跑測試（用假網站，不會連到真的） | `python -m tests` |
 | 打包成免安裝版 | 先 `pip install pyinstaller`，再執行 `build.bat`，成品在 `dist\MangaGet\` |
 
@@ -137,7 +168,7 @@ python main.py
 
 **誰做了什麼**
 
-- **Gregory**（作者）：決定要做什麼、怎樣才算好用，每一版都由他拍板。像 Kubernetes 一樣把漫畫分派給各網站、每個網站互不等待、整個書架一次重掃來源，都是他的主意。他用自己的書架實際跑，抓出自動測試抓不到的設計問題。
+- **Gregory**（作者）：決定要做什麼、怎樣才算好用，每一版都由他拍板。像 Kubernetes 一樣把漫畫分派給各網站、每個網站互不等待、整個書架一次重掃來源、讓 AI 也能用 MangaGet，都是他的主意。他用自己的書架實際跑，抓出自動測試抓不到的設計問題。
 - **Claude**（Anthropic 的 AI 助理）：依照他的方向，把想法做成程式。程式碼、自動測試、打包、說明文件、翻譯和圖，都是它做的。
 
 **參考與授權**
@@ -145,5 +176,6 @@ python main.py
 - **8comic 解析**：程式碼是重新寫的，做法參考了 [WLComics](https://github.com/WebberLai/WLComics)、[keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 和 [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **DM5 解析**：一次取得整話圖片的做法參考 [ComicCrawler](https://github.com/eight04/ComicCrawler)；直接讀取章節頁圖片的做法與封面位置，參考 [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
 - **CBZ 書籍資訊**：採用源自 ComicRack 的 `ComicInfo.xml` 格式
+- **MCP**：照 [Model Context Protocol](https://modelcontextprotocol.io/) 的公開規格自己寫的，沒有用別人的套件
 - **簡繁對照表**：整理自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache License 2.0）
 - **授權**：以 [MIT License](LICENSE) 釋出。打包進去的第三方套件（包括 PySide6 / Qt）仍依各自的授權。

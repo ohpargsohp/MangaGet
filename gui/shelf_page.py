@@ -340,8 +340,11 @@ class ShelfPage:
 
     def _unshelve(self, recs: list[dict]) -> None:
         """從書架拿掉，書籤也一起（不在書架上就不追了）。檔案不動。"""
-        if not recs or self._refuse_busy(recs):
-            return
+        if recs and not self._refuse_busy(recs):
+            self.toast.say("已從書架移除 {n} 部，檔案都還在", self._take_off(recs), n=len(recs))
+
+    def _take_off(self, recs: list[dict]):
+        """真的拿掉，回傳復原。正在下載的要先擋掉（_busy_titles）。"""
         ids = {record_id(r) for r in recs}
         shelf, marks = self.shelf.remove(ids), self.bookmarks.all()
         books = {i: self.updates.forget(i) for i in ids}
@@ -359,7 +362,7 @@ class ShelfPage:
             self._refresh_lists()
         self._log(tr("從書架移除: {names}", names=[r["title"] for r in recs]))
         self._refresh_lists()
-        self.toast.say("已從書架移除 {n} 部，檔案都還在", undo, n=len(recs))
+        return undo
 
     def _trash(self, recs: list[dict]) -> None:
         """把整個資料夾丟到資源回收筒。"""

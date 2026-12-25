@@ -93,6 +93,16 @@ class Found:
     level: int
 
 
+def rank(text: str, hits: dict[str, list[SearchHit]], sites: dict[str, SiteConfig]) -> list[Found]:
+    """最像的在前。順序只看名稱和網站，同一個搜尋不管做幾次、打簡體或繁體，都一樣。"""
+    rows = []
+    for key, found in hits.items():
+        for place, hit in enumerate(found):
+            level = alikeness(text, hit)
+            rows.append(((level, _order(text, level, hit, place), list(sites).index(key), hit.url), Found(hit, sites[key], level)))
+    return [f for _rank, f in sorted(rows, key=lambda r: r[0])]
+
+
 class _Bridge(QObject):
     done = Signal(int, str, object, str)        # 第幾次搜尋, 站台代號, 結果（失敗時為 None）, 失敗原因
 
@@ -167,11 +177,4 @@ class Searcher(QObject):
         self.changed.emit()
 
     def results(self) -> list[Found]:
-        """最像的在前。順序只看名稱和網站，同一個搜尋不管做幾次、打簡體或繁體，都一樣。"""
-        rows = []
-        for key, hits in self._hits.items():
-            for place, hit in enumerate(hits):
-                level = alikeness(self.text, hit)
-                rows.append(((level, _order(self.text, level, hit, place), list(self.sites).index(key), hit.url),
-                             Found(hit, self.sites[key], level)))
-        return [f for _rank, f in sorted(rows, key=lambda r: r[0])]
+        return rank(self.text, self._hits, self.sites)

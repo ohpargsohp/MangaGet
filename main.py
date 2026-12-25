@@ -131,6 +131,9 @@ def main() -> int:
         from core import updater
         at = sys.argv.index(updater.ARG_FINISH)
         return updater.finish(Path(sys.argv[at + 1]), int(sys.argv[at + 2]))
+    if "--mcp" in sys.argv:                 # AI 叫起來的：只傳話給開著的視窗，自己沒有畫面
+        from core import mcp
+        return mcp.run(get_base_dir())
 
     base_dir = get_base_dir()
     if (base_dir / "_update").is_dir():

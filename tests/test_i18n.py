@@ -9,7 +9,7 @@ from string import Formatter
 from unittest import mock
 
 from tests.helper import ROOT, Case, FakeSite, qt_app
-from core import i18n
+from core import i18n, mcp
 from core.download_manager import TaskState
 from core.i18n import tr
 from core.lang_en import ENGLISH
@@ -29,6 +29,8 @@ NOT_SHOWN = {
     "卷",               # 比對用
     "點我完成更新 (Finish update).cmd",     # 檔名，兩種語言都寫在裡面
     "漫畫",             # 替代封面上的字，畫在圖裡
+    r"第?\s*(\d+(?:\.\d+)?)\s*(?:(?:-|~|–|到|至)\s*(\d+(?:\.\d+)?))?\s*[话話回]?",     # 看懂 AI 說的「第60-68話」
+    mcp.OFF,            # 告訴 AI 的話，兩種語言的開關名稱都寫在裡面
 }
 
 

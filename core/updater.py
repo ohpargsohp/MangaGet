@@ -30,6 +30,7 @@ from PySide6.QtCore import QLockFile, QThread, Signal
 
 from . import VERSION, version
 from .i18n import tr
+from .spawn import spawn
 
 HOME = "_update"
 EXE = "MangaGet.exe"
@@ -181,28 +182,9 @@ class Updater(QThread):
                 raise UpdateError("")
 
 
-def _spawn(exe: Path, *args: str) -> subprocess.Popen:
-    """打開另一個 MangaGet。PyInstaller 會把自己的設定留給子程式，要先清掉，不然它會去找舊的檔案。"""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("_PYI") and k != "_MEIPASS2"}
-    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    more = dict(cwd=str(exe.parent), env=env, close_fds=True,
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if sys.platform != "win32":
-        return subprocess.Popen([str(exe), *args], **more)
-    import ctypes
-    kernel, now = ctypes.windll.kernel32, ctypes.create_unicode_buffer(32768)
-    kernel.GetDllDirectoryW(len(now), now)
-    kernel.SetDllDirectoryW(None)               # 這個也會傳給子程式；開好就還原，自己可能還要用
-    try:
-        return subprocess.Popen([str(exe), *args], **more,
-                                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS)
-    finally:
-        kernel.SetDllDirectoryW(now.value or None)
-
-
 def hand_over(base: Path) -> subprocess.Popen:
     """請新版的 helper 接手。之後等 helper_is_up() 變成 True，才可以關掉自己。"""
-    return _spawn(home(base) / "helper" / "MangaGet" / EXE, ARG_FINISH, str(base), str(os.getpid()))
+    return spawn(home(base) / "helper" / "MangaGet" / EXE, ARG_FINISH, str(base), str(os.getpid()))
 
 
 def helper_is_up(base: Path) -> bool:
@@ -305,7 +287,7 @@ def _started(base: Path, app: subprocess.Popen, seconds: float) -> bool:
     return False
 
 
-def finish(base: Path, pid: int, spawn=_spawn, start_wait: float = START_WAIT, move_wait: float = CLOSE_WAIT) -> int:
+def finish(base: Path, pid: int, spawn=spawn, start_wait: float = START_WAIT, move_wait: float = CLOSE_WAIT) -> int:
     """helper 的工作：等舊版關掉、換檔案、打開新版；不成就退回去。"""
     base, log = Path(base).resolve(), _Log(base)
     lock = _helper_lock(base)

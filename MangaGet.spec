@@ -30,6 +30,10 @@ dynamic_plugins = sorted(
 # 這裡明文保證 core 全模組一定在包內，不受未來 gui 端 import 重構影響。
 core_imports = [
     "core.aes",
+    "core.ai_apps",
+    "core.ai_desk",
+    "core.ai_port",
+    "core.ai_tools",
     "core.applog",
     "core.by_name",
     "core.cbz",
@@ -44,6 +48,7 @@ core_imports = [
     "core.intros",
     "core.json_store",
     "core.lang_en",
+    "core.mcp",
     "core.minijs",
     "core.moving",
     "core.one_copy",
@@ -53,6 +58,7 @@ core_imports = [
     "core.search",
     "core.shelf",
     "core.site_registry",
+    "core.spawn",
     "core.planner",
     "core.sources",
     "core.task_store",
