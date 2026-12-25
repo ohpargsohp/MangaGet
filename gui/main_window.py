@@ -1191,6 +1191,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
             if self._intro_finder is not None:
                 self._intro_finder.cancel.set()
                 self._intro_finder.wait(300)
+            for t in self._leftovers:           # 已經叫停的，通常幾毫秒就結束
+                t.wait(300)
             self.saved.pool.waitForDone(300)
         except Exception:  # noqa: BLE001
             pass

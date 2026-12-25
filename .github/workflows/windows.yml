@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 30
     env:
       PYTHONUTF8: "1"
+      PYTHONFAULTHANDLER: "1"               # 整個程式當掉時，印出當時停在哪一行
     steps:
       - uses: actions/checkout@v7        # v6.0.3 起才認得這個專案用的 SHA-256 格式
       - uses: actions/setup-python@v7
@@ -30,7 +31,7 @@ jobs:
         if: github.ref_type == 'tag'
         run: python -c "import os; from core import VERSION; assert os.environ['GITHUB_REF_NAME'] == f'v{VERSION}'"
       - run: pip install ruff==0.16.9 && ruff check .
-      - run: python -m unittest discover -s tests -t .
+      - run: python -m unittest discover -v -s tests -t .
       - run: python tools/release.py
       - uses: actions/upload-artifact@v7
         with:
