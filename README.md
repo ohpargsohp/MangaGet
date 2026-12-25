@@ -19,21 +19,16 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 
 ---
 
-## What It Can Do
+## Key Features
 
-- **Find Manga by Title**: Type a title to search all four sites together. **Simplified and Traditional Chinese give the same results**, and manga already on your shelf is marked.
-- **Verify Every Page**: A chapter is marked complete only after every image is on disk and checked for a proper beginning and end. Interrupted downloads resume by fetching **only the missing or damaged pages**.
-- **Go Easy on Sites, at Your Own Pace**: For each site, set how many images to download at once and how long to rest between chapters. If a site says it is busy, MangaKit waits as long as it asks, and stops if chapters keep failing.
-- **Four Sites**: DM5, 8comic, Mangabz, and CopyManga (拷貝漫畫), all searched at once.
-- **A Summary for Every Manga**: Summaries are added to everything on your shelf. Hover over a cover to read one.
-- **Manage Your Shelf**: Add manga you already have on disk, filter, sort, and remove several at once. Removing can be undone, and deleted files only ever go to the Recycle Bin.
-- **Keep Going When a Site Goes Down**: Move a manga to another site without downloading everything again, or replace just one bad chapter.
-- **Know When a New Chapter Is Out**: MangaKit checks your bookmarks and marks the ones with new chapters. Open one and the new chapters are already selected.
-- **Pick Up Where You Left Off**: Close the app in the middle of a download and the unfinished tasks are still there next time, one click away.
-- **A Bookshelf, Covers First**: Large covers fill the window and show how much is downloaded and how many chapters are new. Each manga page takes its colors from its cover. Light and dark themes included.
-- **Use It in English or Chinese**: Switch at the bottom of the sidebar. It changes right away, even in the middle of a download.
-- **Add Sites Without Rebuilding**: Drop a YAML file into `sites/`. Sites that hide their image URLs get a small Python plugin in `plugins/`.
-- **Stay Portable**: Settings, history, and downloads all live next to the app by default. Nothing is written to `AppData`.
+- **Search by Title**: Look through four manga sites at once, in Simplified or Traditional Chinese.
+- **Every Page Checked**: If one is missing, only that page is downloaded again.
+- **Your Own Shelf**: See your downloads as covers, and add manga you saved before.
+- **Summaries Included**: Hover over a cover to see what the manga is about.
+- **New Chapter Alerts**: Covers are marked when a manga you follow has new chapters.
+- **Switch Sites Anytime**: If a site goes down, continue on another without starting over.
+- **Close It Whenever You Like**: Unfinished downloads are still there next time, one click away.
+- **No Installation**: Unzip and run, even from a USB stick. English and Chinese, light and dark.
 
 ---
 
@@ -54,21 +49,6 @@ A desktop manga downloader built with **Python + PySide6**. Each supported site 
 - **Python 3.10+**
 - The packages in [`requirements.txt`](requirements.txt): PySide6, requests, beautifulsoup4, PyYAML
 - **PyInstaller**, only if you want to build the portable app
-
----
-
-## Key Features
-
-- **Site Configs as Data**: URL routing and chapter lists are described in `sites/*.yaml`. Copy a file to add a site, set `enabled: false` to pause it, or delete the file to remove it for good.
-- **Hot-Loaded Plugins**: Put a new `.py` file in the built app's `plugins/` folder and it works without repackaging, as long as it only uses the standard library and packages already bundled.
-- **No Browser or Node.js Needed**: DM5's packed JavaScript is unpacked in pure Python, and 8comic's page script runs in a built-in mini JavaScript interpreter ([`core/minijs.py`](core/minijs.py)).
-- **Fewer Requests**: A DM5 chapter takes one page to find every image URL, instead of one lookup for every two pages. A missing page costs only that page. The older method is kept as a fallback.
-- **Wrong-Image Protection**: For 8comic, every image URL is checked against the comic ID, chapter, and page number. A mismatch counts as a failure instead of being saved.
-- **Damaged-File Checks**: Truncated files and error pages returned in place of images are rejected and retried, including half-finished images left by older versions.
-- **Missing on the Site?**: If the site itself has lost a page or two, the chapter still completes and the task tells you which pages are gone.
-- **Safe Saving**: Bookmarks, history, and settings survive a power cut. A damaged file is restored from its backup automatically.
-- **One Exit for All Requests**: Browser headers, timeouts, and retries are defined once in [`core/http_gateway.py`](core/http_gateway.py), and each site can override them.
-- **Crash Diagnostics**: Normal activity goes to `mangakit.log`; hard crashes leave a per-thread trace in `mangakit_crash.log`.
 
 ---
 
@@ -187,6 +167,7 @@ The tests use a fake site on your own computer and never connect to a real one.
 ## Good to Know
 
 - **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
+- **If a finished task says pages are missing on the site**: The site itself has lost them. The task tells you which pages.
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangakit.log`.
 - **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
 - **If the bookshelf says "to check"**: The folders exist, but MangaKit has not confirmed that every page is there. They usually come from very old versions or other tools. Open the manga, select those chapters, and click **Download**. Only missing pages are fetched.
