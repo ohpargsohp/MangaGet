@@ -6,7 +6,8 @@ updater.py — 一鍵更新：下載新版、核對、換掉自己、打開新�
   2. 新版的 helper   等舊版關掉 → 把舊檔案移到 old/ → 換上 new/ → 打開新版 → 新版說「我開好了」才算成功
 
 全部都在同一個磁碟裡改名，換的那一下很快。沒開起來就把 old/ 移回去，再打開舊版。
-換到一半停電的話，資料夾裡會留著一個 FINISH_CMD，點兩下就接著做完；做過的步驟不會重做。
+換到一半停電的話，資料夾裡會留著一個 FINISH_CMD。點它、或直接點 MangaGet.exe，都會接著做完；
+做過的步驟不會重做。_update/undo 記著「正在退回舊版」，接著做的時候才不會又去開那個打不開的新版。
 
 只動程式自己的檔案（壓縮檔裡有的那幾樣）。書架、書籤、設定、sites/、plugins/ 都不在裡面，不會碰到。
 """
@@ -25,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 import requests
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QLockFile, QThread, Signal
 
 from . import VERSION, version
 from .i18n import tr
@@ -184,13 +185,19 @@ def _spawn(exe: Path, *args: str) -> subprocess.Popen:
     """打開另一個 MangaGet。PyInstaller 會把自己的設定留給子程式，要先清掉，不然它會去找舊的檔案。"""
     env = {k: v for k, v in os.environ.items() if not k.startswith("_PYI") and k != "_MEIPASS2"}
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    flags = 0
-    if sys.platform == "win32":
-        import ctypes
-        ctypes.windll.kernel32.SetDllDirectoryW(None)
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
-    return subprocess.Popen([str(exe), *args], cwd=str(exe.parent), env=env, creationflags=flags, close_fds=True,
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    more = dict(cwd=str(exe.parent), env=env, close_fds=True,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if sys.platform != "win32":
+        return subprocess.Popen([str(exe), *args], **more)
+    import ctypes
+    kernel, now = ctypes.windll.kernel32, ctypes.create_unicode_buffer(32768)
+    kernel.GetDllDirectoryW(len(now), now)
+    kernel.SetDllDirectoryW(None)               # 這個也會傳給子程式；開好就還原，自己可能還要用
+    try:
+        return subprocess.Popen([str(exe), *args], **more,
+                                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS)
+    finally:
+        kernel.SetDllDirectoryW(now.value or None)
 
 
 def hand_over(base: Path) -> subprocess.Popen:
@@ -215,6 +222,13 @@ class _Log:
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [INFO] update: {text}\n")
         except OSError:
             pass
+
+
+def _helper_lock(base: Path) -> QLockFile:
+    """同時只能有一個 helper。拿著的程式不在了就會自動失效，不看時間。"""
+    lock = QLockFile(str(home(base) / "helper.lock"))
+    lock.setStaleLockTime(0)
+    return lock
 
 
 def _wait_gone(pid: int, seconds: float) -> bool:
@@ -258,7 +272,8 @@ def _swap(base: Path) -> None:
     """new/ 裡的每一樣：舊的移到 old/，新的換上去。中途被打斷，再叫一次會從斷掉的地方接著做。"""
     new, old = home(base) / "new" / "MangaGet", home(base) / "old"
     old.mkdir(exist_ok=True)
-    names = sorted((p.name for p in new.iterdir()), key=lambda n: (n == EXE, n))      # 執行檔最後換
+    # 執行檔最先換：之後任何一步斷掉，使用者點到的都是新的執行檔，它知道要接著做完（見 unfinished）
+    names = sorted((p.name for p in new.iterdir()), key=lambda n: (n != EXE, n))
     for name in names:
         if (base / name).exists():
             _move(base / name, old / name)
@@ -271,7 +286,7 @@ def _put_back(base: Path) -> None:
     if not old.is_dir():
         return
     bad.mkdir()
-    for name in sorted(p.name for p in old.iterdir()):
+    for name in sorted((p.name for p in old.iterdir()), key=lambda n: (n == EXE, n)):       # 執行檔最後退，理由同上
         if (base / name).exists():
             _move(base / name, bad / name)
         _move(old / name, base / name)
@@ -293,11 +308,18 @@ def _started(base: Path, app: subprocess.Popen, seconds: float) -> bool:
 def finish(base: Path, pid: int, spawn=_spawn, start_wait: float = START_WAIT, move_wait: float = CLOSE_WAIT) -> int:
     """helper 的工作：等舊版關掉、換檔案、打開新版；不成就退回去。"""
     base, log = Path(base).resolve(), _Log(base)
+    lock = _helper_lock(base)
+    if not lock.tryLock(200):
+        return 1                                # 已經有一個在換了
     (home(base) / "helper-up").touch()
     if not _wait_gone(pid, move_wait):
         log.info("舊版一直沒有關掉，這次不更新")
         return 1
-    cmd, why = base / FINISH_CMD, "locked"
+    cmd, undo = base / FINISH_CMD, home(base) / "undo"
+    if undo.exists():
+        log.info("上次退回舊版退到一半，接著退")
+        return _undo(base, log, spawn, undo.read_text(encoding="ascii"))
+    why = "locked"
     try:
         # 先留下「接著做完」的檔案才開始動；內容只用英數字，中文路徑也沒問題
         cmd.write_text(f'@echo off\r\nstart "" "%~dp0{HOME}\\helper\\MangaGet\\{EXE}" {ARG_FINISH} "%~dp0." 0\r\n',
@@ -317,12 +339,19 @@ def finish(base: Path, pid: int, spawn=_spawn, start_wait: float = START_WAIT, m
             app.wait(10)
     except OSError as exc:
         log.info(f"換檔案失敗，退回舊版：{exc}")
+    return _undo(base, log, spawn, why)
+
+
+def _undo(base: Path, log: _Log, spawn, why: str) -> int:
+    """退回舊版，再打開它。"""
     try:
+        (home(base) / "undo").write_text(why, encoding="ascii")
         _put_back(base)
         (home(base) / "failed").write_text(why, encoding="ascii")
-        cmd.unlink(missing_ok=True)
+        (base / FINISH_CMD).unlink(missing_ok=True)
+        (home(base) / "undo").unlink()
         log.info("已經換回舊版")
-    except OSError as exc:                  # 連退回都被擋：FINISH_CMD 留著，讓使用者自己再試
+    except OSError as exc:                  # 連退回都被擋：FINISH_CMD 和 undo 留著，下次打開再接著退
         log.info(f"退回舊版時也失敗：{exc}")
         return 1
     try:
@@ -333,6 +362,33 @@ def finish(base: Path, pid: int, spawn=_spawn, start_wait: float = START_WAIT, m
 
 
 # ---------- 新版（或退回的舊版）打開後 ----------
+def unfinished(base: Path, args: list[str]) -> bool:
+    """
+    上次換到一半就斷了（停電、被強制關掉）：請 helper 接著做完。回 True 的話這次先不要開視窗，做完會自己打開。
+    新舊檔案混在一起時不能照常開：就算開得起來，暫存檔一清，就再也換不回來了。
+    """
+    cmd = Path(base) / FINISH_CMD
+    if ARG_AFTER in args or not cmd.exists():
+        return False
+    try:
+        if not (home(base) / "helper" / "MangaGet" / EXE).is_file():        # 暫存檔被刪掉了，沒得接
+            cmd.unlink()
+            return False
+        lock = _helper_lock(base)
+        if lock.tryLock(200):
+            lock.unlock()
+            hand_over(base)
+        return True                 # 拿不到鎖就是 helper 還在做，等它就好
+    except OSError:
+        return False
+
+
+def clean_up(base: Path) -> None:
+    """更新完一陣子之後清掉暫存檔。還沒做完的不能清。"""
+    if home(base).exists() and not (Path(base) / FINISH_CMD).exists():
+        clean(base)
+
+
 def say_ok(base: Path) -> None:
     """視窗已經正常出現。helper 看到這個檔才會收工。"""
     try:

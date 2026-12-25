@@ -133,6 +133,10 @@ def main() -> int:
         return updater.finish(Path(sys.argv[at + 1]), int(sys.argv[at + 2]))
 
     base_dir = get_base_dir()
+    if (base_dir / "_update").is_dir():
+        from core import updater
+        if updater.unfinished(base_dir, sys.argv):
+            return 0
     resource_dir = get_resource_dir()
     sys.path.insert(0, str(base_dir))
 

@@ -93,7 +93,7 @@ CBZ is the format most comic readers open, one file per chapter. MangaGet saves 
 2. Tick the manga you want and click **Convert**. The list shows your bookmarks, or your whole shelf if you switch.
 3. To pick single chapters, or to skip some for good, click **Chapters** on that row.
 
-**Automatic**: Turn on the main switch at the top and the one on the manga's row, and each chapter is converted as soon as it's complete. Bookmarked manga start with theirs on.
+**Automatic**: Turn on the main switch at the top and the one on the manga's row, and each chapter is converted as soon as it's complete. Bookmarked manga start with theirs on. To change many at once, tick them and click **Auto on** or **Auto off** at the bottom.
 
 | Status | Meaning |
 |--------|---------|
@@ -105,12 +105,14 @@ CBZ is the format most comic readers open, one file per chapter. MangaGet saves 
 
 "Never checked" means the chapter came from an old version or another tool. You can convert it, but MangaGet can't tell if the last pages are missing. Automatic converting leaves these out.
 
-If the CBZ drive isn't connected, converting waits and continues when it's back. It never saves somewhere else instead. If you close MangaGet halfway, it continues next time.
+If the CBZ drive isn't connected, converting waits and continues when it's back. It never saves somewhere else instead. If MangaGet closes halfway through converting or moving, even in a crash or power cut, it continues next time.
+
+If you stop a move yourself, the rest stay where they were. To go on, click **Change** and choose the same folder again.
 
 ## Troubleshooting
 
 - **If the one-click update doesn't work**: Your old version comes back by itself and works as before. Antivirus software is the usual cause. Try again later, or get the new version from the download page, close MangaGet, and copy the files over.
-- **If the power went out during an update and MangaGet won't open**: Go to the MangaGet folder and double-click `點我完成更新 (Finish update).cmd` to finish.
+- **If the power went out during an update and MangaGet won't open**: Open `MangaGet.exe` again and it finishes the update first. If that doesn't work, double-click `點我完成更新 (Finish update).cmd` in the same folder.
 - **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
 - **If a finished task says pages are missing on the site**: The site itself has lost them. The task tells you which pages.
 - **If a chapter is marked "number may be a typo"**: Sites sometimes mistype a number, such as "第12319話" right after chapter 329. These are not selected for you and don't count as new. To try one, click it and download. If the site has no pages for it, it is skipped instead of staying stuck in your downloads.

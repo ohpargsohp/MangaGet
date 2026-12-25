@@ -158,7 +158,7 @@ class CbzTable(QTableWidget):
             p.setPen(QPen(t("accent"), 1.5))
             p.drawRoundedRect(QRectF(r).adjusted(2, 2, -2, -3), 6, 6)
         if col == CHECK:
-            if c.sources:
+            if not c.gone:
                 box = QRectF(r.center().x() - 8, r.center().y() - 8, 17, 17)
                 p.setPen(QPen(t("accent" if picked else "muted"), 1.2))
                 p.setBrush(t("accent") if picked else Qt.NoBrush)
@@ -371,8 +371,13 @@ class CbzPage:
 
         foot = QHBoxLayout()
         foot.setContentsMargins(10, 0, EDGE, 14)
+        foot.setSpacing(8)
         self.cbz_sum = ElidedLabel("", "muted")
         foot.addWidget(self.cbz_sum, 1)
+        self.cbz_auto_btns = [button(text, lambda _=False, on=on: self._cbz_auto_picked(on))
+                              for text, on in (("自動轉：開", True), ("自動轉：關", False))]
+        for b in self.cbz_auto_btns:
+            foot.addWidget(b)
         self.cbz_go_btn = button("開始轉檔", self._cbz_go, name="primary")
         foot.addWidget(self.cbz_go_btn)
         v.addLayout(foot)
@@ -411,6 +416,8 @@ class CbzPage:
             return (tr("還差 {n} 話", n=n) if c.count("done") else tr("還沒轉")), ""
         if n := c.count("gone"):
             return tr("{n} 話檔案不在", n=n), "warn"
+        if n := c.count("holes"):
+            return tr("{n} 話缺頁", n=n), "warn"
         if c.count("done"):
             return tr("已轉完"), "ok"
         return tr("不用轉"), ""
@@ -432,7 +439,7 @@ class CbzPage:
         rows = [c for c in self._cbz_comics.values() if self._cbz_scope == "shelf" or self._bookmarked(c.rec.get("url", ""))]
         self._cbz_shown = [c for c in rows if self._cbz_only == "all" or (
             c.count("new") if self._cbz_only == "new" else c.count("redo") if self._cbz_only == "redo"
-            else c.count("done") and not c.todo())]
+            else c.count("done") and not c.todo() and not c.count("holes"))]
         self._cbz_shown.sort(key=lambda c: c.gone)          # 找不到資料夾的放最後
         self._cbz_picked &= {c.key for c in rows}
         self.cbz_table.words()
@@ -442,7 +449,8 @@ class CbzPage:
         if self.maker.waiting:
             put(self.cbz_hint, "等存放的磁碟接上，還有 {n} 話", n=left)
         elif left:
-            put(self.cbz_hint, "正在轉 {name}，還有 {n} 話", name=self.maker.now()[1], n=left)
+            put(self.cbz_hint, "正在搬 {name}，還有 {n} 話" if self.maker.moving() else "正在轉 {name}，還有 {n} 話",
+                name=self.maker.now()[1], n=left)
         else:
             put(self.cbz_hint, "原圖不會動。已轉 {done} / {total} 話" if total else "原圖不會動，另外存一份 CBZ",
                 **({"done": done, "total": total} if total else {}))
@@ -455,14 +463,16 @@ class CbzPage:
         """下面那行：選了幾部、要轉幾話、要多少空間。"""
         picked = [c for c in self._cbz_comics.values() if c.key in self._cbz_picked]
         todo = [s for c in picked for s in c.todo()]
-        can = [c for c in self._cbz_shown if c.sources]
+        can = [c for c in self._cbz_shown if not c.gone]
         put(self.cbz_all_btn, "取消全選" if can and all(c.key in self._cbz_picked for c in can) else "全選")
         self.cbz_all_btn.setEnabled(bool(can))
         self.cbz_go_btn.setEnabled(bool(todo))
+        for b in self.cbz_auto_btns:
+            b.setEnabled(bool(picked))
         if not picked:
-            put(self.cbz_sum, "勾選要轉的漫畫")
+            put(self.cbz_sum, "勾選漫畫，再選要做什麼")
         elif not todo:
-            put(self.cbz_sum, "選的都已經轉好了")
+            put(self.cbz_sum, "已選 {n} 部，沒有要轉的", n=len(picked))
         else:
             put(self.cbz_sum, "已選 {comics} 部，要轉 {n} 話，約 {size}", comics=len(picked), n=len(todo),
                 size=size_text(sum(s.size for s in todo)))
@@ -512,7 +522,7 @@ class CbzPage:
         self._cbz_show()
 
     def _cbz_pick_all(self) -> None:
-        keys = {c.key for c in self._cbz_shown if c.sources}
+        keys = {c.key for c in self._cbz_shown if not c.gone}
         self._cbz_picked = self._cbz_picked - keys if keys <= self._cbz_picked else self._cbz_picked | keys
         self._cbz_show()
 
@@ -525,8 +535,21 @@ class CbzPage:
         elif col == EACH:
             if c.sources:
                 self._cbz_each(c)
-        elif c.sources:
+        elif not c.gone:                    # 還沒下載的也能選，可以先設好自動轉
             self._cbz_picked ^= {c.key}
+        self._cbz_show()
+
+    def _cbz_auto_picked(self, on: bool) -> None:
+        """一次打開或關掉選好的漫畫的自動轉。勾選留著，可以接著按「開始轉檔」。"""
+        change = [c for c in self._cbz_comics.values() if c.key in self._cbz_picked and not c.gone and self._cbz_auto_on(c) != on]
+        for c in change:
+            self.cbz.set_auto(c.key, on)
+        if change:
+            self.cbz.save()
+        if on and not self._settings.get("cbz_auto"):
+            self.toast.say("選的 {n} 部都打開了。上面的總開關還關著，現在還不會自動轉", n=len(self._cbz_picked))
+        else:
+            self.toast.say("選的 {n} 部，自動轉都打開了" if on else "選的 {n} 部，自動轉都關掉了", n=len(self._cbz_picked))
         self._cbz_show()
 
     def _cbz_each(self, c: Comic) -> None:
@@ -553,8 +576,13 @@ class CbzPage:
             self._cbz_show()
 
     def _cbz_stop(self) -> None:
-        self.maker.stop()
-        self.toast.say("已經停止轉檔。轉好的都留著，下次從沒轉的接著做")
+        moves = any(isinstance(j, Move) for j in self.maker.stop())
+        self.cbz.pending = self.maker.later         # 使用者叫停的，下次打開不要自己又開始
+        self.cbz.save()
+        if moves:
+            self.toast.say("已經停止。還沒搬的留在原本的位置，想接著搬就按「變更」，再選一次同一個資料夾")
+        else:
+            self.toast.say("已經停止轉檔。轉好的都留著，下次從沒轉的接著做")
         self._cbz_show()
 
     # ---------- 存放位置 ----------
@@ -565,9 +593,11 @@ class CbzPage:
     def _cbz_pick_root(self) -> bool:
         now = self._cbz_root()
         out = QFileDialog.getExistingDirectory(self, tr("選擇存放 CBZ 的資料夾"), str(now or self.download_root))
-        if not out or (now and place(out) == place(now)):
+        if not out:
             return False
         have = [m for m in self.cbz.files() if place(m[2].parent.parent) != place(out)]
+        if now and place(out) == place(now) and not have:       # 同一個資料夾，也沒有留在別處的
+            return False
         if have:
             box = QMessageBox(QMessageBox.Question, tr("變更存放位置"),
                               tr("已經轉好的 {n} 話要一起搬過去嗎？", n=len(have)), parent=self)
@@ -643,25 +673,32 @@ class CbzPage:
         self.toast.say(text, **args)
 
     def _cbz_idle(self) -> None:
-        if self.maker.made and not self.maker.cancel.is_set():
-            if self.maker.failed:
+        if (self.maker.made or self.maker.moved) and not self.maker.cancel.is_set():
+            if self.maker.moved:
+                self.toast.say("搬好了 {n} 話", n=self.maker.moved)
+            elif self.maker.failed:
                 self.toast.say("CBZ 好了 {n} 話，{bad} 話沒有轉成，原因在下載任務頁的日誌裡", n=self.maker.made, bad=self.maker.failed)
             else:
                 self.toast.say("CBZ 好了 {n} 話", n=self.maker.made)
         self._cbz_recount()
 
     def _cbz_resume(self) -> None:
-        """打開程式時：上次關掉時還沒轉完的接著轉；自動轉打開的話，補上關掉前來不及轉的。"""
-        left, self.cbz.pending = self.cbz.pending, []
-        if self._cbz_root() is None or not (left or self._settings.get("cbz_auto")):
+        """打開程式時：上次還沒做完的接著做；自動轉打開的話，補上關掉前來不及轉的。"""
+        if self._cbz_root() is None or not (self.maker.later or self._settings.get("cbz_auto")):
             return
-        self.cbz.save()
 
         def go() -> None:
             jobs = []
+            left, self.maker.later = self.maker.later, []       # 到這裡才算接手；在這之前關掉，清單還在
             for item in left:
-                if isinstance(item, list) and len(item) == 3 and (c := self._cbz_comics.get(item[0])):
-                    jobs.append(self._cbz_job(c, c.folder / str(item[1]), force=bool(item[2])))
+                if not (isinstance(item, list) and len(item) == 3):
+                    continue
+                key, name, how = item
+                if how == "move":
+                    if file := self.cbz.file(key, name):
+                        jobs.append(Move(key, name, file))
+                elif c := self._cbz_comics.get(key):
+                    jobs.append(self._cbz_job(c, c.folder / str(name), force=bool(how)))
             if self._settings.get("cbz_auto"):
                 jobs += [self._cbz_job(c, s.folder) for c, s in self._cbz_auto_todo(self._settings.get("cbz_since", 0))]
             self._cbz_add(jobs)
@@ -669,6 +706,6 @@ class CbzPage:
 
     def _cbz_close(self) -> None:
         rest = self.maker.stop(wait=3)
-        self.cbz.pending = [[j.key, j.folder.name, j.force] for j in rest if isinstance(j, Job)] + self.cbz.pending
+        self.maker.note(rest)
         self.cbz.save()
         self._cbz_pool.waitForDone(1500)

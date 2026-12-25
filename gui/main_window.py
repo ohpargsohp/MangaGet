@@ -360,7 +360,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage):
             self.toast.say("已經更新到 v{n}", n=VERSION)
         self._cbz_resume()
         if updater.home(self.base_dir).exists():
-            QTimer.singleShot(12000, lambda: updater.clean(self.base_dir))
+            QTimer.singleShot(12000, lambda: updater.clean_up(self.base_dir))
         if urls := self._settings.pop("resume", None):
             self._save_settings()
             with self.dl.batch():                   # 只接更新前正在抓的；原本就停著的照舊等使用者按

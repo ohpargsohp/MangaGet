@@ -206,6 +206,52 @@ class SwapTest(Case):
                 self.assertEqual(self.now(), {"new"})
                 self.assertFalse((self.base / updater.FINISH_CMD).exists())
 
+    def test_undo_interrupted_goes_on_undoing(self):
+        """新版打不開，退回時檔案又被佔住：之後要接著退，不能再去開那個打不開的新版，也不能留下新舊混在一起的。"""
+        real, broken = updater.os.rename, []
+
+        def rename(a, b):
+            if broken and str(a) == str(self.base / "_internal"):
+                raise PermissionError("locked")
+            real(a, b)
+
+        def spawn(exe, *args):
+            broken.append(1)
+            return FakeApp(self.base, ok=False, code=1)
+        with mock.patch("core.updater.os.rename", rename), mock.patch("core.updater.time.sleep"), \
+                mock.patch("core.updater.time.monotonic", side_effect=iter(range(0, 10 ** 6, 15))):
+            self.assertEqual(updater.finish(self.base, 0, spawn=spawn, start_wait=1), 1)
+        self.assertTrue((self.base / updater.FINISH_CMD).exists())
+        self.assertEqual(self.finish(), 1)
+        self.assertEqual(self.opened, [("old", ())], "只打開舊版")
+        self.assertEqual(self.now(), {"old"})
+        self.assertFalse((self.base / updater.FINISH_CMD).exists())
+        self.assertIn("新版打不開", updater.why_failed(self.base))
+
+    def test_opening_the_app_halfway_hands_over(self):
+        helper = self.base / "_update" / "helper" / "MangaGet" / "MangaGet.exe"
+        cmd = self.base / updater.FINISH_CMD
+        with mock.patch("core.updater.hand_over") as go:
+            self.assertFalse(updater.unfinished(self.base, ["x"]), "平常沒有這回事")
+            cmd.write_text("x")
+            helper.parent.mkdir(parents=True)
+            helper.write_text("new")
+            self.assertFalse(updater.unfinished(self.base, ["x", updater.ARG_AFTER, "30"]), "helper 自己打開的")
+            self.assertTrue(updater.unfinished(self.base, ["x"]))
+            self.assertEqual(go.call_count, 1)
+            updater.clean_up(self.base)
+            self.assertTrue(helper.exists(), "還沒做完，暫存檔不能清")
+            lock = updater._helper_lock(self.base)
+            self.assertTrue(lock.tryLock(0))
+            self.assertTrue(updater.unfinished(self.base, ["x"]))
+            self.assertEqual(go.call_count, 1, "helper 還在做，不要再開一個")
+            self.assertEqual(self.finish(), 1, "第二個 helper 什麼都不做")
+            self.assertEqual(self.now(), {"old"})
+            lock.unlock()
+            helper.unlink()
+            self.assertFalse(updater.unfinished(self.base, ["x"]))
+            self.assertFalse(cmd.exists())
+
     def test_waits_for_the_old_one_to_close(self):
         import subprocess
         import sys

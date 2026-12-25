@@ -109,7 +109,7 @@ class CbzBook:
     """
     cbz.json：{"comics": {漫畫資料夾: {"dir": 放在哪個子資料夾, "auto": 自動轉, "since": 從什麼時候開始,
                                   "chapters": {話: {"file": 完整路徑, "sig": [張數, 大小]} 或 {"skip": true}}}},
-               "pending": 關掉程式時還沒轉完的}
+               "pending": 還沒做完的 [漫畫, 話, 要不要強制重做 或 "move"]，邊做邊存，當機或停電也接得上}
     主執行緒和轉檔的執行緒都會用，所以全部上鎖。
     """
 
@@ -346,7 +346,8 @@ class Maker(QObject):
         self._thread: threading.Thread | None = None
         self.cancel = threading.Event()
         self.waiting = False            # 在等磁碟接上
-        self.made = self.failed = 0     # 這一輪轉好幾話、幾話不成
+        self.made = self.moved = self.failed = 0        # 這一輪轉好幾話、搬好幾話、幾話不成
+        self.later: list = book.pending                 # 上次沒做完、這次還沒排進來的
 
     # ---- 主執行緒 ----
     def add(self, jobs: list) -> int:
@@ -357,7 +358,7 @@ class Maker(QObject):
             self._jobs.extend(fresh)
             if fresh and self._thread is None:
                 self.cancel = threading.Event()
-                self.made = self.failed = 0
+                self.made = self.moved = self.failed = 0
                 self._thread = threading.Thread(target=self._run, args=(self.cancel,), name="CBZ", daemon=True)
                 self._thread.start()
         return len(fresh)
@@ -375,6 +376,10 @@ class Maker(QObject):
                     out[j.key] = out.get(j.key, 0) + 1
             return out
 
+    def moving(self) -> bool:
+        with self._lock:
+            return isinstance(self._now, Move)
+
     def now(self) -> tuple[str, str]:
         with self._lock:
             j = self._now
@@ -391,8 +396,22 @@ class Maker(QObject):
             t.join(wait)
         return rest
 
+    def note(self, rest: list) -> None:
+        """記下還沒做完的，下次打開接著做。"""
+        self.book.pending = [[j.key, j.name, "move"] if isinstance(j, Move) else [j.key, j.folder.name, j.force]
+                             for j in rest] + self.later
+
+    def _keep(self, cancel: threading.Event, soon: bool) -> None:
+        """邊做邊存。停下來之後要不要留，由叫停的人決定，這裡不能再改。"""
+        with self._lock:
+            rest = [j for j in (self._now, *self._jobs) if j is not None]
+            if not cancel.is_set():
+                self.note(rest)
+        self.book.save(soon=soon)
+
     # ---- 轉檔的執行緒 ----
     def _run(self, cancel: threading.Event) -> None:
+        self._keep(cancel, soon=False)
         while True:
             with self._lock:
                 self._now = self._jobs.popleft() if self._jobs and not cancel.is_set() else None
@@ -409,16 +428,18 @@ class Maker(QObject):
                 self.failed += 1
                 self._tell("CBZ《{title}》{name} 沒有轉：{reason}", title=job.title, name=job.folder.name, reason=exc)
             except _Full as exc:
-                self.stop()
+                self.note(self.stop())          # 下次打開再試，那時可能已經清出空間
                 self._tell("存放 CBZ 的磁碟快滿了，還差約 {n} MB，先停下來", n=max(1, round(exc.args[0] / 1e6)))
             except Exception as exc:  # noqa: BLE001  一話不成，不影響其他話
                 self.failed += 1
-                self._tell("CBZ《{title}》{name} 沒有轉：{reason}", title=getattr(job, "title", ""),
-                           name=job.folder.name if isinstance(job, Job) else job.name, reason=exc)
-            self.book.save(soon=True)
+                if isinstance(job, Move):
+                    self._tell("CBZ《{title}》{name} 沒有搬成：{reason}", title=job.old.parent.name, name=job.name, reason=exc)
+                else:
+                    self._tell("CBZ《{title}》{name} 沒有轉：{reason}", title=job.title, name=job.folder.name, reason=exc)
+            self._keep(cancel, soon=True)
             self._emit(self.changed, job.key)
         self.waiting = False
-        self.book.save()
+        self._keep(cancel, soon=False)
         self._emit(self.idle)
 
     def _emit(self, signal, *args) -> None:
@@ -507,12 +528,17 @@ class Maker(QObject):
         elif dest.stat().st_size != size:
             raise OSError(tr("新的位置已經有同名但不一樣的檔案"))
         self.book.moved(job.key, job.name, dest)
-        job.old.unlink()
+        self.moved += 1
+        try:
+            job.old.unlink()
+        except OSError as exc:              # 多半是閱讀器正開著。新位置那份已經好了，不算失敗
+            self._tell("CBZ《{title}》{name} 搬好了，但舊的檔案刪不掉，要自己刪：{reason}",
+                       title=job.old.parent.name, name=job.name, reason=exc)
+            return
         try:
             job.old.parent.rmdir()          # 搬空了才刪得掉
         except OSError:
             pass
-        self.made += 1
 
 
 class _Full(Exception):

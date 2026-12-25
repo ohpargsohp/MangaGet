@@ -43,8 +43,12 @@ class PackTest(Case):
 
     def run_jobs(self, *jobs):
         self.maker.add(list(jobs))
-        while self.maker._thread is not None:
-            time.sleep(0.01)
+        self.wait()
+
+    def wait(self):
+        for t in threading.enumerate():         # 等到執行緒真的結束，最後一次存檔才算數
+            if t.name == "CBZ":
+                t.join(20)
 
     def job(self, name, **more):
         return Job(self.key, "漫畫", self.comic / name, **more)
@@ -149,8 +153,7 @@ class PackTest(Case):
             self.assertTrue(self.maker.waiting)
             self.assertFalse((self.dir / "CBZ").exists())
             plugged.set()
-            while self.maker._thread is not None:
-                time.sleep(0.01)
+            self.wait()
         self.assertEqual(self.state("第0話"), "done")
         self.assertEqual(len(self.said), 1, "只說一次")
         with mock.patch("core.cbz.shutil.disk_usage") as disk:
@@ -173,6 +176,38 @@ class PackTest(Case):
         new = self.book.file(self.key, "第1話")
         self.assertEqual((new, new.read_bytes()), (self.dir / "新位置" / "漫畫" / "第1話.cbz", data))
         self.assertFalse(old.parent.exists())
+
+    def test_move_with_the_old_file_open(self):
+        """閱讀器正開著舊的：新位置那份已經好了，要講清楚，不能說沒有搬成。"""
+        chapter(self.comic / "第1話")
+        self.run_jobs(self.job("第1話"))
+        self.maker.root = self.dir / "新位置"
+        real = Path.unlink
+
+        def unlink(p, *a, **k):
+            if p.suffix == ".cbz":
+                raise PermissionError("使用中")
+            real(p, *a, **k)
+        with mock.patch.object(Path, "unlink", unlink):
+            self.run_jobs(*(Move(*m) for m in self.book.files()))
+        self.assertEqual((self.maker.moved, self.maker.failed), (1, 0))
+        self.assertIn("搬好了", self.said[0][0])
+        self.assertEqual(self.said[0][1]["title"], "漫畫")
+        self.assertTrue(self.book.file(self.key, "第1話").is_relative_to(self.dir / "新位置"))
+
+    def test_list_is_on_disk_while_working(self):
+        """當機、停電也接得上：不能等正常關閉才存。"""
+        for n in (1, 2):
+            chapter(self.comic / f"第{n}話")
+        self.maker.later = [["別部", "第9話", False]]
+        with mock.patch("core.cbz.has_disk", return_value=False), mock.patch("core.cbz.WAIT_DISK", 0.02):
+            self.maker.add([self.job("第1話"), self.job("第2話", force=True)])
+            while not self.maker.waiting:
+                time.sleep(0.01)
+            self.assertEqual(CbzBook(self.dir / "cbz.json").pending,
+                             [[self.key, "第1話", False], [self.key, "第2話", True], ["別部", "第9話", False]])
+        self.run_jobs()
+        self.assertEqual(CbzBook(self.dir / "cbz.json").pending, [["別部", "第9話", False]])
 
     def test_order(self):
         for n in ("第10話", "第2話", "番外", "第1.5話"):
@@ -289,6 +324,75 @@ class PageTest(TwoSites):
             self.pump(lambda: self.root.exists())
         self.rest()
         self.assertEqual(self.files(), ["漫甲/第1話.cbz", "漫甲/第2話.cbz"])
+
+    def test_closing_right_after_opening_keeps_the_list(self):
+        w = self.w
+        w.maker.later = [[place(self.a), "第1話", False]]
+        w._cbz_resume()
+        w._cbz_close()
+        self.assertEqual(CbzBook(self.dir / "cbz.json").pending, [[place(self.a), "第1話", False]])
+
+    def test_moving_goes_on_after_reopening_or_choosing_again(self):
+        w = self.w
+        self.look()
+        w._cbz_picked = {place(self.a)}
+        w._cbz_go()
+        self.rest()
+        old, new = self.root, self.dir / "新"
+        new.mkdir()
+        yes = mock.patch("gui.cbz_page.QMessageBox.exec", lambda box: next(b for b in box.buttons() if "搬" in b.text()).click())
+        there = mock.patch("gui.cbz_page.QFileDialog.getExistingDirectory", return_value=str(new))
+        with yes, there:
+            with mock.patch("core.cbz.has_disk", return_value=False):
+                w.cbz_root_btn.click()
+                self.pump(lambda: w.maker.waiting)
+                w.cbz_stop_btn.click()                      # 自己按停止：留在原位，下次打開不會自己又搬
+            self.rest()
+            self.assertIn("再選一次", w.toast.words.text())
+            self.assertEqual((len(self.files()), w.cbz.pending), (2, []))
+            with mock.patch("core.cbz.has_disk", return_value=False):
+                w.cbz_root_btn.click()                      # 同一個資料夾再選一次
+                self.pump(lambda: w.maker.waiting)
+                w.close()
+            self.assertEqual(len(w.cbz.pending), 2)
+        with mock.patch("gui.cbz_page.RESUME_DELAY", 0):
+            self.w = w = self.open()
+            w._settings["cbz_root"] = str(new)
+            w.after_start(False)
+            self.pump(lambda: w.maker.moved == 2)
+        self.rest()
+        self.assertFalse(list(old.rglob("*.cbz")))
+        self.root = new
+        self.assertEqual(self.files(), ["漫甲/第1話.cbz", "漫甲/第2話.cbz"])
+
+    def test_auto_for_all_picked(self):
+        w = self.w
+        w._cbz_set_scope("shelf")
+        self.look()
+        auto = lambda: {c.rec["title"]: w._cbz_auto_on(c) for c in w._cbz_shown}      # noqa: E731
+        self.assertFalse(w.cbz_auto_btns[0].isEnabled())
+        self.assertEqual(auto(), {"漫甲": True, "漫乙": False})      # 有書籤的預設開
+        w._cbz_pick_all()
+        w.cbz_auto_btns[0].click()
+        self.assertEqual(auto(), {"漫甲": True, "漫乙": True})
+        self.assertIn("總開關還關著", w.toast.words.text())
+        self.assertIsNone(w.cbz.auto(place(self.a)), "本來就開著的不用動")
+        w.cbz_auto_btns[1].click()
+        self.assertEqual(auto(), {"漫甲": False, "漫乙": False})
+        self.assertEqual(len(w._cbz_picked), 2, "勾選留著")
+        again = CbzBook(self.dir / "cbz.json")
+        self.assertEqual([again.auto(place(f)) for f in (self.a, self.b)], [False, False])
+
+    def test_missing_pages_are_not_done(self):
+        w = self.w
+        (self.a / "第2話" / "002.jpg").unlink()
+        self.look()
+        w._cbz_picked = {place(self.a)}
+        w._cbz_go()
+        self.rest()
+        self.assertEqual(w._cbz_state(w._cbz_shown[0]), ("1 話缺頁", "warn"))
+        w._cbz_set_only("done")
+        self.assertEqual(self.titles(), [])
 
     def test_change_place(self):
         w = self.w

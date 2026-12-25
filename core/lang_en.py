@@ -634,8 +634,6 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "停止轉檔": "Stop converting",
     "已經停止轉檔。轉好的都留著，下次從沒轉的接著做": "Stopped. Finished files stay, and next time continues with the rest",
     "取消全選": "Clear all",
-    "勾選要轉的漫畫": "Tick the manga to convert",
-    "選的都已經轉好了": "Everything you picked is already converted",
     "已選 {comics} 部，要轉 {n} 話，約 {size}": ("{comics} manga, {n} chapter to convert, about {size}",
                                           "{comics} manga, {n} chapters to convert, about {size}"),
     "原圖不會動，另外存一份 CBZ": "Your images stay. CBZ files are extra copies",
@@ -675,4 +673,22 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "少了第 {pages} 頁": "missing page {pages}",
     "新的位置已經有同名但不一樣的檔案": "the new folder already has a different file with that name",
     "第 {n} 頁的圖是壞的": ("the image for page {n} is broken", "the image for page {n} is broken"),
+
+    # ---------- v30 ----------
+    "自動轉：開": "Auto on",
+    "自動轉：關": "Auto off",
+    "勾選漫畫，再選要做什麼": "Tick some manga, then choose what to do",
+    "已選 {n} 部，沒有要轉的": "{n} manga, nothing to convert",
+    "選的 {n} 部，自動轉都打開了": "Auto is on for the {n} manga you picked",
+    "選的 {n} 部，自動轉都關掉了": "Auto is off for the {n} manga you picked",
+    "選的 {n} 部都打開了。上面的總開關還關著，現在還不會自動轉":
+        "Auto is on for the {n} manga you picked, but nothing happens until you turn on the main switch at the top",
+    "{n} 話缺頁": ("{n} has gaps", "{n} have gaps"),
+    "正在搬 {name}，還有 {n} 話": ("Moving {name}, {n} to go", "Moving {name}, {n} to go"),
+    "搬好了 {n} 話": ("{n} chapter moved", "{n} chapters moved"),
+    "CBZ《{title}》{name} 沒有搬成：{reason}": "CBZ: {title}, {name} was not moved: {reason}",
+    "CBZ《{title}》{name} 搬好了，但舊的檔案刪不掉，要自己刪：{reason}":
+        "CBZ: {title}, {name} was moved, but the old file couldn't be deleted. Delete it yourself: {reason}",
+    "已經停止。還沒搬的留在原本的位置，想接著搬就按「變更」，再選一次同一個資料夾":
+        "Stopped. The rest stay where they were. To go on, click Change and choose the same folder again",
 }
