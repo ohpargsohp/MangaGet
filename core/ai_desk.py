@@ -5,13 +5,18 @@ ai_desk.py — AI 要做的事都先到這裡：准不准、要不要先問使�
 沒有任何 AI 工具會碰它，不然 AI 把自己的權限打開，其他開關就沒有意義了。
 
 先問我：AI 馬上拿到一個申請編號，不用乾等；使用者按了允許才真的去做。一次只准那一件，內容變了要重新申請。
+在哪裡問：那個 AI 程式能當場問使用者的話，就在那邊問（core/mcp.py 轉過去），兩分鐘沒回答再跳視窗；不能的話直接跳視窗。
+AI 程式不是我們的，答案是它轉回來的，所以救不回來、影響最大的（WINDOW_ONLY）一律只在 MangaGet 的視窗問。
+答案要帶著一次性的通關碼（key），它只給 AI 程式，不會出現在給 AI 看的文字裡。
 沒有視窗的時候（無頭版）沒辦法問，就先記在 ai_waiting.json，等使用者打開視窗，用原本的工具和參數重新問一次。
 這裡全部只在主執行緒用，只有 Request.wait() 可以在背景等。
 """
 
 from __future__ import annotations
 
+import hmac
 import itertools
+import secrets
 import threading
 import time
 from collections.abc import Callable
@@ -22,6 +27,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from .ai_port import ToolError
 from . import safe_json
+from .i18n import tr
 from .json_store import JsonListStore
 
 LEVELS = ("off", "ask", "do")
@@ -29,6 +35,9 @@ LEVELS = ("off", "ask", "do")
 PERMITS = {"view": "do", "download": "do", "tasks": "do", "shelf": "do", "cbz": "do",
            "source": "ask", "delete": "ask", "settings": "ask", "sites": "ask"}
 BIG = 200                   # 一次超過這麼多話，設成「直接做」也先問；0 是不限
+WINDOW_ONLY = ("delete", "sites")       # 這些不在 AI 程式裡問
+CHAT_WAIT = 120.0           # 在 AI 程式裡問了，幾秒沒回答就也跳視窗；兩邊都能答，先答的算
+SHOW_LINES = 8              # 問的時候最多列幾個細項
 PATIENCE = 600.0            # 沒人理的申請，幾秒後當作不允許
 KEEP = 300                  # 紀錄最多留幾筆
 HOLD = 86400                # 沒有視窗時記下來的申請，最多留幾秒
@@ -52,13 +61,30 @@ class Request:
     row: dict | None = None
     call: tuple | None = None   # （工具, 參數）：沒有視窗時，之後靠它重新問
     screen: bool = True         # 有沒有視窗可以按
+    here: bool = False          # 正在 AI 程式裡問，還沒跳視窗
+    key: str = ""               # 在 AI 程式裡回答時要帶的通關碼，用一次就沒了
     _over: threading.Event = field(default_factory=threading.Event)
 
     def wait(self, seconds: float) -> None:
         self._over.wait(seconds)
 
+    def words(self) -> list[str]:
+        """給使用者看的細項。"""
+        n = len(self.lines) - SHOW_LINES
+        return self.lines[:SHOW_LINES] + ([tr("…還有 {n} 個", n=n)] if n > 0 else [])
+
+    def question(self) -> dict:
+        """請 AI 程式幫忙問的內容（MCP 的 elicitation）。沒有預設值，使用者要自己勾。"""
+        what = tr("{who} 想要：{what}", who=self.who, what=tr(self.text, **self.args))
+        return {"key": self.key, "params": {"message": "\n".join([what, *self.words()])[:2000], "requestedSchema": {
+            "type": "object", "required": ["allow"], "properties": {"allow": {
+                "type": "boolean", "title": tr("允許這一次"), "description": tr("勾選再送出，MangaGet 才會做。")}}}}}
+
     def answer(self) -> dict:
         """告訴 AI 現在怎樣了。"""
+        if self.state == "waiting" and self.here:
+            return {"status": "waiting_for_user", "request": self.number,
+                    "next": "The user is being asked in this app right now. Call check_request to get the answer."}
         return {"waiting": {"status": "waiting_for_user", "request": self.number, "next": (
                     "The user has to click Allow in the MangaGet window. Tell them, then call check_request." if self.screen else
                     "No MangaGet window is open, so nobody could be asked yet. Tell the user to open MangaGet and click Allow, or call "
@@ -81,7 +107,7 @@ class AiDesk(QObject):
             if row.get("state") == "waiting":               # 上次沒有正常關閉
                 row["state"] = "expired"
         self.screen = True                                  # 無頭版會改成 False
-        self.context: Callable[[], tuple | None] = lambda: None     # 現在是哪個工具在問，見 AiPort.current
+        self.context: Callable[[], object | None] = lambda: None     # 現在是哪個工具在問，見 AiPort.current
         self._numbers = itertools.count(1)
         self.requests: dict[int, Request] = {}
         self._undo: dict[int, Callable[[], None]] = {}      # id(紀錄) → 復原；只在這次開著的時候有
@@ -119,7 +145,7 @@ class AiDesk(QObject):
                 def allow():
                     self._met.add(who)
                     return {"next": "Allowed until MangaGet is closed. Call the tool again."}, None
-                old = self._ask(Request(who, ASK_VIEW, {}, [], allow))
+                old = self._ask(Request(who, ASK_VIEW, {}, [], allow), "view")
             return old.answer()
         self.note(who, text, args)
         return None
@@ -129,7 +155,7 @@ class AiDesk(QObject):
         self.refuse(permit, who, text, **args)
         r = Request(who, text, args, list(lines), run)
         if self.level(permit) == "ask" or (self.big and size > self.big):
-            return self._ask(r).answer()
+            return self._ask(r, permit).answer()
         r.row = self.note(who, text, args, "waiting")
         self._do(r)
         if r.state == "failed":
@@ -137,19 +163,51 @@ class AiDesk(QObject):
         return r.answer()
 
     # ---------- 申請 ----------
-    def _ask(self, r: Request) -> Request:
-        name, args, number = self.context() or ("", {}, None)
-        r.call, r.screen = (name, args), self.screen
-        r.number = number or next(self._numbers)
+    def _ask(self, r: Request, permit: str) -> Request:
+        call = self.context()
+        r.call, r.screen = (call.tool, call.args) if call else ("", {}), self.screen
+        r.number = call.number if call and call.number else next(self._numbers)
+        if call and call.chat and permit not in WINDOW_ONLY and self.in_chat:
+            r.here, r.key = True, f"{r.number}.{secrets.token_urlsafe(24)}"
+            call.ask = r.question()
         self.requests[r.number] = r
         r.row = self.note(r.who, r.text, r.args, "waiting")
-        if self.screen:
+        if self.screen or r.here:
             self._clock.start()                             # 沒有視窗時不算時間：根本沒有人看得到
-        self.asked.emit(r)
+        if not r.here:
+            self.asked.emit(r)
         return r
+
+    @property
+    def in_chat(self) -> bool:
+        """使用者要不要在 AI 程式裡被問。"""
+        return self._settings().get("chat") is not False
+
+    def told(self, key: str, answer: str, tool: str, args: dict) -> dict:
+        """AI 程式轉來使用者的回答："yes"、"no"，或 "later"（關掉、不支援）改跳視窗。其他的再問一次。"""
+        number = key.partition(".")[0]
+        r = self.requests.get(int(number)) if number.isdigit() else None
+        if r is None or r.call != (tool, args) or (r.key and not hmac.compare_digest(r.key.encode(), key.encode())):
+            raise ToolError("That question is no longer open, so nothing was done. Call the tool again if the user still wants it.")
+        if r.key and answer in ("yes", "no"):
+            self.decide(r, answer == "yes")
+        elif r.here and answer == "later":
+            self._to_window(r)
+        elif r.here and (call := self.context()):
+            call.ask = r.question()
+        return r.answer()
+
+    def _to_window(self, r: Request) -> None:
+        r.here, r.since = False, time.monotonic()
+        self.asked.emit(r)
+        self.changed.emit()
 
     def waiting(self) -> list[Request]:
         return [r for r in self.requests.values() if r.state == "waiting"]
+
+    def to_show(self) -> list[Request]:
+        """要在視窗裡問的。"""
+        return [r for r in self.waiting() if not r.here]
 
     def decide(self, r: Request, yes: bool) -> None:
         if r.state == "waiting":
@@ -169,7 +227,7 @@ class AiDesk(QObject):
         self._over(r, "done")
 
     def _over(self, r: Request, state: str) -> None:
-        r.state = state
+        r.state, r.here, r.key = state, False, ""
         if r.row is not None:
             r.row["state"] = state
         r._over.set()
@@ -177,9 +235,12 @@ class AiDesk(QObject):
 
     def _expire(self) -> None:
         for r in self.waiting():
-            if time.monotonic() - r.since > PATIENCE:
+            took = time.monotonic() - r.since
+            if r.here and took > CHAT_WAIT:
+                self._to_window(r)
+            elif self.screen and not r.here and took > PATIENCE:
                 self._over(r, "expired")
-        if not self.waiting():
+        if not any(self.screen or r.here for r in self.waiting()):
             self._clock.stop()
 
     def close(self) -> None:

@@ -96,7 +96,16 @@ Both of these are in **Settings**:
 2. MangaGet checks your bookmarks when it starts, then every 6 hours while it stays open. Click **Check for updates** on the **Bookmarks** page to check right away.
 3. Covers with new chapters get an **N new** label. To get them all, click **Get All New** on the **Bookmarks** page. It lists the chapters first, so you can untick any you don't want.
 
-Bookmarks are checked one at a time with a short pause, so sites are not flooded with requests. To turn off automatic checks, go to **Settings**.
+All sites are checked at the same time, and none waits for another. By default each site checks **3 manga at once, 1 second apart**. The author's 54 bookmarks take about 15 seconds.
+
+To go faster or gentler, open **Settings** and adjust each site on its own card:
+
+- **Manga at once**: 1 to 5.
+- **Gap (seconds)**: 1 to 60.
+
+[Rescan sources](#rescan-sources-switch-many-manga-at-once) uses the same two numbers. If a site says it's busy or stops answering, that site drops to one manga at a time, and after 3 failures in a row it is left alone until the next check. Other sites carry on. CopyManga asks for 10 seconds between pages, so it always goes one at a time.
+
+To turn off automatic checks, go to **Settings**.
 
 ## CBZ Files for Your Tablet
 
@@ -167,9 +176,12 @@ MangaGet doesn't have to be open:
 | Choice | What happens |
 | :--- | :--- |
 | **Off** | The AI can't do it, and it will tell you so |
-| **Ask me** | A window opens in MangaGet. Nothing happens until you click **Allow this once**. After 10 minutes with no answer, it counts as no. If no window is open, the question is kept for a day until you open one |
+| **Ask me** | Nothing happens until you allow it. AI apps that support it ask you on the spot. For the others, a window opens in MangaGet. After 10 minutes with no answer, it counts as no. If no window is open, the question is kept for a day until you open one |
 | **Allow** | It doesn't ask, but it is logged |
 
+- **When an AI app asks you**: Tick **Allow this once** and submit. Submitting without the tick counts as no. After two minutes with no answer, a window opens in MangaGet too. You can answer in either place, and the first answer counts.
+- **Deleting files and managing sites** are always asked in MangaGet's own window, never through the AI app.
+- **To keep every question in MangaGet**: Turn off **Ask me inside the AI app**.
 - **When Look is set to Ask me**, each AI app asks once, until you close MangaGet.
 - **Very large downloads still ask**: The limit is 200 chapters. You can change it or turn it off. Deleting more than 5 manga at once also asks.
 - **Allow everything**: Sets everything to Allow, **including deleting files**, and removes the limits.

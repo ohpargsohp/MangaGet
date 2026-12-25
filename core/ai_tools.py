@@ -12,8 +12,8 @@ ASK_WAIT = 45           # check_request 最多幫忙等幾秒；很多 AI 程式
 INSTRUCTIONS = (
     "MangaGet is a manga downloader running on the user's own computer. These tools work whether or not its window is open. "
     "Refer to a manga by the `id` that list_shelf or search_manga returns. "
-    "The user decides what AI may do. A result with status waiting_for_user means they must click Allow in the MangaGet window: "
-    "tell them, then use check_request. If no window is open, offer to open it with show_window. If something is turned off or refused, say so and stop; do not look for another way. "
+    "The user decides what AI may do. A result with status waiting_for_user means they have not answered yet, "
+    "either in a question shown in this app or in the MangaGet window: follow its `next`, then use check_request. If no window is open, offer to open it with show_window. If something is turned off or refused, say so and stop; do not look for another way. "
     "Do only what the user asked for, and never change settings, sites, or files on your own initiative. "
     "Downloads run in the background: say they started, or call get_status with wait to learn how they ended, and report "
     "chapters that failed together with the reason. "
@@ -159,7 +159,10 @@ TOOLS = [
           site_speed={"type": "object", "additionalProperties": False, "required": ["site"],
                       "description": "Speed of one site.",
                       "properties": {"site": {"type": "string"}, "manga_at_once": {"type": "integer"}, "images_at_once": {"type": "integer"},
-                                     "lookups_at_once": {"type": "integer"}, "rest_seconds": {"type": "integer"}}}),
+                                     "lookups_at_once": {"type": "integer"}, "rest_seconds": {"type": "integer"},
+                                     "checks_at_once": {"type": "integer", "description": "Manga at once when checking for new chapters or "
+                                                                                          "rescanning sources."},
+                                     "check_gap_seconds": {"type": "integer", "description": "Seconds between those."}}}),
     _tool("manage_sites", "Manage sites",
           "enable or disable a site, add one, edit how one is read, or delete one. A new site can only use the built-in ways of reading "
           "pages or a plugin that is already installed. After add or edit, try it with get_manga and an address from that site.",

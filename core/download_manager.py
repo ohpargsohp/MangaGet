@@ -116,6 +116,7 @@ MAX_LOOKUP_WORKERS = 8        # 同時查圖片網址的上限
 MAX_COMICS = 4                # 一個網站同時最多抓幾部
 MAX_TOTAL = 8                 # 全部網站加起來，同時最多抓幾部（可以設的最大值；0 是不限）
 MAX_REST = 60                 # 每話之間最多休息幾秒
+MAX_CHECKS = 5                # 檢查新話、重掃來源時，一個網站最多幾部一起
 GIVE_UP_AFTER = 3             # 連續幾話因為網站有狀況而失敗，就先停下來
 IMAGE_GIVE_UP = 5             # 一話裡連續幾張抓失敗（中間沒有任何一張成功），這話就先放棄
 GONE_GIVE_UP = 10             # 同上，但是網站說沒有這張圖（404）
@@ -128,12 +129,16 @@ class SiteSpeed:
     images: int = 4               # 同時抓幾張圖（整個網站合計，不管同時下載幾部）
     lookups: int = 3              # 同時查幾個圖片網址（同上；只有支援的 plugin 會用到）
     rest: int = 2                 # 下載完一話，休息幾秒再下載下一話；0 = 不休息
+    checks: int = 3               # 檢查新話、重掃來源：一次幾部
+    check_rest: int = 1           # 同上：每部之間隔幾秒
 
     def clamped(self) -> "SiteSpeed":
         return SiteSpeed(max(1, min(MAX_COMICS, int(self.comics))),
                          max(1, min(MAX_IMAGE_WORKERS, int(self.images))),
                          max(1, min(MAX_LOOKUP_WORKERS, int(self.lookups))),
-                         max(0, min(MAX_REST, int(self.rest))))
+                         max(0, min(MAX_REST, int(self.rest))),
+                         max(1, min(MAX_CHECKS, int(self.checks))),
+                         max(1, min(MAX_REST, int(self.check_rest))))
 
 
 class _ImagePool:
@@ -669,7 +674,7 @@ class DownloadManager(QObject):
         if site_key not in self._gates:
             def limit(kind: str) -> int:
                 speed = self.speed_of(site_key)
-                return speed.images if kind == "image" else speed.lookups
+                return speed.images if kind == "image" else max(speed.lookups, speed.checks)
             self._gates.setdefault(site_key, SiteGate(limit, lambda: self.page_interval(site_key)))
         return self._gates[site_key]
 

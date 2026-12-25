@@ -100,7 +100,7 @@ class SwitchTest(Case):
         self.addCleanup(i18n.use, "zh")
         (self.dir / "sites").mkdir()
         (self.dir / "sites" / "fake.yaml").write_text("name: Fake\nurl_patterns: ['127']\n", encoding="utf-8")
-        for name, value in (("core.updates.SITE_PAUSE", 0.0), ("core.updates.CHECK_EVERY", 1e9)):
+        for name, value in (("core.updates.CHECK_EVERY", 1e9),):
             patch = mock.patch(name, value)
             patch.start()
             self.addCleanup(patch.stop)

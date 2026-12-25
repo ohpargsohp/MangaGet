@@ -99,7 +99,8 @@ MangaGet doesn't have to be open. When the AI needs it, it works in the backgrou
 
 - **Three levels**: Nine kinds of action, each set to **Off**, **Ask me**, or **Allow**.
 - **The big ones ask first**: Changing sites, deleting files, changing settings, and managing sites all start as **Ask me**.
-- **Ask me**: A window opens in MangaGet saying what the AI wants to do. Nothing happens until you allow it. If no window is open, the question waits until you open one.
+- **Ask me**: You see exactly what the AI wants to do, and nothing happens until you allow it. AI apps that support it ask right in the chat. For the others, a window opens in MangaGet.
+- **The riskiest ones skip the AI app**: Deleting files and managing sites are always asked in MangaGet's own window.
 - **AI can't change its permissions**: Only you can, on this page.
 - **Nothing is hidden**: See which AI did what and when, with **Undo** where it's possible.
 - **Deleting only means the Recycle Bin**: If a file can't go there, it isn't deleted, and you can always restore it. More than 5 manga at once asks again, even when set to Allow.

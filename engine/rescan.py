@@ -139,7 +139,8 @@ class RescanWork:
         todo = [Wanted(record_id(r.rec), r.title, r.folder, r.rec["url"] if r.key == cfg.key else "") for r in rows]
         if not todo:
             return
-        s = SourceScanner(cfg, todo, self.win.sources, self.win.gw.policy, self.win.dl.gate_of, self.win._log)
+        count, gap = self.win._check_pace(cfg)
+        s = SourceScanner(cfg, todo, self.win.sources, self.win.gw.policy, self.win.dl.gate_of, self.win._log, pause=gap, count=count)
         s.offered.connect(self._offered, Qt.QueuedConnection)
         s.finished.connect(self._scanned, Qt.QueuedConnection)
         self._scanners.append(s)

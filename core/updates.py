@@ -24,10 +24,11 @@ from . import safe_json
 from .chapters import newest_number, site_newest
 from .http_gateway import Cancelled, HttpGateway, HttpPolicy
 from .i18n import tr
+from .lanes import Lanes
 from .parser_engine import Chapter, parse_chapter_list, typo_urls
 
 CHECK_EVERY = 6 * 3600        # 自動檢查的間隔（秒）
-SITE_PAUSE = 3.0              # 同一個網站，兩部之間至少隔幾秒
+SITE_PAUSE = 1.0              # 沒有另外設定時，同一個網站兩部之間隔幾秒
 SITE_GIVE_UP = 3              # 同一個網站連續失敗幾次，這一輪就不再問
 
 
@@ -137,50 +138,69 @@ class UpdateBook:
 
 
 class UpdateChecker(QThread):
-    """books 是 [(漫畫網址, SiteConfig 或 None)]，站台設定由主執行緒先查好，背景不碰 registry。"""
+    """
+    books 是 [(漫畫網址, SiteConfig 或 None)]，站台設定由主執行緒先查好，背景不碰 registry。
+    各站同時問、互不等待；一站幾部一起、隔幾秒由 pace(站台設定) 決定，見 lanes.py。
+    """
     result = Signal(str, object, str)      # 網址, 章節清單（失敗時為 None）, 失敗原因
     progress = Signal(int, int)            # 第幾部, 共幾部
 
-    def __init__(self, books: list, policy: HttpPolicy, logger=None, pause: float | None = None, gate_of=None):
+    def __init__(self, books: list, policy: HttpPolicy, logger=None, pace=lambda cfg: (1, SITE_PAUSE), gate_of=None):
         """gate_of(站台代號) 回傳那個網站的 SiteGate：網站要求暫停時，檢查書籤也要跟著等。"""
         super().__init__()
         self.books = list(books)
-        self.pause = SITE_PAUSE if pause is None else pause
+        self.pace = pace
         self.cancel = threading.Event()
         self.policy, self.log, self.gate_of = replace(policy, timeout=15.0, max_retry=2), logger, gate_of
-        self._gws: dict[str, HttpGateway] = {}
+        self._gws: dict[tuple, HttpGateway] = {}
+        self._lock, self._done = threading.Lock(), 0
 
     def run(self) -> None:
-        last: dict[str, float] = {}        # 站台 → 上次問完的時間
-        fails: dict[str, int] = {}         # 站台 → 連續失敗次數
-        try:
-            for i, (url, cfg) in enumerate(self.books, 1):
-                self.progress.emit(i, len(self.books))
-                if cfg is None:
-                    self.result.emit(url, None, tr("沒有對應的網站設定，或已停用"))
-                    continue
-                if fails.get(cfg.key, 0) >= SITE_GIVE_UP:
-                    continue               # 網站大概掛了，別再敲門；下一輪再試
-                wait = last.get(cfg.key, 0) + self.pause - time.monotonic()
-                if cfg.key in last and wait > 0 and self.cancel.wait(wait):
-                    return
-                chapters, reason = self._ask(cfg, url)
-                if self.cancel.is_set():
-                    return
-                last[cfg.key] = time.monotonic()
-                fails[cfg.key] = 0 if chapters else fails.get(cfg.key, 0) + 1
+        sites: dict[str, tuple] = {}
+        for url, cfg in self.books:
+            sites.setdefault(cfg.key if cfg else "", (cfg, []))[1].append(url)
+        lost = sites.pop("", (None, []))[1]
+        threads = [threading.Thread(target=self._site, args=site, daemon=True) for site in sites.values()]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        for url in lost:
+            if not self.cancel.is_set():
+                self._step()
+                self.result.emit(url, None, tr("沒有對應的網站設定，或已停用"))
+        for gw in self._gws.values():
+            gw.close()
+
+    def _step(self) -> None:
+        with self._lock:
+            self._done += 1
+            n = self._done
+        self.progress.emit(n, len(self.books))
+
+    def _site(self, cfg, urls: list[str]) -> None:
+        count, gap = self.pace(cfg)
+        fails = 0
+
+        def one(url: str) -> bool:
+            nonlocal fails
+            self._step()
+            if fails >= SITE_GIVE_UP:
+                return False                        # 網站大概掛了，別再敲門；下一輪再試
+            chapters, reason = self._ask(cfg, url)
+            if not self.cancel.is_set():
+                fails = 0 if chapters else fails + 1
                 self.result.emit(url, chapters or None, reason)
-        except Cancelled:
-            pass
-        finally:
-            for gw in self._gws.values():
-                gw.close()
+            return True
+        Lanes(urls, count, gap, self.cancel, self.gate_of(cfg.key) if self.gate_of else None).run(one)
 
     def _gw(self, key: str) -> HttpGateway:
-        if key not in self._gws:
-            self._gws[key] = HttpGateway(self.policy, logger=self.log, cancel=self.cancel,
-                                         gate=self.gate_of(key) if self.gate_of else None)
-        return self._gws[key]
+        """requests.Session 不能跨執行緒共用，每條執行緒各自一個。"""
+        mine = key, threading.get_ident()
+        if mine not in self._gws:
+            self._gws[mine] = HttpGateway(self.policy, logger=self.log, cancel=self.cancel,
+                                          gate=self.gate_of(key) if self.gate_of else None)
+        return self._gws[mine]
 
     def _ask(self, cfg, url: str) -> tuple[list[Chapter], str]:
         try:

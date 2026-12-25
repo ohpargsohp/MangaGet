@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 import tomllib
 import unittest
 from unittest import mock
@@ -14,6 +15,7 @@ from tests.helper import JPG, ROOT, Case, qt_app
 from tests.test_window import WindowTest as _Window
 from core import ai_apps, ai_desk, chapter_store, mcp
 from core.ai_desk import AiDesk
+from core.ai_port import Call
 from core.ai_port import ToolError, nice_name
 from core.ai_tools import NAMES, TOOLS
 from core.chapters import holes, spans
@@ -28,12 +30,101 @@ NEW = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
 class Echo:
     """假的視窗：把收到的回出去。"""
 
-    def ask(self, name, args, who):
+    def ask(self, name, args, who, chat=False):
         if args.get("text") == "壞":
             return {"error": "no good"}
         if args.get("text") == "當":
             raise RuntimeError("boom")
         return {"result": {"name": name, "args": args, "who": who}}
+
+
+class Asker:
+    """假的視窗：每件事都要先問使用者。"""
+
+    def __init__(self):
+        self.told, self.chats = [], []
+
+    def ask(self, name, args, who, chat=False):
+        self.chats.append(chat)
+        got = {"result": {"status": "waiting_for_user", "request": 7}}
+        return {**got, "ask": {"key": "7.secret", "params": {"message": "要嗎", "requestedSchema": {"type": "object"}}}} if chat else got
+
+    def tell(self, key, answer, name, args, who):
+        self.told.append((key, answer, name, args))
+        return {"result": {"status": answer}}
+
+
+class ChatAskTest(Case):
+    """請 AI 程式當場問使用者，新舊兩種規格。"""
+    def setUp(self):
+        super().setUp()
+        self.out, self.window = io.BytesIO(), Asker()
+        self.server = mcp.Server(self.dir, self.out, self.window)
+
+    def sent(self) -> list[dict]:
+        return [json.loads(x) for x in self.out.getvalue().splitlines()]
+
+    def say(self, message):
+        return self.server.line(json.dumps({"jsonrpc": "2.0", **message}).encode())
+
+    def until(self, n: int) -> dict:
+        end = time.monotonic() + 5
+        while len(self.sent()) < n and time.monotonic() < end:
+            time.sleep(0.01)
+        return self.sent()[n - 1]
+
+    def hello(self, can: dict):
+        self.say({"id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": can}})
+
+    def test_old_apps(self):
+        for how, want in (({"action": "accept", "content": {"allow": True}}, "yes"), ({"action": "accept", "content": {"allow": False}}, "no"),
+                          ({"action": "accept", "content": {}}, "no"), ({"action": "accept", "content": {"allow": "true"}}, "no"),
+                          ({"action": "decline"}, "no"), ({"action": "cancel"}, "later"), (None, "later")):
+            with self.subTest(how=how):
+                self.setUp()
+                self.hello({"elicitation": {}})
+                t = self.say({"id": 1, "method": "tools/call", "params": {"name": "download", "arguments": {"id": "a"}}})
+                q = self.until(2)
+                self.assertEqual((q["method"], q["params"]["message"]), ("elicitation/create", "要嗎"))
+                self.assertNotIn("7.secret", json.dumps(q), "通關碼不用給對方")
+                self.say({"id": q["id"], **({"result": how} if how else {"error": {"code": -1, "message": "no"}})})
+                t.join(5)
+                self.assertEqual(self.window.told, [("7.secret", want, "download", {"id": "a"})])
+                self.assertEqual(json.loads(self.sent()[2]["result"]["content"][0]["text"]), {"status": want})
+
+    def test_late_answer_still_counts(self):
+        self.hello({"elicitation": {"form": {}}})
+        with mock.patch("core.mcp.CHAT_STAY", 0.1):
+            self.say({"id": 1, "method": "tools/call", "params": {"name": "download"}}).join(5)
+        q, got = self.sent()[1:]
+        self.assertIn("waiting_for_user", got["result"]["content"][0]["text"])
+        self.assertNotIn("secret", json.dumps(got), "給 AI 看的不能有通關碼，不然它可以自己答應")
+        self.say({"id": q["id"], "result": {"action": "accept", "content": {"allow": True}}})
+        end = time.monotonic() + 5
+        while not self.window.told and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertEqual(self.window.told[0][:2], ("7.secret", "yes"))
+        self.assertEqual(self.server._asking, {})
+
+    def test_only_apps_that_can_ask(self):
+        for can, want in (({}, False), ({"elicitation": {"url": {}}}, False), ({"elicitation": None}, False), ({"elicitation": {"form": {}}}, True)):
+            self.assertEqual(mcp._can_ask(can), want)
+        self.hello({})
+        self.say({"id": 1, "method": "tools/call", "params": {"name": "download"}}).join(5)
+        self.assertEqual((self.window.chats, len(self.sent())), ([False], 2), "沒說會問的，不能送問題過去")
+
+    def test_new_apps(self):
+        meta = json.loads(json.dumps(NEW))
+        meta["_meta"]["io.modelcontextprotocol/clientCapabilities"] = {"elicitation": {}}
+        ask = {"name": "download", "arguments": {"id": "a"}, **meta}
+        self.say({"id": 1, "method": "tools/call", "params": ask}).join(5)
+        got = self.sent()[0]["result"]
+        self.assertEqual((got["resultType"], got["inputRequests"]["allow"]["method"], got["requestState"]),
+                         ("input_required", "elicitation/create", "7.secret"))
+        self.say({"id": 2, "method": "tools/call", "params": {
+            **ask, "requestState": got["requestState"], "inputResponses": {"allow": {"action": "accept", "content": {"allow": True}}}}}).join(5)
+        self.assertEqual(self.window.told, [("7.secret", "yes", "download", {"id": "a"})])
+        self.assertEqual(self.sent()[1]["result"]["resultType"], "complete")
 
 
 class TalkTest(Case):
@@ -230,6 +321,57 @@ class DeskTest(Case):
         self.desk.decide(rc, True)
         self.assertEqual((rc.answer()["status"], self.did), ("expired", ["do"]))
         self.assertFalse(self.desk._clock.isActive())
+
+    def ask_here(self, permit="download", chat=True, tool="download"):
+        call = Call(tool, {"id": "a"}, chat=chat)
+        self.desk.context = lambda: call
+
+        def run():
+            self.did.append("do")
+            return {}, None
+        got = self.desk.act(permit, "Claude", run, "下載《{title}》", [f"第{i}話" for i in range(12)], title="甲")
+        return call, self.desk.requests[got["request"]], got
+
+    def test_asked_inside_the_ai_app(self):
+        self.ai = {"allow": dict.fromkeys(ai_desk.PERMITS, "ask")}
+        shown = []
+        self.desk.asked.connect(shown.append)
+        call, r, got = self.ask_here()
+        self.assertEqual((shown, self.desk.to_show(), len(self.desk.waiting())), ([], [], 1), "在那邊問，就不跳視窗")
+        self.assertNotIn(r.key, json.dumps(got), "通關碼不能給 AI 看到")
+        message = call.ask["params"]["message"]
+        self.assertTrue("Claude 想要：下載《甲》" in message and "第7話" in message and "還有 4 個" in message, message)
+        key = r.key
+        for bad in ((f"{r.number}.x", "yes", "download", {"id": "a"}), (key, "yes", "download", {"id": "b"}),
+                    (key, "yes", "delete_files", {"id": "a"}), ("", "yes", "download", {"id": "a"}), ("99.x", "yes", "download", {"id": "a"})):
+            with self.assertRaises(ToolError):
+                self.desk.told(*bad)
+        self.assertEqual((self.did, r.state), ([], "waiting"), "亂猜的不能算數，也不能把真的弄掉")
+        self.assertEqual(self.desk.told(key, "yes", "download", {"id": "a"})["status"], "done")
+        self.assertEqual(self.desk.told(key, "yes", "download", {"id": "a"})["status"], "done")
+        self.assertEqual(self.did, ["do"], "一次答應只做一次")
+
+    def test_no_answer_goes_to_the_window(self):
+        self.ai = {"allow": dict.fromkeys(ai_desk.PERMITS, "ask")}
+        shown = []
+        self.desk.asked.connect(shown.append)
+        _c, a, _g = self.ask_here()
+        self.desk.told(a.key, "later", "download", {"id": "a"})
+        _c, b, _g = self.ask_here()
+        b.since -= ai_desk.CHAT_WAIT + 1
+        self.desk._expire()
+        self.assertEqual((shown, self.desk.to_show()), ([a, b], [a, b]))
+        self.desk.told(b.key, "no", "download", {"id": "a"})
+        self.assertEqual((b.state, self.did, self.desk.to_show()), ("refused", [], [a]), "跳了視窗以後，那邊晚點答也算")
+
+    def test_what_is_never_asked_there(self):
+        self.ai = {"allow": dict.fromkeys(ai_desk.PERMITS, "ask")}
+        for permit in ai_desk.PERMITS:
+            call, r, _g = self.ask_here(permit)
+            self.assertEqual((call.ask is None, r.key == ""), (permit in ("delete", "sites"),) * 2, permit)
+        self.assertIsNone(self.ask_here(chat=False)[0].ask)
+        self.ai["chat"] = False
+        self.assertIsNone(self.ask_here()[0].ask, "使用者可以關掉")
 
     def test_too_many(self):
         self.assertEqual(self.act(size=200)["status"], "done")

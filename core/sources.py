@@ -25,6 +25,7 @@ from .by_name import SITE_GIVE_UP, SiteAsker, same_title
 from .chapter_store import FolderIndex, chapter_folders, count_saved, link, read_marker
 from .chapters import match, site_newest
 from .hanzi import fold
+from .lanes import Lanes
 from .parser_engine import Chapter, can_search, parse_chapter_list
 
 SURE = 0.9                  # 硬碟上的話對得上幾成，才算「就是這部」
@@ -122,22 +123,20 @@ class SourceScanner(SiteAsker):
     """拿一批漫畫去問一個網站。不同網站各開一個，會一起跑，互不拖累。"""
     offered = Signal(str, str, object, bool)        # 書架代號, 站台代號, Offer（沒找到是 None）, 網站有沒有好好回答
 
-    def __init__(self, cfg, todo: list[Wanted], book: SourceBook, *args, **kw):
+    def __init__(self, cfg, todo: list[Wanted], book: SourceBook, *args, count: int = 1, **kw):
         super().__init__([cfg], *args, **kw)
-        self.cfg, self.todo, self.book = cfg, list(todo), book
+        self.cfg, self.todo, self.book, self.count = cfg, list(todo), book, count
 
     def work(self) -> None:
-        for i, w in enumerate(self.todo):
-            if self.cancel.is_set():
-                return
+        def one(w: Wanted) -> bool:
             known = self.book.get(w.folder, self.cfg.key)
             offer, ok = (compare(self.cfg, *known, w.title, w.folder) if known[0] else None, True) if known else self._look(w)
             if ok and not known:
                 self.book.put(w.folder, self.cfg.key, offer.url if offer else "", offer.chapters if offer else [])
             self.offered.emit(w.rid, self.cfg.key, offer, ok)
             dead = self._fails.get(self.cfg.key, 0) >= SITE_GIVE_UP     # 網站沒在回應，後面的都不會真的去問
-            if not known and not dead and i + 1 < len(self.todo) and self.cancel.wait(self.pause):
-                return
+            return not known and not dead
+        Lanes(self.todo, self.count, self.pause, self.cancel, self.gate_of(self.cfg.key)).run(one)
 
     def _look(self, w: Wanted) -> tuple[Offer | None, bool]:
         if w.url:

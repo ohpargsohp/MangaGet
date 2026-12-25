@@ -22,9 +22,6 @@ class WindowTest(Case):
         (self.dir / "sites").mkdir()
         self.yaml = self.dir / "sites" / "fake.yaml"
         self.yaml.write_text("name: 假站\nurl_patterns: ['127']\nlist_item: a\ntitle_selector: h1\n", encoding="utf-8")
-        patch = mock.patch("core.updates.SITE_PAUSE", 0.0)
-        patch.start()
-        self.addCleanup(patch.stop)
 
     def open(self):
         from gui.main_window import MainWindow
@@ -220,7 +217,7 @@ class WindowTest(Case):
         (self.dir / "sites" / "other.yaml").write_text("name: 別站\nurl_patterns: ['x']\n", encoding="utf-8")
         w = self.open()
         self.assertEqual((w.dl.speed_of("fake").rest, w.dl.speed_of("other").rest), (0, 2), "沒設定過的用預設 2 秒")
-        plus = w.findChild(QWidget, "speed_other").findChildren(QPushButton)[-1]
+        plus = w.findChild(QWidget, "speed_other").findChildren(QPushButton)[5]     # 每格是 −、＋：同時幾部、同時抓圖、休息
         for _ in range(3):
             plus.click()
         self.assertEqual((w.dl.speed_of("fake").rest, w.dl.speed_of("other").rest), (0, 5))
@@ -315,7 +312,7 @@ class WindowTest(Case):
         w = self.open()
         for n in range(5):
             w.bookmarks.add({"title": str(n), "url": f"{self.site.url}/m/{n}"})
-        with mock.patch("core.updates.SITE_PAUSE", 60.0):
+        with mock.patch("engine.base.CHECK_SECOND", 60.0):
             w._on_check_clicked()
             self.pump(lambda: self.site.listed)
             started = time.monotonic()

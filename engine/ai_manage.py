@@ -19,7 +19,7 @@ from core.ai_tools import SITE_TEXT
 from core.by_name import same_title
 from core.cbz import Files, look_all, place
 from core.chapters import match, spans
-from core.download_manager import MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL, TaskState
+from core.download_manager import MAX_CHECKS, MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL, TaskState
 from core.hanzi import fold
 from core.http_gateway import HttpGateway
 from core.i18n import tr
@@ -36,7 +36,8 @@ MANY = 5                    # 一次刪超過幾部，設成「直接做」也�
 _KEY = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 _RESERVED = re.compile(r"(con|nul|aux|prn|com\d|lpt\d)")        # Windows 不能拿來當檔名的
 _SPEED = {"manga_at_once": ("comics", 1, MAX_COMICS), "images_at_once": ("images", 1, MAX_IMAGE_WORKERS),
-          "lookups_at_once": ("lookups", 1, MAX_LOOKUP_WORKERS), "rest_seconds": ("rest", 0, MAX_REST)}
+          "lookups_at_once": ("lookups", 1, MAX_LOOKUP_WORKERS), "rest_seconds": ("rest", 0, MAX_REST),
+          "checks_at_once": ("checks", 1, MAX_CHECKS), "check_gap_seconds": ("check_rest", 1, MAX_REST)}
 _ONOFF = {True: "開", False: "關"}
 _THEMES = {"system": "跟隨系統", "light": "淺色", "dark": "深色"}
 
@@ -559,7 +560,7 @@ class AiManage:
             old = self.dl.speed_of(key)
             new = replace(old, **{f: sp[k] for k, (f, _low, _high) in _SPEED.items() if _whole(sp.get(k))}).clamped()     # 上限在這裡擋
             add(self.registry.sites[key].name, old, new, lambda v, k=key: self._set_speed(k, **asdict(v)),
-                lambda v: tr("{comics} 部、{images} 張圖、查網址 {lookups} 個、休息 {rest} 秒", **asdict(v)))
+                lambda v: tr("{comics} 部、{images} 張圖、查網址 {lookups} 個、休息 {rest} 秒、檢查新話 {checks} 部隔 {check_rest} 秒", **asdict(v)))
         return steps
 
     def _ai_set(self, args: dict, who: str) -> dict:

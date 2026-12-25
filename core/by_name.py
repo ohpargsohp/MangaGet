@@ -29,7 +29,7 @@ class SiteAsker(QThread):
         self.cancel = threading.Event()
         self.sites = [c for c in sites if can_search(c)]        # 照給的順序問
         self.policy, self.log, self.gate_of = replace(policy, timeout=15.0, max_retry=2), logger, gate_of
-        self._gws: dict[str, HttpGateway] = {}
+        self._gws: dict[tuple, HttpGateway] = {}        # requests.Session 不能跨執行緒共用，每條各自一個
         self._fails: dict[str, int] = {}
 
     def run(self) -> None:
@@ -49,10 +49,11 @@ class SiteAsker(QThread):
         gate = self.gate_of(cfg.key)
         if self._fails.get(cfg.key, 0) >= SITE_GIVE_UP or gate.hold_left() > WAIT_QUIETLY:
             return None, False
-        if cfg.key not in self._gws:
-            self._gws[cfg.key] = HttpGateway(self.policy, logger=self.log, cancel=self.cancel, gate=gate)
+        mine = cfg.key, threading.get_ident()
+        if mine not in self._gws:
+            self._gws[mine] = HttpGateway(self.policy, logger=self.log, cancel=self.cancel, gate=gate)
         try:
-            out = how(self._gws[cfg.key])
+            out = how(self._gws[mine])
         except Cancelled:
             raise
         except Exception as exc:  # noqa: BLE001  一部問不到不影響別的

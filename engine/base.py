@@ -35,6 +35,9 @@ from core.updates import UpdateBook, UpdateChecker
 from engine.saved import SavedCounts
 
 
+CHECK_SECOND = 1.0          # 設定裡的「秒」有多長；測試時改成 0
+
+
 class Engine:
     """用到的 self.cbz、self.desk 等在同一個資料夾的其他檔案。"""
 
@@ -126,7 +129,7 @@ class Engine:
         self._settings.pop("level_sites", None)      # v26 的「放慢快的網站」，v27 拿掉了
         for key, sp in self._settings.get("site_speed", {}).items():
             self.dl.site_speed[key] = replace(self.dl.speed_of(key), **{     # v24 以前沒有 comics，用這個網站的預設
-                k: sp[k] for k in ("comics", "images", "lookups", "rest") if k in sp}).clamped()
+                k: sp[k] for k in ("comics", "images", "lookups", "rest", "checks", "check_rest") if k in sp}).clamped()
 
         # 上次沒下載完的任務：先放回清單，不自動開始
         self._tasks_path = base_dir / "tasks.json"
@@ -228,7 +231,7 @@ class Engine:
         self.dl.set_speed(key, sp)
         self._settings.setdefault("site_speed", {})[key] = asdict(sp)
         self._save_settings()
-        self._log(tr("{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒",
+        self._log(tr("{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒；檢查新話一次 {checks} 部，每部隔 {check_rest} 秒",
                      site=key, **asdict(sp)))
 
     def _set_oldest_first(self, on: bool) -> None:
@@ -362,6 +365,11 @@ class Engine:
         return task, new
 
     # ---------- 新話 ----------
+    def _check_pace(self, cfg) -> tuple[int, float]:
+        """檢查新話、重掃來源時，這個網站（一次幾部, 每部隔幾秒）。網站自己有規定間隔的，多開也沒用，一次一部。"""
+        sp = self.dl.speed_of(cfg.key)
+        return 1 if cfg.page_interval else sp.checks, sp.check_rest * CHECK_SECOND
+
     def _auto_check(self) -> None:
         if not self._closing and self._settings.get("auto_check", True):
             self._start_check([r["url"] for r in self.bookmarks.all() if r.get("url") and self.updates.due(r["url"])])
@@ -371,7 +379,7 @@ class Engine:
             return
         self._log(tr("檢查書籤更新: {n} 部", n=len(urls)))
         c = UpdateChecker([(u, self.registry.resolve(u)) for u in urls], self.gw.policy, logger=self._log,
-                          gate_of=self.dl.gate_of)
+                          pace=self._check_pace, gate_of=self.dl.gate_of)
         c.result.connect(self._on_check_result, Qt.QueuedConnection)
         c.progress.connect(self._refresh_bookmark_status, Qt.QueuedConnection)
         c.finished.connect(self._on_check_finished, Qt.QueuedConnection)

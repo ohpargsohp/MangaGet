@@ -508,11 +508,12 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
         "When several sites have the same manga, the higher one is used, unless it is behind. Then the one with the latest chapters is used.",
     "網站順序：{names}": "Site order: {names}",
     "同時下載幾部": "Manga at once",
-    "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。「同時抓圖」是整個網站合計，不管同時下載幾部。":
+    "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。「同時抓圖」是整個網站合計，不管同時下載幾部。每個網站各設各的，互不影響。":
         "More at once and shorter rests are faster, "
-        "but put more load on the site and make a temporary block more likely. Images at once is the total for the site, however many manga are downloading.",
-    "{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒":
-        "{site}: {comics} manga at once, {images} images at once, {lookups} lookups at once, {rest}s rest per chapter",
+        "but put more load on the site and make a temporary block more likely. Images at once is the total for the site, however many manga are downloading. Each site has its own settings.",
+    "{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒；檢查新話一次 {checks} 部，每部隔 {check_rest} 秒":
+        "{site}: {comics} manga at once, {images} images at once, {lookups} lookups at once, {rest}s rest per chapter; "
+        "checks {checks} manga at once, {check_rest}s apart",
     "{site}，等前面的抓完，共 {total} 話": "{site} · {total} chapters",
 
     # ---- v26 分流、總共幾部 ----
@@ -547,8 +548,8 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     # ---------- 網站規定的間隔 ----------
     "{site} 規定讀網頁要隔 {gap} 秒，大約再等 {n} 秒":
         "{site} asks for {gap} seconds between pages. About {n} more seconds",
-    "這個網站規定讀網頁至少隔 {n} 秒，所以每話之間最少也會隔這麼久。":
-        "This site asks for at least {n} seconds between pages, so chapters are at least that far apart.",
+    "這個網站規定讀網頁至少隔 {n} 秒。下載每話之間最少會隔這麼久，檢查新話也是一次一部、照這個間隔。":
+        "This site asks for at least {n} seconds between pages. Chapters are at least that far apart, and checks go one at a time at that pace.",
 
     # ---------- 迷你 JS 直譯器 ----------
     "不認得的字元 {text}": "unknown character {text}",
@@ -716,7 +717,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "已經從 {name} 拿掉": "Disconnected from {name}",
     "複製好了。貼到那個 AI 程式的 MCP 設定裡": "Copied. Paste it into that app's MCP settings",
     "AI 可以做什麼": "What AI may do",
-    "「先問我」會跳出視窗，你按允許才做。只有你能改這裡，AI 改不了。":
+    "「先問我」會先問過你，你允許才做。只有你能改這裡，AI 改不了。":
         "With Ask me, a window opens and nothing happens until you allow it. Only you can change this, not AI.",
     "全部直接做": "Allow everything",
     "上面這些，AI 現在都可以直接做，包括刪除檔案": "AI can now do all of these without asking, including deleting files",
@@ -832,7 +833,8 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "全部網站加起來，一次幾部": "Manga at once over all sites",
     "CBZ 存放位置": "CBZ folder",
     "網站順序": "Site order",
-    "{comics} 部、{images} 張圖、查網址 {lookups} 個、休息 {rest} 秒": "{comics} manga, {images} images, {lookups} lookups, {rest} s rest",
+    "{comics} 部、{images} 張圖、查網址 {lookups} 個、休息 {rest} 秒、檢查新話 {checks} 部隔 {check_rest} 秒":
+        "{comics} manga, {images} images, {lookups} lookups, {rest} s rest, checks {checks} at once {check_rest} s apart",
     "打開網站 {site}": "Turn on {site}",
     "關掉網站 {site}": "Turn off {site}",
     "新增網站 {site}": "Add the site {site}",
@@ -872,4 +874,14 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "看使用者允許了沒有": "See whether a request was allowed",
     "要等你允許：打開 MangaGet（或打 mangaget-cli open），在跳出來的視窗按「允許這一次」。":
         "Waiting for you: open MangaGet (or run mangaget-cli open) and click Allow this once in the window that appears.",
+    # 每站各自設定檢查新話（v34）
+    "檢查新話、重掃來源": "Checks and rescans",
+    "一次幾部": "Manga at once",
+    "每部間隔（秒）": "Gap (seconds)",
+
+    # 在 AI 程式裡問（v34）
+    "直接在 AI 程式裡問我": "Ask me inside the AI app",
+    "支援的 AI 程式會當場問你，不支援的照樣跳出視窗。刪除檔案和管理網站一定跳視窗。":
+        "AI apps that support it ask you on the spot. Others still pop up a window here. Deleting files and managing sites always use the window.",
+    "勾選再送出，MangaGet 才會做。": "MangaGet goes ahead only if you tick this and submit.",
 }

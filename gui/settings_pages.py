@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWidget,
 )
 
-from core.download_manager import MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL
+from core.download_manager import MAX_CHECKS, MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL
 from core.i18n import tr
 from core.parser_engine import has_parallel_lookup
 from core.site_registry import SiteConfig, site_domain
@@ -121,7 +121,7 @@ class SettingsPages:
         v.addSpacing(4)
         v.addWidget(_note(
             "同時抓越多、休息越短，下載越快，但網站的負擔越重，也越容易被暫時封鎖。"
-            "「同時抓圖」是整個網站合計，不管同時下載幾部。"))
+            "「同時抓圖」是整個網站合計，不管同時下載幾部。每個網站各設各的，互不影響。"))
         v.addSpacing(12)
         self.speed_grid = QGridLayout()
         self.speed_grid.setSpacing(14)
@@ -201,9 +201,16 @@ class SettingsPages:
             h.addWidget(stepper(getattr(sp, field), lambda n, k=cfg.key, f=field: self._set_speed(k, **{f: n}),
                                 low=low, high=high))
             rows.addLayout(h)
+        rows.addSpacing(6)
+        rows.addWidget(label("檢查新話、重掃來源", "muted"))
+        for text, field, low, high in (("一次幾部", "checks", 1, MAX_CHECKS), ("每部間隔（秒）", "check_rest", 1, MAX_REST)):
+            h = QHBoxLayout()
+            h.addWidget(label(text), 1)
+            h.addWidget(stepper(getattr(sp, field), lambda n, k=cfg.key, f=field: self._set_speed(k, **{f: n}), low=low, high=high))
+            rows.addLayout(h)
         if cfg.page_interval:
             why = _note("")
-            put(why, "這個網站規定讀網頁至少隔 {n} 秒，所以每話之間最少也會隔這麼久。", n=round(cfg.page_interval))
+            put(why, "這個網站規定讀網頁至少隔 {n} 秒。下載每話之間最少會隔這麼久，檢查新話也是一次一部、照這個間隔。", n=round(cfg.page_interval))
             rows.addWidget(why)
         body.setVisible(cfg.enabled)            # 關掉的網站收起來，只留開關
         switch.toggled.connect(body.setVisible)

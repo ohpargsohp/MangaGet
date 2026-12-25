@@ -76,7 +76,7 @@ class AskDialog(QDialog):
 
     def next(self) -> None:
         """換成最早的那一件；沒有了就收起來。"""
-        todo = self.win.desk.waiting()
+        todo = self.win.desk.to_show()
         first = todo[0] if todo else None
         if first is None:
             self.now = None
@@ -87,7 +87,7 @@ class AskDialog(QDialog):
             self._lock(True)
             self._calm.start()
         self.title.setText(tr("{who} 想要：{what}", who=first.who, what=words(first.text, first.args)))
-        some = first.lines[:8] + ([tr("…還有 {n} 個", n=len(first.lines) - 8)] if len(first.lines) > 8 else [])
+        some = first.words()
         self.lines.setText("\n".join(some))
         self.lines.setVisible(bool(some))
         put(self.more, "後面還有 {n} 件要問你", n=len(todo) - 1)
@@ -161,7 +161,7 @@ class AiPage:
 
         self.app_rows = section("接上 AI 程式", "按一下就幫你把設定加好，原本的設定會先備份。接好後，把那個 AI 程式完全關掉再打開。",
                                 button("複製設定，貼到別的 AI 程式", self._ai_copy, name="text"))
-        rows = section("AI 可以做什麼", "「先問我」會跳出視窗，你按允許才做。只有你能改這裡，AI 改不了。",
+        rows = section("AI 可以做什麼", "「先問我」會先問過你，你允許才做。只有你能改這裡，AI 改不了。",
                        button("全部直接做", self._ai_allow_all, name="text"))
         self.level_boxes = {}
         for permit in PERMITS:
@@ -169,6 +169,10 @@ class AiPage:
             self.level_boxes[permit] = box
             rows.addLayout(_row(label(WHAT[permit][0], "h2"), _wrap(label(WHAT[permit][1], "muted")), box))
             rows.addWidget(_line())
+        self.chat_toggle = Toggle(self.desk.in_chat, lambda on: self._ai_save(chat=on), "直接在 AI 程式裡問我")
+        rows.addLayout(_row(label("直接在 AI 程式裡問我", "h2"), _wrap(label(
+            "支援的 AI 程式會當場問你，不支援的照樣跳出視窗。刪除檔案和管理網站一定跳視窗。", "muted")), self.chat_toggle))
+        rows.addWidget(_line())
         self.big_box = choices(STEPS, self.desk.big, self._set_big)
         rows.addLayout(_row(label("一次超過幾話要先問", "h2"), _wrap(label("設成「直接做」時，太大量的還是會先問你。一次刪超過 5 部也會。", "muted")), self.big_box))
         self.ai_clear_btn = button("清空", self.desk.clear, name="text")
@@ -252,7 +256,7 @@ class AiPage:
     def _ai_changed(self) -> None:
         """紀錄有變。這一頁沒打開就先不畫；等你決定的件數標在側欄。"""
         if hasattr(self, "nav"):
-            self._set_nav(5, len(self.desk.waiting()))      # PAGE_AI
+            self._set_nav(5, len(self.desk.to_show()))      # PAGE_AI
         if self.ask_box.isVisible():
             self.ask_box.next()                             # 逾時的要收掉
         QTimer.singleShot(0, self._ai_show_log)

@@ -170,7 +170,7 @@ class MatchPageTest(BulkCase):
 
     def test_cancel_or_close_while_looking(self):
         w = self.w
-        with mock.patch("core.by_name.PAUSE", 60):
+        with mock.patch("engine.base.CHECK_SECOND", 60):
             d = self.dialog()
             self.pump(lambda: any(r.offers for r in d.rows))
             d.reject()
@@ -180,7 +180,8 @@ class MatchPageTest(BulkCase):
         self.assertFalse(w.still_busy())
 
     def test_use_what_is_found_before_the_rest(self):
-        with mock.patch("core.by_name.PAUSE", 60):
+        self.w._set_speed("fake", checks=1)
+        with mock.patch("engine.base.CHECK_SECOND", 60):
             d = self.dialog()
             self.pump(lambda: any(r.offers for r in d.rows))
             if not d._changes():                    # 先問到的那部對不齊：自己選

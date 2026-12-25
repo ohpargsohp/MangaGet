@@ -104,7 +104,7 @@ class AiTools:
             "check_new": self._ai_check, "download": self._ai_download, "download_new": self._ai_new,
             "manage_downloads": self._ai_tasks, "edit_shelf": self._ai_edit, "check_request": self._ai_request, **self._ai_more()},
             logger=self._log, parent=self)
-        self.desk.context = lambda: self.ai.current
+        self.desk.context, self.ai.told = lambda: self.ai.current, self.desk.told
 
     def _ai_settings(self) -> dict:
         ai = self._settings.get("ai")

@@ -8,6 +8,9 @@ AI 程式（Claude Desktop、Antigravity…）會自己把這個模式叫起來�
 MCP 有新舊兩種開場，都要會：
   2025-11-25 以前  先 initialize，之後才問事情
   2026-07-28       沒有開場，每句話自己帶版本；server/discover 可以先問有哪些版本
+請 AI 程式當場問使用者（elicitation）也是兩種：
+  2025-11-25 以前  我們送一個問題過去，等它回；等太久就先回 AI「還在問」，之後答了再補
+  2026-07-28       回答裡寫明「要先問這個」，它問完帶著答案和 requestState 再叫一次
 
 這個檔案只用 Python 內建的東西，也不載入 Qt，才會一叫就醒。
 用得到的一開始就全部載入（ctypes、encodings.idna 平常是用到才載入）：AI 連著的時候可能會一鍵更新，
@@ -19,6 +22,7 @@ from __future__ import annotations
 import ctypes  # noqa: F401
 import encodings.idna  # noqa: F401
 import http.client
+import itertools
 import json
 import os
 import sys
@@ -37,8 +41,11 @@ PORT_FILE = ".ai.json"          # 視窗寫的：在哪個 port、通關碼
 OPEN_WAIT = 30.0                # 叫起來最多等幾秒
 HEADLESS = "--headless"
 NOTE = ".headless"              # 叫起來時沒辦法帶參數的話，用這個檔案說「不要開視窗」
+QUESTION = "allow"              # 新的規格裡，要問的那一題叫什麼
 NOTE_GOOD = 60                  # 那個檔案幾秒內有效
 ANSWER_WAIT = 120.0             # 一件事最多等幾秒
+CHAT_STAY = 45.0                # 在 AI 程式裡問使用者時，最多讓 AI 等幾秒；很多 AI 程式一分鐘沒回答就放棄
+CHAT_END = 600.0                # 那個問題最多留幾秒
 BAD_JSON, BAD_REQUEST, NO_METHOD, BAD_PARAMS, BAD_VERSION = -32700, -32600, -32601, -32602, -32022
 
 OFF = ("The user has not allowed AI and commands to use MangaGet. Ask them to open MangaGet, go to the AI page, and turn on "
@@ -90,14 +97,22 @@ class Window:
         finally:
             con.close()
 
-    def ask(self, name: str, args: dict, who: str) -> dict:
-        body = {"tool": name, "args": args, "who": who}
+    def ask(self, name: str, args: dict, who: str, chat: bool = False) -> dict:
+        """chat：對方可以當場問使用者。要問的話，回答裡會多一個 ask（key 和要問的內容）。"""
+        body = {"tool": name, "args": args, "who": who, **({"chat": True} if chat else {})}
         got = self._post(body, ANSWER_WAIT)
         if got is None:
             self._open()
             got = self._post(body, ANSWER_WAIT)
         if got is None:
             raise Refused(SILENT)
+        return got
+
+    def tell(self, key: str, answer: str, name: str, args: dict, who: str) -> dict:
+        """使用者在 AI 程式裡回答了。"""
+        got = self._post({"tool": name, "args": args, "who": who, "key": key, "answer": answer}, ANSWER_WAIT)
+        if got is None:
+            raise Refused("MangaGet was closed before the user answered, so nothing was done.")
         return got
 
     def _open(self) -> None:
@@ -116,6 +131,14 @@ class Window:
                 if self._post({"tool": ""}, 5) is not None:
                     return
         raise Refused(SILENT)
+
+
+def quiet(fn) -> None:
+    """背景裡補做的，連不上就算了：MangaGet 那邊自己會處理沒有答案的。"""
+    try:
+        fn()
+    except (Refused, OSError, ValueError):
+        pass
 
 
 def make_way(base: Path) -> bool:
@@ -137,10 +160,27 @@ def quietly(base: Path, args: list[str]) -> bool:
     return HEADLESS in args or fresh
 
 
+def _can_ask(capabilities) -> bool:
+    """對方說它能不能問使用者。只寫 {} 就是能用表單問；只寫 url 的不行。"""
+    how = capabilities.get("elicitation") if isinstance(capabilities, dict) else None
+    return isinstance(how, dict) and (not how or "form" in how)
+
+
+def _meant(got) -> str:
+    """使用者怎麼回答。只有送出、而且勾了允許才算允許；關掉或看不懂的，改在 MangaGet 的視窗問。"""
+    got = got if isinstance(got, dict) else {}
+    if got.get("action") == "accept":
+        content = got.get("content")
+        return "yes" if isinstance(content, dict) and content.get("allow") is True else "no"
+    return "no" if got.get("action") == "decline" else "later"
+
+
 class Server:
     def __init__(self, base: Path, out, window: Window | None = None):
         self.window, self._out, self._lock = window or Window(base), out, threading.Lock()
-        self.who = ""
+        self.who, self.can_ask = "", False
+        self._asking: dict[str, list] = {}          # 送去問使用者、還沒回來的：編號 → [有答案了, 答案]
+        self._count = itertools.count(1)
 
     def _send(self, message: dict) -> None:
         raw = json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False).encode("utf-8") + b"\n"
@@ -158,7 +198,11 @@ class Server:
         except ValueError:
             return self._fail(None, BAD_JSON, "Parse error")
         if not isinstance(m, dict) or not isinstance(m.get("method"), str):
-            if not (isinstance(m, dict) and ("result" in m or "error" in m)):       # 對方的回答不用理
+            if isinstance(m, dict) and ("result" in m or "error" in m):       # 對方的回答
+                if (slot := self._asking.get(str(m.get("id")))) is not None:
+                    slot[1] = m.get("result")
+                    slot[0].set()
+            else:
                 self._fail(m.get("id") if isinstance(m, dict) else None, BAD_REQUEST, "Invalid request")
             return None
         if "id" not in m:
@@ -177,13 +221,14 @@ class Server:
 
         def reply(result: dict, keep: bool = False) -> None:
             if new:
-                result = {**result, "resultType": "complete",
+                result = {"resultType": "complete", **result,
                           "_meta": {META + "serverInfo": {"name": "MangaGet", "version": str(VERSION)}}}
                 if keep:
                     result |= {"ttlMs": 0, "cacheScope": "private"}
             self._send({"id": rid, "result": result})
 
         if method == "initialize":
+            self.can_ask = _can_ask(params.get("capabilities"))
             asked = params.get("protocolVersion")
             reply({"protocolVersion": asked if asked in OLD else OLD[-1], "capabilities": {"tools": {}},
                    "serverInfo": {"name": "MangaGet", "version": str(VERSION)}, "instructions": INSTRUCTIONS})
@@ -197,18 +242,32 @@ class Server:
             args = params.get("arguments") or {}
             if not isinstance(args, dict):
                 return self._fail(rid, BAD_PARAMS, "arguments must be an object")
-            t = threading.Thread(target=self._call, args=(params.get("name"), args, reply), daemon=True)
+            if new:
+                state, answers = params.get("requestState"), params.get("inputResponses")
+                back = (state, answers.get(QUESTION) if isinstance(answers, dict) else None) if isinstance(state, str) else None
+                more = {"chat": _can_ask(meta.get(META + "clientCapabilities")), "new": True, "back": back}
+            else:
+                more = {"chat": self.can_ask, "new": False, "back": None}
+            t = threading.Thread(target=self._call, args=(params.get("name"), args, reply), kwargs=more, daemon=True)
             t.start()
             return t
         else:
             self._fail(rid, NO_METHOD, f"Method not found: {method}")
         return None
 
-    def _call(self, name, args: dict, reply) -> None:
+    def _call(self, name, args: dict, reply, chat: bool, new: bool, back: tuple | None) -> None:
         try:
             if name not in NAMES:
                 raise Refused(f"Unknown tool: {name}")
-            got = self.window.ask(name, args, self.who)
+            if back:
+                got = self.window.tell(back[0], "" if back[1] is None else _meant(back[1]), name, args, self.who)
+            else:
+                got = self.window.ask(name, args, self.who, chat)
+            if ask := got.get("ask"):
+                if new:
+                    return reply({"resultType": "input_required", "requestState": ask["key"], "inputRequests": {
+                        QUESTION: {"method": "elicitation/create", "params": {"mode": "form", **ask["params"]}}}})
+                got = self._ask_here(ask, name, args) or got
             text, bad = json.dumps(got.get("result"), ensure_ascii=False), False
             if "error" in got:
                 text, bad = str(got["error"]), True
@@ -217,6 +276,31 @@ class Server:
         except Exception as exc:  # noqa: BLE001  不管出什麼事都要回答，不然 AI 會一直等
             text, bad = f"MangaGet could not do this: {exc}", True
         reply({"content": [{"type": "text", "text": text}], "isError": bad})
+
+    def _ask_here(self, ask: dict, name: str, args: dict) -> dict | None:
+        """舊的規格：直接送問題過去。太久沒回先回 None，答案晚點來也算數（MangaGet 那邊會自己改跳視窗）。"""
+        rid, slot = f"mangaget-{next(self._count)}", [threading.Event(), None]
+        self._asking[rid] = slot
+        self._send({"id": rid, "method": "elicitation/create", "params": ask["params"]})
+
+        def finish() -> dict:
+            del self._asking[rid]
+            return self.window.tell(ask["key"], _meant(slot[1]), name, args, self.who)
+
+        def late() -> None:
+            if not slot[0].wait(CHAT_END - CHAT_STAY):
+                del self._asking[rid]
+                return self._send({"method": "notifications/cancelled", "params": {"requestId": rid, "reason": "Nobody answered in time."}})
+            quiet(finish)
+        if slot[0].wait(CHAT_STAY):
+            return finish()
+        threading.Thread(target=late, daemon=True).start()
+        return None
+
+    def gone(self) -> None:
+        """AI 程式走了：還沒回答的，改在 MangaGet 的視窗問。"""
+        for slot in list(self._asking.values()):
+            slot[0].set()
 
 
 def run(base: Path) -> int:
@@ -229,6 +313,7 @@ def run(base: Path) -> int:
         for raw in sys.stdin.buffer:
             if raw.strip() and (t := server.line(raw)):
                 calls = [c for c in calls if c.is_alive()] + [t]
+        server.gone()
         for t in calls:                             # 對方不再說話了，已經在問的還是回完
             t.join(5)
     except (OSError, KeyboardInterrupt):            # AI 程式關掉了

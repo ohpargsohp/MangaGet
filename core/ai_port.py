@@ -14,6 +14,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
@@ -40,6 +41,16 @@ class ToolError(Exception):
     """做不到，內容是要告訴 AI 的話（寫英文）。"""
 
 
+@dataclass
+class Call:
+    """AI 現在叫的這一件。"""
+    tool: str
+    args: dict
+    number: int | None = None       # 重新問的時候，沿用原本的申請編號
+    chat: bool = False              # 那個 AI 程式能不能當場問使用者
+    ask: dict | None = None         # 要在那邊問的話，問什麼（AiDesk 填）
+
+
 class _Http(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False         # Windows 上開著的話，別的程式可以搶走同一個 port
@@ -63,8 +74,9 @@ class AiPort(QObject):
         self.headless = False
         self.used, self.asking = time.monotonic(), 0        # 最後一次有人問是什麼時候、現在有幾件還沒回答
         self._count = threading.Lock()
-        self._local = threading.local()                     # 這條執行緒在做哪一件：（工具, 參數, 申請編號）
-        self.current: tuple | None = None                   # ui() 裡正在做的那一件，見 AiDesk.context
+        self.told: Callable[[str, str, str, dict], dict] | None = None      # 使用者在 AI 程式裡回答了，見 AiDesk.told
+        self._local = threading.local()                     # 這條執行緒在做哪一件（Call）
+        self.current: Call | None = None                   # ui() 裡正在做的那一件，見 AiDesk.context
         self._asked.connect(lambda job: job(), Qt.QueuedConnection)
 
     @property
@@ -131,14 +143,19 @@ class AiPort(QObject):
             return {"error": f"This version of MangaGet cannot do {name}. Restart the AI app after updating MangaGet."}
         who = nice_name(ask.get("who"))
         self.log(tr("AI（{who}）：{what}", who=who, what=name))
-        return self._run(name, args if isinstance(args, dict) else {}, who, None)
+        args = args if isinstance(args, dict) else {}
+        call = Call(name, args, chat=ask.get("chat") is True)
+        if isinstance(key := ask.get("key"), str) and self.told is not None:
+            return self._run(call, lambda: self.ui(lambda: self.told(key, str(ask.get("answer")), name, args)))
+        return self._run(call, lambda: tool(args, who))
 
-    def _run(self, name: str, args: dict, who: str, number: int | None) -> dict:
-        self._local.call = (name, args, number)
+    def _run(self, call: Call, do: Callable[[], object]) -> dict:
+        self._local.call = call
         with self._count:
             self.asking += 1
         try:
-            return {"result": self.tools[name](args, who)}
+            got = {"result": do()}
+            return {**got, "ask": call.ask} if call.ask else got
         except ToolError as exc:
             return {"error": str(exc)}
         except Exception as exc:  # noqa: BLE001  網站連不上之類的
@@ -152,7 +169,7 @@ class AiPort(QObject):
     def again(self, name: str, args: dict, who: str, number: int, done: Callable[[dict], None]) -> None:
         """上一個程式沒問到使用者的那一件，在這裡重新問一次。done(回答) 在主執行緒叫。"""
         def go() -> None:
-            got = self._run(name, args, who, number) if name in self.tools else {"error": "gone"}
+            got = self._run(Call(name, args, number), lambda: self.tools[name](args, who)) if name in self.tools else {"error": "gone"}
             try:
                 self._asked.emit(lambda: done(got))
             except RuntimeError:            # 視窗已經關了

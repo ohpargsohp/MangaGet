@@ -1,5 +1,6 @@
 """書籤更新檢查。"""
 
+import threading
 import time
 import unittest
 from unittest import mock
@@ -11,6 +12,8 @@ from core import updates
 from core.http_gateway import HttpPolicy
 from core.parser_engine import Chapter
 from core.site_registry import SiteConfig
+from core.http_gateway import SiteGate
+from core.lanes import Lanes
 from core.updates import UpdateBook, UpdateChecker
 
 
@@ -85,8 +88,8 @@ class CheckerTest(Case):
     def cfg(self, key="fake"):
         return SiteConfig.from_dict(key, {"name": key, "list_item": "a"})
 
-    def check(self, books, pause=0.0):
-        c = UpdateChecker(books, HttpPolicy(backoff_base=0.01), pause=pause)
+    def check(self, books, pause=0.0, count=1, gate_of=None):
+        c = UpdateChecker(books, HttpPolicy(backoff_base=0.01), pace=lambda _cfg: (count, pause), gate_of=gate_of)
         c.result.connect(lambda *a: self.got.append(a), Qt.DirectConnection)
         c.start()
         self.addCleanup(c.wait)
@@ -105,7 +108,52 @@ class CheckerTest(Case):
         c = self.check([(f"{self.site.url}/m/{n}", dead) for n in range(1, 9)] + [(f"{self.site.url}/m/9", good)])
         self.assertTrue(c.wait(10000))
         self.assertEqual(len(self.got), updates.SITE_GIVE_UP + 1)
-        self.assertEqual(len(self.got[-1][1]), 2)
+        self.assertEqual([len(r[1]) for r in self.got if r[1]], [2])
+
+    def test_sites_do_not_wait_for_each_other(self):
+        """各站各跑各的：一站每部要隔很久，別站照樣馬上問完。"""
+        self.site.comics = {n: 1 for n in range(1, 9)}
+        slow, fast = self.cfg("slow"), self.cfg("fast")
+        c = UpdateChecker([(f"{self.site.url}/m/{n}", slow if n < 5 else fast) for n in range(1, 9)], HttpPolicy(),
+                          pace=lambda cfg: (1, 60.0 if cfg.key == "slow" else 0.0))
+        c.result.connect(lambda *a: self.got.append(a), Qt.DirectConnection)
+        c.start()
+        end = time.monotonic() + 10
+        while len(self.got) < 5 and time.monotonic() < end:
+            time.sleep(0.01)
+        c.cancel.set()
+        self.assertTrue(c.wait(3000))
+        self.assertEqual(sum(int(r[0][-1]) >= 5 for r in self.got), 4)
+
+    def test_several_at_once_on_one_site(self):
+        self.site.comics = {n: 1 for n in range(1, 10)}
+        steps = []
+        started = time.monotonic()
+        c = self.check([(f"{self.site.url}/m/{n}", self.cfg()) for n in range(1, 10)], pause=0.3, count=3)
+        c.progress.connect(lambda i, n: steps.append((i, n)), Qt.DirectConnection)
+        c.wait(10000)
+        took = time.monotonic() - started
+        self.assertEqual(sorted(int(r[0][-1]) for r in self.got), list(range(1, 10)), "每部剛好問一次")
+        self.assertTrue(0.55 < took < 2.0, f"3 個櫃台各 3 部，中間休息 2 次：{took}")
+
+    def test_busy_site_goes_back_to_one_at_a_time(self):
+        gate = SiteGate(lambda _k: 5)
+        busy, peak, now = threading.Lock(), [], [0]
+
+        def do(n):
+            with busy:
+                now[0] += 1
+                peak.append((n, now[0]))
+            time.sleep(0.02)
+            if n == 6:
+                gate.trouble()
+            with busy:
+                now[0] -= 1
+            return True
+        Lanes(range(30), 3, 0, threading.Event(), gate).run(do)
+        self.assertEqual(sorted(n for n, _ in peak), list(range(30)), "一部都不能漏")
+        self.assertEqual(max(k for n, k in peak if n < 6), 3)
+        self.assertEqual(max(k for n, k in peak if n > 10), 1)
 
     def test_same_site_is_paced(self):
         self.site.comics = {1: 1, 2: 1, 3: 1}
