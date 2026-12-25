@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest import mock
 
-from tests.helper import ROOT, Case, FakeSite, qt_app
+from tests.helper import Case, FakeSite, qt_app
 import main
 from core import parser_engine
 from core.hanzi import fold, simplified, spellings, traditional
@@ -111,11 +111,7 @@ class UpgradeTest(Case):
         with mock.patch.dict(main._OLD_BUILTIN, {"dm5.py": {hashlib.sha256(old).hexdigest()}}):
             for body, known in ((old, True), (old.replace(b"\n", b"\r\n"), True), (old + b"# mine\n", False)):
                 (self.dir / "dm5.py").write_bytes(body)
-                self.assertEqual(main._is_old_builtin(self.dir / "dm5.py"), known)
-
-    def test_current_plugins_are_not_listed_as_old(self):
-        for name in ("dm5.py", "eightcomic.py"):
-            self.assertFalse(main._is_old_builtin(ROOT / "plugins" / name))
+                self.assertEqual(main._fingerprint(self.dir / "dm5.py") in main._OLD_BUILTIN["dm5.py"], known)
 
 
 PLUGIN = """

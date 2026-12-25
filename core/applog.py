@@ -36,18 +36,8 @@ def init_logging(base_dir: Path) -> logging.Logger:
         handler = RotatingFileHandler(
             log_path, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
 
-        # 每筆立即 flush 到磁碟：程式被強制終止時，最後的 log 才不會卡在緩衝區遺失。
-        # 這對診斷「無聲死亡」至關重要——我們要看到死前的最後一刻，而非緩衝區裡的舊資料。
-        class _FlushHandler(type(handler)):
-            def emit(self, record):
-                super().emit(record)
-                try:
-                    self.flush()
-                    import os
-                    os.fsync(self.stream.fileno())
-                except Exception:  # noqa: BLE001
-                    pass
-        handler.__class__ = _FlushHandler
+        # 內建的 handler 每寫一行就交給 Windows，程式被強制終止或當掉也不會少。
+        # 不要再逼硬碟馬上寫入（fsync）：只有整台電腦斷電才有差，卻讓每一行都要等硬碟。
     except Exception:  # noqa: BLE001
         handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(logging.Formatter(

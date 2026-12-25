@@ -44,6 +44,11 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "　新的 {n} 話已幫你選好": (" · The new chapter is selected", " · The {n} new chapters are selected"),
     "　已下載": " (downloaded)",
     "　有檔案，尚未核對是否齊全": " (has files, not checked yet)",
+    "　網站可能打錯號碼，不會自動選。想抓的話自己點":
+        " (the site may have mistyped this number, so it isn't selected for you. Click it to try anyway)",
+    "　另有 {n} 話網站可能打錯": (" · 1 chapter number may be a typo", " · {n} chapter numbers may be typos"),
+    "完成；網站打錯號碼、沒有這一話，已跳過：{names}": "Done. Skipped, because the site mistyped the number and has no such chapter: {names}",
+    "{title}: 網站的清單打錯號碼，沒有這一話，跳過": "{title}: the site mistyped this number and has no such chapter, skipped",
     "解析失敗": "Couldn't load this manga",
     "讀不到這部漫畫的章節。\n\n{reason}": "MangaGet couldn't read the chapter list.\n\n{reason}",
     "找不到能處理此網址的站台設定": "No site is set up for this URL",

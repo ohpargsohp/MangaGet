@@ -22,6 +22,7 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
+from .chapters import typos
 from .http_gateway import HttpGateway
 from .i18n import tr
 from .site_registry import SiteConfig
@@ -135,6 +136,11 @@ def reading_order(chapters: list[Chapter]) -> list[Chapter]:
     pairs = [(a, b) for a, b in zip(numbers, numbers[1:]) if a is not None and b is not None]
     old_first = sum(a < b for a, b in pairs) > sum(a > b for a, b in pairs)
     return list(chapters) if old_first else chapters[::-1]
+
+
+def typo_urls(chapters: list[Chapter]) -> set[str]:
+    """整份章節清單裡，網站把號碼打錯的那幾話（網址）。"""
+    return {chapters[i].url for i in typos([c.title for c in chapters])}
 
 
 def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:

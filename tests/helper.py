@@ -44,6 +44,7 @@ class FakeSite:
     def __init__(self, pages: int = 5):
         self.pages, self.rules = pages, {}
         self.comics: dict[int, int] = {}
+        self.typos: dict[int, str] = {}     # 漫畫 → 清單最前面多一話的話名，編號是 999；那一話沒有圖
         self.listed: list[int] = []
         self.search: dict = {}
         self.searched: list[str] = []
@@ -92,7 +93,8 @@ class FakeSite:
             n = self.comics.get(comic, 404)
             if n >= 400:
                 return self._send(h, n, b"")
-            links = "".join(f'<a href="/c/{comic * 1000 + i}">第{i}話</a>' for i in range(n, 0, -1))
+            links = f'<a href="/c/{comic * 1000 + 999}">{self.typos[comic]}</a>' if comic in self.typos else ""
+            links += "".join(f'<a href="/c/{comic * 1000 + i}">第{i}話</a>' for i in range(n, 0, -1))
             return self._send(h, 200, f'<meta charset="utf-8"><h1>漫畫{comic}</h1>{links}'.encode(), "text/html; charset=utf-8")
         if parts[0] == "s":
             text = unquote(parts[1])
@@ -101,6 +103,8 @@ class FakeSite:
             if isinstance(found, int):
                 return self._send(h, found, b"")
             return self._send(h, 200, json.dumps(found).encode())
+        if parts[0] == "c" and int(parts[1]) // 1000 in self.typos and parts[1].endswith("999"):
+            return self._send(h, 200, b"<p>404</p>")
         if parts[0] == "c":
             body = "".join(f'<img src="/i/{parts[1]}/{p}.jpg">' for p in range(1, self.pages + 1)).encode()
             return self._send(h, 200, body)

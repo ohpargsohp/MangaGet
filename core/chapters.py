@@ -76,9 +76,23 @@ def _unique(pairs) -> dict:
     return {k: i for k, i in out.items() if i is not None}
 
 
+TYPO_FROM = 1000            # 號碼到幾話以上，才可能當成打錯
+TYPO_JUMP = 5               # 而且是前一話的幾倍以上
+
+
+def _number(title: str) -> float | None:
+    """正篇第幾話；番外、單行本、看不出來的是 None。"""
+    k = chapter_key(title)
+    return k[2] if len(k) == 4 and k[0] == "" and k[1] == "话" else None
+
+
 def _numbers(titles: list[str]) -> list[float]:
-    keys = map(chapter_key, titles)
-    return [k[2] for k in keys if len(k) == 4 and k[0] == "" and k[1] == "话"]
+    return [n for n in map(_number, titles) if n is not None]
+
+
+def looks_huge(title: str) -> bool:
+    """號碼大到值得懷疑。只是先篩一下，是不是打錯要看整份清單，見 typos()。"""
+    return (_number(title) or 0) >= TYPO_FROM
 
 
 def newest_number(titles: list[str], limit: float = float("inf")) -> float:
@@ -89,6 +103,12 @@ def newest_number(titles: list[str], limit: float = float("inf")) -> float:
 def site_newest(titles: list[str]) -> float:
     """網站的整份章節清單最新到第幾話。網站會打錯字：前一話是第 329 話，不可能突然跳到「第12319話」。"""
     numbers = sorted(set(_numbers(titles)))
-    while len(numbers) > 1 and numbers[-1] >= 1000 and numbers[-1] > 5 * numbers[-2]:
+    while len(numbers) > 1 and numbers[-1] >= TYPO_FROM and numbers[-1] > TYPO_JUMP * numbers[-2]:
         numbers.pop()
     return numbers[-1] if numbers else -1.0
+
+
+def typos(titles: list[str]) -> set[int]:
+    """網站的「整份」章節清單裡，哪幾個（第幾個）的號碼是打錯的。只給一部分的話會誤判，不要那樣用。"""
+    top = site_newest(titles)
+    return {i for i, t in enumerate(titles) if (n := _number(t)) is not None and n > top}

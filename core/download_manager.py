@@ -34,11 +34,11 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 from .http_gateway import MAX_HOLD, Cancelled, HttpGateway, SiteBusy, SiteGate
 from .i18n import tr
 from . import chapter_store
-from .chapters import chapter_key, match
+from .chapters import chapter_key, looks_huge, match
 from .planner import Lane, Pace, pick_next
 from .parser_engine import (
-    count_images, get_chapter_downloader, needs_count_first, needs_postprocess, postprocess_image,
-    resolve_images_with_meta,
+    comic_of, count_images, get_chapter_downloader, needs_count_first, needs_postprocess, parse_chapter_list,
+    postprocess_image, resolve_images_with_meta, typo_urls,
 )
 from .site_registry import SiteConfig
 from .trash import to_trash
@@ -195,6 +195,7 @@ class _TaskRunner(QRunnable):
 
         incomplete: list[str] = []
         gaps: list[str] = []       # 網站本來就缺圖的章節
+        skipped: list[str] = []    # 網站打錯號碼、其實沒有的章節
         used: set[Path] = set()    # 本次任務已分配出去的資料夾
         index = chapter_store.FolderIndex(t.out_dir)
         online = 0                 # 有連網處理的章數，用來決定何時重置 session
@@ -228,7 +229,10 @@ class _TaskRunner(QRunnable):
                         log.exception("章節處理失敗: %s", chapter.title)
                         self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=ce)
                         ok = False
-                    if not ok:
+                    if not ok and self.gate.troubles == troubles and self._is_typo(chapter, folder):
+                        skipped.append(chapter.title)
+                        self._say("{title}: 網站的清單打錯號碼，沒有這一話，跳過", title=chapter.title)
+                    elif not ok:
                         incomplete.append(chapter.title)
                     self._judge_site(ok, troubles)
                     online += 1
@@ -243,7 +247,7 @@ class _TaskRunner(QRunnable):
                 if lost:
                     gaps.append((chapter.title, _brief(lost)))
                 t.done_chapters += 1
-                t.ok_chapters += bool(ok)
+                t.ok_chapters += bool(ok) or chapter.title in skipped
                 self._progress(force=True)
 
             if gaps:
@@ -255,7 +259,9 @@ class _TaskRunner(QRunnable):
                 self._say("《{title}》未確認齊全的章節: {names}", title=t.title, names=incomplete)
             else:
                 t.state = TaskState.DONE
-                if gaps:
+                if skipped:
+                    t.say("完成；網站打錯號碼、沒有這一話，已跳過：{names}", names=_brief(skipped))
+                elif gaps:
                     t.say("完成；有 {n} 話網站本身缺圖（{title} 第 {pages} 張）" if len(gaps) == 1
                           else "完成；有 {n} 話網站本身缺圖（{title} 第 {pages} 張…）",
                           n=len(gaps), title=gaps[0][0], pages=gaps[0][1])
@@ -281,6 +287,22 @@ class _TaskRunner(QRunnable):
                 self._progress(force=True)
             except Exception:  # noqa: BLE001
                 pass
+
+    def _is_typo(self, chapter, folder: Path) -> bool:
+        """
+        這一話抓不到，是不是因為網站的清單把號碼打錯了（例如第 329 話後面接「第12319話」）。
+        號碼大得離譜、一張圖都沒有的才問，再讀一次整份清單確認；不確定就當成沒抓齊，不要亂跳過。
+        """
+        if not looks_huge(chapter.title) or chapter_store.local_images(folder):
+            return False
+        t = self.task
+        try:
+            page = t.source_url if t.cfg.matches(t.source_url) else comic_of(self.gw, t.cfg, chapter.url)
+            return bool(page) and chapter.url in typo_urls(parse_chapter_list(self.gw, t.cfg, page).chapters)
+        except Cancelled:
+            raise _Stopped from None
+        except Exception:  # noqa: BLE001  讀不到清單就不判斷
+            return False
 
     # ---------- 對網站溫和 ----------
     def _rest(self, chapter) -> None:
@@ -610,7 +632,7 @@ class DownloadManager(QObject):
         self.pool.setMaxThreadCount(64)                 # 幾個一起跑由 _dispatch() 決定
         self.tasks: list = []
         self._running: list = []                        # 正在跑的；從清單移除了但還在收尾的也算
-        self._claim_lock = threading.Lock()
+        self._claim_lock = threading.Lock()             # 下載執行緒會看 tasks 決定下一部，改清單時也要拿著
         self.default_speed = SiteSpeed()                # 沒有個別設定的站用這個
         self.site_speed: dict[str, SiteSpeed] = {}      # 站台代號 → 個別設定
         self._gates: dict[str, SiteGate] = {}           # 站台代號 → 這個網站共用的閘門
@@ -640,7 +662,8 @@ class DownloadManager(QObject):
                  source_url: str = "") -> DownloadTask:
         task = DownloadTask(cfg=cfg, title=title, chapters=list(chapters), out_dir=out_dir,
                             source_url=source_url)
-        self.tasks.append(task)
+        with self._claim_lock:
+            self.tasks.append(task)
         self.signals.task_list_changed.emit()
         return task
 
@@ -725,10 +748,11 @@ class DownloadManager(QObject):
 
     def swap_in(self, old: DownloadTask, new: list[DownloadTask], go: bool) -> None:
         """把清單裡的一個任務換成別的，位置不變（換網站時用）。go：換好就開始。"""
-        if old not in self.tasks:
-            return
-        i = self.tasks.index(old)
-        self.tasks[i:i + 1] = new
+        with self._claim_lock:
+            if old not in self.tasks:
+                return
+            i = self.tasks.index(old)
+            self.tasks[i:i + 1] = new
         old._cancel.set()
         self._give_up_waiting(old)
         for t in new:
@@ -746,19 +770,24 @@ class DownloadManager(QObject):
 
     def swap(self, a: DownloadTask, b: DownloadTask) -> None:
         """對調兩個任務的順序；排隊中的話，也就是對調先下載誰。"""
-        i, j = self.tasks.index(a), self.tasks.index(b)
-        self.tasks[i], self.tasks[j] = self.tasks[j], self.tasks[i]
+        with self._claim_lock:
+            i, j = self.tasks.index(a), self.tasks.index(b)
+            self.tasks[i], self.tasks[j] = self.tasks[j], self.tasks[i]
         self.signals.task_list_changed.emit()
 
     def remove(self, task: DownloadTask) -> None:
         task._cancel.set()
         self._give_up_waiting(task)
-        if task in self.tasks:
-            self.tasks.remove(task)
+        with self._claim_lock:
+            here = task in self.tasks
+            if here:
+                self.tasks.remove(task)
+        if here:
             self.signals.task_list_changed.emit()
 
     def clear_finished(self) -> None:
-        self.tasks = [t for t in self.tasks
-                      if t.state not in (TaskState.DONE, TaskState.PARTIAL,
-                                         TaskState.STOPPED, TaskState.ERROR)]
+        with self._claim_lock:
+            self.tasks = [t for t in self.tasks
+                          if t.state not in (TaskState.DONE, TaskState.PARTIAL,
+                                             TaskState.STOPPED, TaskState.ERROR)]
         self.signals.task_list_changed.emit()

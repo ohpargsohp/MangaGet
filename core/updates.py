@@ -24,7 +24,7 @@ from . import safe_json
 from .chapters import newest_number, site_newest
 from .http_gateway import Cancelled, HttpGateway, HttpPolicy
 from .i18n import tr
-from .parser_engine import Chapter, parse_chapter_list
+from .parser_engine import Chapter, parse_chapter_list, typo_urls
 
 CHECK_EVERY = 6 * 3600        # 自動檢查的間隔（秒）
 SITE_PAUSE = 3.0              # 同一個網站，兩部之間至少隔幾秒
@@ -70,7 +70,8 @@ class UpdateBook:
         if "urls" not in book:
             self._remember(book, chapters)
         urls, titles = set(book["urls"]), set(book["titles"])
-        fresh = [c for c in chapters if _key(c.url) not in urls and c.title not in titles]
+        odd = typo_urls(chapters)               # 網站打錯號碼的多半沒有圖，不要當成新的一話
+        fresh = [c for c in chapters if _key(c.url) not in urls and c.title not in titles and c.url not in odd]
         book.update(new=[[c.title, c.url] for c in fresh], checked=time.time(), error="", fails=0)
         return fresh
 

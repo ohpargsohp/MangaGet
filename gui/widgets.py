@@ -13,7 +13,7 @@ from core.i18n import tr
 from gui import theme
 from gui.lang import bind
 
-STATUS_ROLE = Qt.UserRole + 1     # 章節格："done" / "some" / ""
+STATUS_ROLE = Qt.UserRole + 1     # 章節格："done" / "some" / "typo"（網站打錯號碼） / ""
 
 
 def put(w, text: str, /, **args) -> None:
@@ -412,7 +412,7 @@ class _ChapterDelegate(_CellDelegate):
             else:
                 p.setBrush(Qt.NoBrush)
                 p.drawEllipse(c + QPoint(0, -1), 4, 4)
-        p.setPen(t("on_accent" if selected else "cell_done_ink" if done else "ink"))
+        p.setPen(t("on_accent" if selected else "cell_done_ink" if done or status == "typo" else "ink"))
         if selected:
             font = QFont(opt.font)
             font.setBold(True)

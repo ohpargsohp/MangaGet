@@ -87,8 +87,10 @@ Bookmarks are checked one at a time with a short pause, so sites are not flooded
 
 - **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
 - **If a finished task says pages are missing on the site**: The site itself has lost them. The task tells you which pages.
+- **If a chapter is marked "number may be a typo"**: Sites sometimes mistype a number, such as "第12319話" right after chapter 329. These are not selected for you and don't count as new. To try one, click it and download. If the site has no pages for it, it is skipped instead of staying stuck in your downloads.
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangaget.log`.
 - **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
+- **If you edited a site or plugin file**: Upgrading keeps your version and only replaces files you never changed. To go back to the built-in one, delete that file and the `_installed.json` next to it, then restart.
 - **If the shelf says "to check"**: The folders exist, but MangaGet has not confirmed that every page is there. They usually come from very old versions or other tools, and you can leave them as they are. To confirm them, open the manga, select those chapters, and click **Download**. For chapters MangaGet saved, only missing pages are fetched. Chapters from other tools are downloaded again in full, and your old copy goes to the Recycle Bin only after the new one is complete.
 - **If you can't find MangaKit**: It has been called MangaGet since v25 and is the same app. Pin it to the taskbar and make your shortcuts again.
 - **If starting MangaGet brings up a window that was already open**: Only one copy can run per folder, because two would overwrite each other's files. Copies in different folders can run together.

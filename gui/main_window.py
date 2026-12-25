@@ -20,7 +20,7 @@ from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import LANGUAGES, language, tr
 from core.json_store import JsonListStore
-from core.parser_engine import reading_order
+from core.parser_engine import reading_order, typo_urls
 from core.planner import Pace
 from core.shelf import Shelf, record_id
 from core.site_registry import SiteRegistry
@@ -529,7 +529,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         self.updates.save()
         self._refresh_bookmarks()
         picks = [it for it in self._chapter_items()
-                 if it.data(Qt.UserRole).url in fresh and it.data(STATUS_ROLE) != "done"]
+                 if it.data(Qt.UserRole).url in fresh and it.data(STATUS_ROLE) not in ("done", "typo")]
         if picks:
             for it in picks:
                 it.setSelected(True)
@@ -550,29 +550,36 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage):
         out = self._current_folder()
         exists = out.is_dir()
         index = chapter_store.FolderIndex(out)
-        done = some = 0
+        odd = typo_urls([it.data(Qt.UserRole) for it in items])
+        done = some = typo = 0
         for it in items:
             ch = it.data(Qt.UserRole)
             s = chapter_store.quick_status(out, safe_name(ch.title), ch.url, index) if exists else ""
+            if s != "done" and ch.url in odd:
+                s = "typo"
             it.setData(STATUS_ROLE, s)
-            it.setToolTip(ch.title + tr({"done": "　已下載", "some": "　有檔案，尚未核對是否齊全"}.get(s, "")))
+            it.setToolTip(ch.title + tr({"done": "　已下載", "some": "　有檔案，尚未核對是否齊全",
+                                         "typo": "　網站可能打錯號碼，不會自動選。想抓的話自己點"}.get(s, "")))
             done += s == "done"
             some += s == "some"
+            typo += s == "typo"
         info = tr("{site}，共 {total} 話", site=self._current_cfg.name, total=len(items))
         if self._why:                               # 好幾個網站都有時，說明為什麼用這個
             info += " · " + tr(self._why[0], **self._why[1])
         self.info_label.setText(info)
-        left = len(items) - done
+        left = len(items) - done - typo
         text = tr("全部 {n} 話都抓好了", n=done) if not left else tr("已抓 {done} 話，還有 {left} 話", done=done, left=left)
         if some:
             text += tr("　其中 {n} 話待核對", n=some)
+        if typo:
+            text += tr("　另有 {n} 話網站可能打錯", n=typo)
         self.hero.progress.set_full(text)
-        self.hero.bar.setValue(1000 * done // len(items))
+        self.hero.bar.setValue(1000 * done // max(1, len(items) - typo))
 
     def _select_new(self) -> None:
         self.chapter_grid.blockSignals(True)
         for it in self._chapter_items():
-            it.setSelected(it.data(STATUS_ROLE) != "done")
+            it.setSelected(it.data(STATUS_ROLE) not in ("done", "typo"))
         self.chapter_grid.blockSignals(False)
         self._update_selected_count()
 

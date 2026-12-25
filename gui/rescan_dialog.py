@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from core import chapter_store
 from core.download_manager import TaskState
 from core.i18n import tr
-from core.parser_engine import can_search
+from core.parser_engine import can_search, typo_urls
 from core.planner import Load, estimate, share
 from core.shelf import record_id
 from core.sources import Offer, SourceScanner, Wanted, behind, choose, split_move
@@ -64,10 +64,10 @@ class ApplyThread(QThread):
             except OSError:                 # 唯讀或被佔住：那話之後會當成沒抓過，不影響其他話
                 pass
         end = time.monotonic() + STOP_WAIT
-        for task, offer, going in self.moves:
+        for task, offer, going, odd in self.moves:
             while task._claimed and time.monotonic() < end:
                 time.sleep(0.05)
-            self.plans.append((task, offer, *split_move(task.chapters, task.out_dir, task.title, offer), going))
+            self.plans.append((task, offer, *split_move(task.chapters, task.out_dir, task.title, offer, odd), going))
 
 
 class _Cells(QStyledItemDelegate):
@@ -531,10 +531,12 @@ class RescanDialog(QDialog):
             offer = r.offers[r.pick]
             self.picked.append((r.rec, offer, r.touched and r.pick != r.best))      # 分流分到的不算使用者指定
             links += [(folder, ch.url) for folder, ch in offer.pairs]
+            now = r.offers.get(r.key)
+            odd = typo_urls(now.chapters) if isinstance(now, Offer) else set()
             for t in self._tasks_of(r):
                 going = t._submitted
                 self.win.dl.stop_task(t)
-                moves.append((t, offer, going))
+                moves.append((t, offer, going, odd))
         self.looked = {record_id(r.rec) for r in self.rows if not r.key and r.pick == r.key
                        and all(r.offers.get(c.key, SILENT) != SILENT for c in self.sites if not c.page_interval)}
         self._applier = ApplyThread(links, moves)

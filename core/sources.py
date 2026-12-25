@@ -12,6 +12,7 @@ SourceScanner 在背景問一個網站；只看不寫，要等使用者按了確
 from __future__ import annotations
 
 import json
+import threading
 import time
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -79,26 +80,33 @@ class SourceBook:
 
     def __init__(self, path: Path, logger=None):
         self.path, self.log = Path(path), logger or (lambda m: None)
+        self._lock = threading.Lock()           # 好幾個網站同時掃，都會寫進來
         now = time.time()
         self._all = {k: v for k, v in safe_json.load(self.path, dict, self.log).items()
                      if isinstance(v, dict) and 0 <= now - v.get("time", 0) < KEEP}
 
     def save(self) -> None:
+        with self._lock:
+            data = dict(self._all)
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self._all, ensure_ascii=False), encoding="utf-8")   # 只是快取，壞了重問就好
+            self.path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")   # 只是快取，壞了重問就好
         except OSError:
             pass
 
     def get(self, folder, key: str) -> tuple[str, list[Chapter]] | None:
-        hit = self._all.get(f"{folder}|{key}")
+        with self._lock:
+            hit = self._all.get(f"{folder}|{key}")
         return (hit["url"], [Chapter(t, u) for t, u in hit["chapters"]]) if hit else None
 
     def put(self, folder, key: str, url: str, chapters: list[Chapter]) -> None:
-        self._all[f"{folder}|{key}"] = {"url": url, "chapters": [[c.title, c.url] for c in chapters], "time": time.time()}
+        entry = {"url": url, "chapters": [[c.title, c.url] for c in chapters], "time": time.time()}
+        with self._lock:
+            self._all[f"{folder}|{key}"] = entry
 
     def forget(self) -> None:
-        self._all.clear()
+        with self._lock:
+            self._all.clear()
 
 
 @dataclass(frozen=True)
@@ -155,10 +163,12 @@ class SourceScanner(SiteAsker):
         return best, answered or best is not None
 
 
-def split_move(chapters: list[Chapter], out_dir: Path, title: str, offer: Offer) -> tuple[list[Chapter], list[Chapter]]:
+def split_move(chapters: list[Chapter], out_dir: Path, title: str, offer: Offer,
+               odd: set[str] = frozenset()) -> tuple[list[Chapter], list[Chapter]]:
     """
     排隊中的話改到另一個網站抓。回傳（新網站的話, 新網站沒有、要留在原本網站抓的話）。
     已經抓好的不再列進去；抓到一半的在標記裡記下新網址，才會接在同一個資料夾，不會多出一份。在背景執行緒跑。
+    odd 是原本的網站打錯號碼的話（網址），多半抓不到圖，不留下來卡在清單上。
     """
     index = FolderIndex(out_dir)
     found = match([c.title for c in chapters], [c.title for c in offer.chapters], title)
@@ -173,6 +183,9 @@ def split_move(chapters: list[Chapter], out_dir: Path, title: str, offer: Offer)
                 pass
         if folder is not None and read_marker(folder) and not mine.redo:
             continue
-        (left if theirs is None else moved).append(theirs or mine)
+        if theirs is not None:
+            moved.append(theirs)
+        elif mine.url not in odd or mine.redo:
+            left.append(mine)
     return moved, left
 

@@ -2,6 +2,8 @@
 
 ### Searches four sites, downloads from several at once, and checks every page.
 
+**The app comes in English, but the manga itself is in Chinese.**
+
 - **Balanced downloads**: Three sites work for you at once. Faster ones do more, and none waits for another
 - **Always the latest**: Type a title, and MangaGet compares four sites and uses one with the latest chapters
 - **Missing pages fixed**: Every page is checked, and only missing ones are downloaded again
@@ -40,7 +42,7 @@ When everything is queued on one site, you wait for one manga after another. Cli
 
 Your manga becomes a shelf of covers. Point at one to read what it's about. Manga you saved with other tools can go on the shelf too, and your files stay where they are.
 
-<sub>The titles and covers in the pictures are made up. The app comes in English and Traditional Chinese. The manga itself is in Chinese.</sub>
+<sub>The titles and covers in the pictures are made up. The app comes in English and Traditional Chinese.</sub>
 
 ---
 

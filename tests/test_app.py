@@ -1,5 +1,6 @@
 """啟動時放置內建檔案，以及關閉視窗。"""
 
+import json
 import os
 import shutil
 import subprocess
@@ -7,6 +8,7 @@ import sys
 import textwrap
 import time
 import unittest
+from unittest import mock
 
 from tests.helper import ROOT, Case, FakeSite
 import main
@@ -16,7 +18,7 @@ from core.site_registry import SiteRegistry
 BUILTIN = {p.stem for p in (ROOT / "sites").glob("[!_]*.yaml")}
 
 
-class SeedTest(Case):
+class SeedCase(Case):
     def setUp(self):
         super().setUp()
         self.res, self.base = self.dir / "res", self.dir / "app"
@@ -30,6 +32,8 @@ class SeedTest(Case):
         r.load()
         return r
 
+
+class SeedTest(SeedCase):
     def test_deleted_site_stays_deleted(self):
         self.sites().delete("8comic")
         self.assertNotIn("8comic", self.sites().sites)
@@ -52,6 +56,78 @@ class SeedTest(Case):
         self.sites().delete("8comic")
         (self.base / "sites" / "_installed.json").unlink()
         self.assertIn("8comic", self.sites().sites)
+
+
+class UpgradeTest(SeedCase):
+    """把新版蓋到舊資料夾：沒改過的內建檔案換新，使用者的東西不能動。"""
+
+    def new_version(self, text="# 新版\n"):
+        for sub, name in (("plugins", "dm5.py"), ("sites", "dm5.yaml"), ("sites", "8comic.yaml")):
+            f = self.res / sub / name
+            f.write_bytes(f.read_bytes() + text.encode())
+
+    def same(self, sub, name):
+        return (self.base / sub / name).read_bytes() == (self.res / sub / name).read_bytes()
+
+    def test_untouched_files_follow_every_version(self):
+        self.sites()
+        for text in ("# 二\n", "# 三\n"):
+            self.new_version(text)
+            self.sites()
+            self.assertTrue(self.same("plugins", "dm5.py") and self.same("sites", "dm5.yaml"))
+
+    def test_skipping_a_version_works_too(self):
+        self.sites()
+        self.new_version("# 沒裝過的那一版\n")
+        self.new_version("# 再下一版\n")
+        self.sites()
+        self.assertTrue(self.same("plugins", "dm5.py"))
+
+    def test_edited_is_kept_and_deleted_stays_deleted(self):
+        self.sites().set_enabled("dm5", False)
+        (self.base / "sites" / "8comic.yaml").unlink()
+        mine = (self.base / "sites" / "dm5.yaml").read_bytes()
+        for text in ("# 二\n", "# 三\n"):
+            self.new_version(text)
+            r = self.sites()
+            self.assertEqual((self.base / "sites" / "dm5.yaml").read_bytes(), mine)
+            self.assertNotIn("8comic", r.sites)
+            self.assertTrue(self.same("plugins", "dm5.py"))
+
+    def test_from_v27_which_only_kept_names(self):
+        self.sites()
+        for sub in ("sites", "plugins"):
+            rec = self.base / sub / "_installed.json"
+            rec.write_text(json.dumps(sorted(json.loads(rec.read_text()))), encoding="utf-8")
+        (self.base / "sites" / "dm5.yaml").write_text("name: 我改的\nurl_patterns: ['x']\n", encoding="utf-8")
+        (self.base / "sites" / "8comic.yaml").unlink()
+        self.new_version()                      # 從 v27 直接跳到以後改過 plugin 的版本
+        r = self.sites()
+        self.assertEqual(r.sites["dm5"].name, "我改的")
+        self.assertNotIn("8comic", r.sites)
+        self.assertTrue(self.same("plugins", "dm5.py"))
+        self.new_version("# 再一版\n")
+        self.assertEqual(self.sites().sites["dm5"].name, "我改的")
+        self.assertTrue(self.same("plugins", "dm5.py"))
+
+    def test_busy_file_waits_for_next_start(self):
+        self.sites()
+        self.new_version()
+        with mock.patch("main.shutil.copy2", side_effect=PermissionError):
+            self.sites()
+        self.assertFalse(self.same("plugins", "dm5.py"))
+        self.sites()
+        self.assertTrue(self.same("plugins", "dm5.py"))
+
+
+class RunnerTest(Case):
+    def test_missing_package_shows_the_real_reason(self):
+        from tests.__main__ import groups, run
+        bad = ROOT / "tests" / "test_zz_broken.py"
+        bad.write_text("import no_such_package_zz\n", encoding="utf-8")
+        self.addCleanup(bad.unlink)
+        name, = groups(["test_zz_broken"])
+        self.assertIn("no_such_package_zz", run(name)[2])
 
 
 class CloseTest(Case):

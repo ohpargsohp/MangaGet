@@ -1,4 +1,4 @@
-# 推上 main 時 GitHub 會跑 ruff check。只開「真的會出錯」的規則，不管排版
+# 在自己電腦跑 python -m tests 時會一起檢查，GitHub 上不跑。只開「真的會出錯」的規則，不管排版
 target-version = "py310"
 
 [lint]

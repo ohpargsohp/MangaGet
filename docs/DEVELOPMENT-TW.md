@@ -172,7 +172,7 @@ v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不
 ## 存檔與內建檔案（v15 起）
 
 - **JSON 一律用 `core/safe_json.py` 讀寫**，不要直接 `write_text()`。它會先寫暫存檔再換名，並保留 `.bak`；檔案壞了自動改讀備份，壞檔留成 `.broken`。
-- **內建的 `sites/`、`plugins/` 檔案只會放一次**，放過哪些記在各資料夾的 `_installed.json`。使用者刪掉的不會再補回來；日後新增的內建檔案仍會放進去。
+- **內建的 `sites/`、`plugins/` 檔案，升級時只換使用者沒改過的**（v28 起）。放的時候把檔名和指紋（SHA-256，換行用 LF 算）記在各資料夾的 `_installed.json`；指紋一樣就是沒改過，換成新的。改過的一律保留，刪掉的不補回來，新增的會放進去。
 - **需要等待時用 `gw.cancel.wait(秒數)`**，不要用 `time.sleep()`，這樣按停止或關閉視窗才能馬上中斷。
 
 ## 書籤更新與任務清單（v16 起）
@@ -204,7 +204,7 @@ v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不
 - 只寫進 `mangaget.log` 的診斷（`log.info(...)`）維持中文。
 
 漏翻時 `tests/test_i18n.py` 會列出檔名和行號。plugin 可以 `from core.i18n import tr`；沒有對照的文字會原樣顯示，不會出錯。
-改了內建 plugin，記得把舊檔的 SHA-256（換行用 LF 算）加進 `main.py` 的 `_OLD_BUILTIN`，使用者蓋上新版時才會換新。
+v28 起改內建的 plugin 或網站設定，直接改就好，不用再把舊檔的 SHA-256 加進 `main.py` 的 `_OLD_BUILTIN`。那張表已經列好 v27 以前的每一版，只給從舊版升級的人用。
 
 ## 書架、換網站（v22 起）
 
@@ -278,10 +278,10 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
 | `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release |
 
-發布新版：改 `VERSION` → 在自己電腦跑 `ruff check .` 和 `python -m tests` → 推到 `main` 和同號的標籤（例如 `git tag v21`、`git push origin main v21`）。
+發布新版：改 `VERSION` → 在自己電腦跑 `python -m tests` → 推到 `main` 和同號的標籤（例如 `git tag v21`、`git push origin main v21`）。
 GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。
 `python -m tests` 會好幾組同時跑；只跑某些：`python -m tests test_bulk test_window`。
-`ruff.toml` 只開真的會出錯的規則：重複的名稱、沒用到的匯入、沒定義的變數。自己跑：`pip install ruff`，再 `ruff check .`。
+`ruff.toml` 只開真的會出錯的規則：重複的名稱、沒用到的匯入、沒定義的變數。先 `pip install ruff`，`python -m tests` 就會一起檢查；沒裝會略過。
 
 打包後少了某個檔案時，先看 `MangaGet.spec` 是不是把它拿掉了。用到新的 Qt 模組（例如 QtNetwork）也要從清單裡移除。
 
