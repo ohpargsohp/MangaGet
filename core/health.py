@@ -205,7 +205,7 @@ def _ai(f: Facts) -> list[Finding]:
     here, other = ([n for n, s in states.items() if s == how] for how in ("here", "other"))
     out = [Finding("ai", "ok", "AI 已接上：{names}", {"names": here})] if here else []
     if not here and not other:
-        out.append(Finding("ai", "ok", "AI 的開關開著，還沒接上這台電腦的 AI 程式"))
+        out.append(Finding("ai", "ok", "AI 的開關開著。Claude Desktop、Antigravity、ChatGPT 都還沒接上"))
     if other:
         out.append(Finding("ai", "warn", "{names} 接到別的資料夾的 MangaGet", {"names": other}, "到「AI」頁按「改接這裡」"))
     if f.waiting:

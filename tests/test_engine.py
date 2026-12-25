@@ -14,7 +14,7 @@ from tests.test_sources import TwoSites
 from tests.test_verify import VerifyCase
 from core import chapter_store as cs
 from core import cli, mcp
-from core.ai_tools import TOOLS
+from core.ai_tools import REMIND, REMIND_KEY, TOOLS
 from core.download_manager import TaskState
 
 
@@ -296,7 +296,7 @@ class RescanTest(TwoSites):
         w.desk.decide(q, True)
         self.pump(lambda: w.rescan.done)
         self.assertEqual((w.shelf.all()[0]["url"], w.shelf.all()[0].get("pin")), (self.far(11), False))
-        self.assertEqual(self.ask(action="result"), {"status": "applied", "manga": 1, "scanned": 1, "moved": 1})
+        self.assertEqual(self.ask(action="result"), {REMIND_KEY: REMIND, "status": "applied", "manga": 1, "scanned": 1, "moved": 1})
         w.desk.undo(q.row)
         self.assertEqual(w.shelf.all()[0]["url"], self.url(1))
         self.assertIn("error", self.ask(action="apply"), "同一次結果不能套用兩次")

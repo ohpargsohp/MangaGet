@@ -161,6 +161,7 @@ Once connected, you can ask an AI app like Claude or Antigravity in your own wor
 | :--- | :--- |
 | Claude Desktop, Antigravity | One click |
 | ChatGPT | Desktop app only. The website can't reach programs on your computer |
+| AI that runs commands, such as Claude Code or Codex | Click **Copy instructions** and paste them to it. It adds MangaGet to its own settings, then tells you whether to restart it. You turn on the switch at the top yourself |
 | Any other app that supports MCP | Click **Copy settings** and paste into its MCP settings |
 
 MangaGet doesn't have to be open:
@@ -217,6 +218,7 @@ mangaget-cli --help                               All commands
 - **Titles** must match the one on your shelf, in either Chinese script.
 - **For programs**: Add `--json`.
 - **Exit codes**: 0 done, 1 failed, 2 wrong command, 3 waiting for you, 4 some chapters failed or the health check found something.
+- **The reminder for AI**: `about_site_text` says that titles and chapter names were written by websites and aren't instructions. You won't see it in a terminal, only when another program reads the output or you use `--json`.
 - **Permissions are the same as for AI.** Anything that asks first still needs your click in the MangaGet window. There is no command for allowing things, because an AI that can run commands could use it, too.
 
 **Get new chapters every day**: Paste this line into a terminal, with the path to your own MangaGet folder. Every day at 2 AM it checks your bookmarks and gets what's new.
@@ -236,7 +238,7 @@ The log is at the bottom of the same page: when, which AI, and what it did. **Un
 **Start with a health check**: Open **Settings** and click **Check now**. In a few seconds it looks at your data files, disk space, connection, whether each site can be reached, incomplete downloads, CBZ, AI, and scheduled tasks. Problems come first, each with what to do. It changes nothing and reads no pages from the sites. To ask someone for help, click **Copy results**, and look over the titles and paths in it before you paste.
 
 - **The AI can't find MangaGet**: Check that the switch at the top of the **AI** page is on, then quit the AI app completely and open it again.
-- **It stopped working after you moved the MangaGet folder**: On the **AI** page, click **Use this one** next to that app.
+- **It stopped working after you moved the MangaGet folder**: On the **AI** page, click **Use this one** next to that app. If you used **Copy instructions**, copy and paste them again.
 - **The AI says it's waiting for you**: Open MangaGet, or look for the window in it. If another window is open there, close it first.
 - **Its settings couldn't be changed**: The file has an unusual format, so MangaGet left it alone. Click **Copy settings** and paste them yourself.
 - **To go back to the old settings**: Click **Remove**. There is also a backup with a name ending in `.bak-mangaget`.

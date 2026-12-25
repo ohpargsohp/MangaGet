@@ -45,6 +45,17 @@ WAITING = "ai_waiting.json"
 MERGE = 600                 # 幾秒內連續看同樣的東西，合成一筆
 
 
+def one_line(value, most: int = 300):
+    """
+    漫畫名和話名是網站寫的，AI 給的字也不能全信：換行和看不見的字都變成空格，
+    不然它可以在「要不要允許」的視窗裡多寫幾行，假裝是 MangaGet 說的。
+    """
+    if isinstance(value, str):
+        text = " ".join("".join(c if c.isprintable() else " " for c in value).split())
+        return text if len(text) <= most else text[:most] + "…"
+    return [one_line(v, most) for v in value] if isinstance(value, (list, tuple)) else value
+
+
 @dataclass
 class Request:
     """一件事。text/args 是中文原文和要填的字，顯示時才翻譯；lines 是細項（漫畫名、話名）。"""
@@ -64,6 +75,9 @@ class Request:
     here: bool = False          # 正在 AI 程式裡問，還沒跳視窗
     key: str = ""               # 在 AI 程式裡回答時要帶的通關碼，用一次就沒了
     _over: threading.Event = field(default_factory=threading.Event)
+
+    def __post_init__(self) -> None:
+        self.args, self.lines = {k: one_line(v) for k, v in self.args.items()}, one_line(self.lines)
 
     def wait(self, seconds: float) -> None:
         self._over.wait(seconds)
@@ -293,6 +307,7 @@ class AiDesk(QObject):
         return self._store.items
 
     def note(self, who: str, text: str, args: dict, state: str = "seen") -> dict:
+        args = {k: one_line(v) for k, v in args.items()}
         now, last = time.time(), self._store.items[0] if self._store.items else {}
         if state == "seen" and last.get("state") == "seen" and (last.get("who"), last.get("text"), last.get("args")) == (who, text, args) \
                 and 0 <= now - last.get("at", 0) < MERGE:

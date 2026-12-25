@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 
 from . import VERSION
-from .ai_tools import ASK_WAIT, TOOLS
+from .ai_tools import ASK_WAIT, REMIND_KEY, TOOLS
 from .i18n import tr, use
 from .mcp import Refused, Window
 
@@ -155,6 +155,8 @@ def main(base: Path, argv: list[str] | None = None, window: Window | None = None
     ask = Ask(window)
 
     def show(got: dict) -> None:
+        if sys.stdout.isatty():                 # 真的有人在看就不用；接給別的程式時，多半是 AI 在讀
+            got.pop(REMIND_KEY, None)
         # 接給別的程式時一律用 ASCII，就不會有編碼問題
         print(_text(got) if plain else json.dumps(got, ensure_ascii=not sys.stdout.isatty()))
     try:

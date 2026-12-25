@@ -17,7 +17,7 @@ from core import ai_apps, ai_desk, chapter_store, mcp
 from core.ai_desk import AiDesk
 from core.ai_port import Call
 from core.ai_port import ToolError, nice_name
-from core.ai_tools import NAMES, TOOLS
+from core.ai_tools import NAMES, REMIND, REMIND_KEY, TOOLS
 from core.chapters import holes, spans
 from core.download_manager import TaskState
 from core.parser_engine import Chapter, SearchHit
@@ -557,7 +557,7 @@ class ToolTest(_Window):
 
     def test_shelf(self):
         w = self.on()
-        self.assertEqual(self.ask(w, "list_shelf")["result"], {"total": 0, "manga": []})
+        self.assertEqual(self.ask(w, "list_shelf")["result"], {REMIND_KEY: REMIND, "total": 0, "manga": []})
         self.shelf(w, 1, "龍珠")
         self.shelf(w, 2, "海賊王")
         self.have("龍珠", 1, 2)

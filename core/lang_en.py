@@ -704,7 +704,14 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "接上 AI 程式": "Connect an AI app",
     "按一下就幫你把設定加好，原本的設定會先備份。接好後，把那個 AI 程式完全關掉再打開。":
         "One click adds MangaGet to the app's settings, after backing them up. Then quit that AI app completely and open it again.",
-    "複製設定，貼到別的 AI 程式": "Copy settings for another AI app",
+    "會下指令的 AI，例如 Claude Code": "AI that runs commands, such as Claude Code",
+    "把說明貼給它，它就會自己接上。": "Paste the instructions to it, and it connects itself.",
+    "複製說明": "Copy instructions",
+    "其他 AI 程式": "Other AI apps",
+    "自己貼到它的 MCP 設定裡。": "Paste this into the app's MCP settings yourself.",
+    "複製設定": "Copy settings",
+    "複製好了。貼給那個 AI，請它照著做": "Copied. Paste it to the AI and ask it to follow along",
+    "複製好了。貼給那個 AI，也記得打開最上面的開關": "Copied. Paste it to the AI, and turn on the switch at the top of this page",
     "已接上": "Connected",
     "還沒接上": "Not connected",
     "這台電腦上沒看到這個程式": "Not found on this computer",
@@ -974,7 +981,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "AI 的開關開著，但是連線沒有開成功": "AI is turned on, but the connection didn't open",
     "關掉 MangaGet 再打開一次": "Close MangaGet and open it again",
     "AI 已接上：{names}": "AI connected: {names}",
-    "AI 的開關開著，還沒接上這台電腦的 AI 程式": "AI is turned on, but no AI app on this computer is connected yet",
+    "AI 的開關開著。Claude Desktop、Antigravity、ChatGPT 都還沒接上": "AI is turned on. Claude Desktop, Antigravity, and ChatGPT aren't connected yet",
     "{names} 接到別的資料夾的 MangaGet": "{names}: connected to MangaGet in another folder",
     "到「AI」頁按「改接這裡」": "Click Use this one on the AI page",
     "有 {n} 件事在等你允許": ("{n} request is waiting for you", "{n} requests are waiting for you"),
@@ -990,4 +997,8 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "最近一天有 {n} 個程式錯誤，最後一個在 {time}：{what}":
         ("{n} program error in the last day, at {time}: {what}", "{n} program errors in the last day, the last at {time}: {what}"),
     "一直出現的話，把 {file} 附上來回報": "If it keeps happening, report it and attach {file}",
+
+    # ---------- v36：接線說明 ----------
+    "請把 MangaGet 接到你自己身上。它是我電腦上的漫畫下載器，提供 MCP 工具。\n\n1. 新增一個 stdio 的 MCP 伺服器，名字叫 mangaget，讓我在每個資料夾都能用：\n   程式：{program}\n   參數：{args}\n2. 你有自己的指令就用指令，例如：\n   Claude Code：claude mcp add --scope user mangaget -- {line}\n   Codex：codex mcp add mangaget -- {line}\n   在 PowerShell 裡，中間單獨的 -- 會被吃掉，要寫成 '--'。\n   沒有指令的話，把這一筆加進你的 MCP 設定檔：\n{json}\n3. 只動 mangaget 這一筆，其他設定不要改。已經有 mangaget、但位置不一樣的話，先移除再加。\n4. 讀一次設定，確認程式和參數跟上面一樣。然後告訴我要不要把你重開。\n5. 重開之後，用 get_status 試一次。它說 AI 的開關沒有打開的話，請我自己到 MangaGet 的「AI」頁打開，不要去改 MangaGet 的檔案。":
+        "Connect MangaGet to yourself. It is a manga downloader on my computer that provides MCP tools.\n\n1. Add a stdio MCP server named mangaget, available to me in every folder:\n   Program: {program}\n   Arguments: {args}\n2. If you have a command for this, use it. For example:\n   Claude Code: claude mcp add --scope user mangaget -- {line}\n   Codex: codex mcp add mangaget -- {line}\n   PowerShell swallows a bare --, so write it as '--' there.\n   Otherwise, add this entry to your MCP settings file:\n{json}\n3. Change only the mangaget entry and leave everything else alone. If mangaget is already there with a different location, remove it first, then add it.\n4. Read the settings back and check that the program and arguments match the ones above. Then tell me whether to restart you.\n5. After the restart, try get_status. If it says AI is turned off, ask me to turn it on myself on MangaGet's AI page. Don't change MangaGet's files.",
 }

@@ -157,8 +157,7 @@ class AiPage:
         top.addWidget(self.ai_toggle, 0, Qt.AlignVCenter)
         v.addLayout(top)
 
-        self.app_rows = section("接上 AI 程式", "按一下就幫你把設定加好，原本的設定會先備份。接好後，把那個 AI 程式完全關掉再打開。",
-                                button("複製設定，貼到別的 AI 程式", self._ai_copy, name="text"))
+        self.app_rows = section("接上 AI 程式", "按一下就幫你把設定加好，原本的設定會先備份。接好後，把那個 AI 程式完全關掉再打開。")
         rows = section("AI 可以做什麼", "「先問我」會先問過你，你允許才做。只有你能改這裡，AI 改不了。",
                        button("全部直接做", self._ai_allow_all, name="text"))
         self.level_boxes = {}
@@ -220,7 +219,7 @@ class AiPage:
     def _ai_show_apps(self) -> None:
         _empty(self.app_rows)
         command, apps = self._ai_command(), ai_apps.find()
-        for i, app in enumerate(apps):
+        for app in apps:
             how = ai_apps.state(app, command)
             hint = label({"here": "已接上", "no": "還沒接上", "missing": "這台電腦上沒看到這個程式",
                           "other": "接到別的位置的 MangaGet，按「改接這裡」", "unreadable": "看不懂它的設定檔，沒有動它。可以複製設定自己貼"}[how], "muted")
@@ -228,8 +227,13 @@ class AiPage:
             act = {"no": ("接上", True), "other": ("改接這裡", True), "here": ("拿掉", False)}.get(how)
             btn = button(act[0], lambda a=app, on=act[1]: self._ai_connect(a, on), name="soft" if act[1] else "text") if act else None
             self.app_rows.addLayout(_row(_plain(_named(app.name)), hint, btn))
-            if i < len(apps) - 1:
-                self.app_rows.addWidget(_line())
+            self.app_rows.addWidget(_line())
+        self.app_rows.addLayout(_row(
+            label("會下指令的 AI，例如 Claude Code", "h2"), _wrap(label("把說明貼給它，它就會自己接上。", "muted")),
+            button("複製說明", self._ai_copy_guide, name="soft")))
+        self.app_rows.addWidget(_line())
+        self.app_rows.addLayout(_row(
+            label("其他 AI 程式", "h2"), _wrap(label("自己貼到它的 MCP 設定裡。", "muted")), button("複製設定", self._ai_copy, name="text")))
 
     def _ai_connect(self, app: ai_apps.App, on: bool) -> None:
         try:
@@ -247,6 +251,10 @@ class AiPage:
     def _ai_copy(self) -> None:
         QApplication.clipboard().setText(ai_apps.snippet(self._ai_command()))
         self.toast.say("複製好了。貼到那個 AI 程式的 MCP 設定裡")
+
+    def _ai_copy_guide(self) -> None:
+        QApplication.clipboard().setText(ai_apps.guide(self._ai_command()))
+        self.toast.say("複製好了。貼給那個 AI，請它照著做" if self._ai_on() else "複製好了。貼給那個 AI，也記得打開最上面的開關")
 
     # ---------- 做過什麼 ----------
     def _ai_changed(self) -> None:

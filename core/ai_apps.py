@@ -16,7 +16,23 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from .i18n import tr
+
 NAME = "mangaget"
+GUIDE = """請把 MangaGet 接到你自己身上。它是我電腦上的漫畫下載器，提供 MCP 工具。
+
+1. 新增一個 stdio 的 MCP 伺服器，名字叫 mangaget，讓我在每個資料夾都能用：
+   程式：{program}
+   參數：{args}
+2. 你有自己的指令就用指令，例如：
+   Claude Code：claude mcp add --scope user mangaget -- {line}
+   Codex：codex mcp add mangaget -- {line}
+   在 PowerShell 裡，中間單獨的 -- 會被吃掉，要寫成 '--'。
+   沒有指令的話，把這一筆加進你的 MCP 設定檔：
+{json}
+3. 只動 mangaget 這一筆，其他設定不要改。已經有 mangaget、但位置不一樣的話，先移除再加。
+4. 讀一次設定，確認程式和參數跟上面一樣。然後告訴我要不要把你重開。
+5. 重開之後，用 get_status 試一次。它說 AI 的開關沒有打開的話，請我自己到 MangaGet 的「AI」頁打開，不要去改 MangaGet 的檔案。"""
 _BLOCK = re.compile(r"(?ms)^[ \t]*\[mcp_servers\.(?:mangaget|\"mangaget\"|'mangaget')(?:\.[^\]\n]*)?\][^\n]*\n?.*?(?=^[ \t]*\[|\Z)")
 
 
@@ -103,6 +119,12 @@ def entry(command: list[str]) -> dict:
 def snippet(command: list[str]) -> str:
     """給其他 AI 程式自己貼的。"""
     return json.dumps({"mcpServers": {NAME: entry(command)}}, ensure_ascii=False, indent=2)
+
+
+def guide(command: list[str]) -> str:
+    """貼給會下指令的 AI（Claude Code、Codex…），它照著做就會自己接上。"""
+    return tr(GUIDE, program=command[0], args=" ".join(command[1:]), line=" ".join(f'"{c}"' if c == command[0] or " " in c else c for c in command),
+              json=snippet(command))
 
 
 def connect(app: App, command: list[str]) -> None:

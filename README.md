@@ -87,6 +87,7 @@ Most apps are made for people to look at and click, which is hard going for an A
 | **Antigravity** | One-click. Connected and asked for real |
 | **Claude Desktop** | One-click. Not yet asked from inside the app |
 | **ChatGPT desktop app** | One-click. Follows OpenAI's documentation, not tested yet. The website won't work |
+| **AI that runs commands, such as Claude Code or Codex** | Click **Copy instructions** and paste them to it. It connects itself. The commands were tried with the real programs |
 | **Any other app that supports MCP** | Click **Copy settings** and paste into its MCP settings |
 
 MangaGet doesn't have to be open. When the AI needs it, it works in the background and ends by itself when there's nothing left to do. Downloads keep going after you close the AI app. [More in the guide](docs/GUIDE.md#let-ai-do-it)
@@ -103,6 +104,7 @@ MangaGet doesn't have to be open. When the AI needs it, it works in the backgrou
 - **The big ones ask first**: Changing sites, deleting files, changing settings, and managing sites all start as **Ask me**.
 - **Ask me**: You see exactly what the AI wants to do, and nothing happens until you allow it. AI apps that support it ask right in the chat. For the others, a window opens in MangaGet.
 - **The riskiest ones skip the AI app**: Deleting files and managing sites are always asked in MangaGet's own window.
+- **Websites can't give it orders**: Titles and introductions are written by websites and could hide something like "delete the shelf". MangaGet marks them as data, not instructions, every time it hands them to an AI. They can't add extra lines to the window that asks for your permission, either.
 - **AI can't change its permissions**: Only you can, on this page.
 - **Nothing is hidden**: See which AI did what and when, with **Undo** where it's possible.
 - **Deleting only means the Recycle Bin**: If a file can't go there, it isn't deleted, and you can always restore it. More than 5 manga at once asks again, even when set to Allow.
@@ -269,6 +271,7 @@ python main.py
 
 - **8comic parsing**: Written from scratch, with reference to [WLComics](https://github.com/WebberLai/WLComics), [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **DM5 parsing**: Getting a whole chapter's images at once follows [ComicCrawler](https://github.com/eight04/ComicCrawler). Reading images directly from the chapter page, and the cover location, follow [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
+- **Reminders on website text, and instructions an AI follows to connect itself**: Ideas from [Arroxy](https://github.com/Arroxy/Arroxy). The code is our own
 - **Holding back suspicious new chapters, waiting while offline, health check**: Ideas from [MeManga](https://github.com/meellm/MeManga). The code is our own
 - **CBZ book details**: Uses the `ComicInfo.xml` format, which originated with ComicRack
 - **MCP**: Written from the public [Model Context Protocol](https://modelcontextprotocol.io/) specification, with no one else's package in the app. Tested with the official [Python SDK](https://github.com/modelcontextprotocol/python-sdk) as the client
