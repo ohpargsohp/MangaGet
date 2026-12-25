@@ -1,7 +1,7 @@
 """
 smoke_test.py — headless 冒煙測試（不開 GUI）
 
-延續 JComicDownloader 重構時的 SmokeTest 設計：每次改動後驗證
+每次改動後驗證
 「URL → 路由 → 章節清單解析」這條最脆弱的路徑仍正常。
 可選擇性測試圖片解析（第 3 層）。
 

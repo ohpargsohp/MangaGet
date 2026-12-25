@@ -1,9 +1,8 @@
 """
 http_gateway.py — HTTP 出口政策的單一控制點（Single Point of Policy）
 
-延續 JComicDownloader 重構時的 HttpGateway 設計哲學：
 UA / Accept-Language / timeout / retry 全部收斂於此，任何抓取路徑一律向此取設定，
-避免政策分散導致漂移（當年 UA 修正必須改兩處才生效的教訓）。
+避免政策分散導致漂移（同一個設定要改兩處才生效）。
 
 站台級設定可覆寫全域預設（由 SiteConfig.http 傳入 overrides）。
 """

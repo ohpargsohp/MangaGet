@@ -261,7 +261,6 @@ python main.py
 
 **References and license**
 
-- **Connection and checking design**: Builds on lessons from refactoring [JComicDownloader](https://github.com/abc9070410/JComicDownloader): keep every connection rule in one place, and ship a quick check that sites can still be read
 - **8comic parsing**: Written from scratch, with reference to [WLComics](https://github.com/WebberLai/WLComics), [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **DM5 parsing**: Getting a whole chapter's images at once follows [ComicCrawler](https://github.com/eight04/ComicCrawler). Reading images directly from the chapter page, and the cover location, follow [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
 - **CBZ book details**: Uses the `ComicInfo.xml` format, which originated with ComicRack
