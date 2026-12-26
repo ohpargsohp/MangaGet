@@ -1,0 +1,15 @@
+name: 漫畫櫃
+enabled: true
+base_url: https://www.manhuagui.com
+url_patterns:
+  - 'manhuagui\.com/comic/\d+'
+
+# 網站在 robots.txt 規定（Crawl-delay），兩次讀網頁至少要隔 10 秒
+page_interval: 10
+
+# 這個網站抓太快會封 IP，圖片預設也慢一點。想調整到「設定」改，那邊的數字優先
+speed:
+  images: 2
+
+# 章節清單、說明、圖片網址都由 plugin 處理（plugins/manhuagui.py）
+image_plugin: manhuagui

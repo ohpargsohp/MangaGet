@@ -60,7 +60,7 @@ Click **Rescan sources** on the **Shelf** or **Bookmarks** page. MangaGet looks 
 - **Nothing changes until you click Use**: Your images are not touched, and **Undo** reverses all of it.
 - **Queued downloads move too**: The remaining chapters come from the new site. Chapters the new site doesn't have stay on the old one.
 - **Your choices are remembered**: A site you picked yourself won't be suggested away next time.
-- **Results are kept for a day**: Click **Ask all sites again** to refresh them. CopyManga needs 10 seconds per page, so only manga that no other site has are looked up there, unless you tick the box.
+- **Results are kept for a day**: Click **Ask all sites again** to refresh them. CopyManga and Manhuagui need 10 seconds per page, so only manga that no other site has are looked up there, unless you tick the box.
 
 MangaGet cannot tell you about new chapters for manga saved with other tools, because it does not know their site. The shelf shows how many there are. **Find their sites** opens the same table for them.
 

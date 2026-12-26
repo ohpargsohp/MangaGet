@@ -20,13 +20,14 @@ from __future__ import annotations
 import gc
 import itertools
 import math
+import re
 import queue
 import threading
 import time
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
@@ -146,6 +147,11 @@ class SiteSpeed:
                          max(0, min(MAX_REST, int(self.rest))),
                          max(1, min(MAX_CHECKS, int(self.checks))),
                          max(1, min(MAX_REST, int(self.check_rest))))
+
+    def changed(self, saved) -> "SiteSpeed":
+        """換上設定檔裡寫的那幾項，沒寫的、看不懂的照原本。"""
+        saved = saved if isinstance(saved, dict) else {}
+        return replace(self, **{k: saved[k] for k in asdict(self) if type(saved.get(k)) in (int, float)}).clamped()
 
 
 class _ImagePool:
@@ -686,10 +692,10 @@ def _brief(pages: list[int]) -> list:
 
 
 def _guess_ext(url: str, content_type: str) -> str:
-    lower = url.lower()
-    for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
-        if ext in lower:
-            return ext
+    path, _, rest = url.lower().partition("?")
+    for part in (path, rest):               # 看最後一個：漫畫櫃的 1.jpg.webp 是 WebP
+        if found := re.findall(r"\.(?:jpe?g|png|webp|gif)\b", part):
+            return found[-1]
     if "png" in content_type:
         return ".png"
     if "webp" in content_type:

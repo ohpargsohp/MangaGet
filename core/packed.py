@@ -1,4 +1,4 @@
-"""packed.py — 還原 Dean-Edwards packer 打包的 JS（DM5、Mangabz 都用這種）"""
+"""packed.py — 還原 Dean-Edwards packer 打包的 JS（DM5、Mangabz、漫畫櫃都用這種）"""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def unpack(packed: str) -> str:
         return packed
     payload, radix, count, words_raw = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
     words = words_raw.split("|")
-    payload = payload.encode().decode("unicode_escape")
+    payload = payload.encode("latin-1", "backslashreplace").decode("unicode_escape")      # 中文要留著
 
     def base_n(num: int, base: int) -> str:
         digits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"

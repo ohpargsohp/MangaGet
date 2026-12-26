@@ -27,6 +27,7 @@ class SiteConfig:
     url_patterns: list[str] = field(default_factory=list)  # 匹配此站的網址正則
     http: dict = field(default_factory=dict)               # 站台級 HTTP 政策覆寫
     page_interval: float | None = None    # 網站規定讀網頁至少要隔幾秒（robots.txt 的 Crawl-delay）
+    speed: dict = field(default_factory=dict)       # 這個網站的預設速度，例如 {images: 2}；使用者在設定裡改過的優先
 
     # --- 第 2 層：章節清單解析（宣告式） ---
     list_mode: str = "html"               # "rss" | "html"
@@ -72,7 +73,7 @@ def site_domain(cfg: SiteConfig) -> str:
     return m.group(1) + m.group(2) if m else first
 
 
-DEFAULT_ORDER = ["dm5", "8comic", "mangabz", "copymanga"]      # 還沒自己排過時，先用哪個網站
+DEFAULT_ORDER = ["dm5", "8comic", "mangabz", "copymanga", "manhuagui"]      # 還沒自己排過時，先用哪個網站
 
 
 class SiteRegistry:

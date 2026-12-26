@@ -1,4 +1,4 @@
-"""v23：Mangabz、拷貝漫畫，和漫畫說明。網頁內容是照實站的結構縮短的，不連真的網站。"""
+"""Mangabz、拷貝漫畫、漫畫櫃，和漫畫說明。網頁內容是照實站的結構縮短的，不連真的網站。"""
 
 import json
 import re
@@ -14,11 +14,13 @@ from tests.test_manage import ManageCase
 from tests.test_search import SearchCase
 from core.aes import _BOX, _round_keys, decrypt_cbc
 from core.http_gateway import Cancelled, HttpPolicy, SiteGate
+from core.download_manager import SiteSpeed, _guess_ext
 from core.intros import IntroBook, IntroFinder
+from core.lzstring import decompress
 from core.parser_engine import About, pick_intro
 from core.site_registry import SiteConfig, SiteRegistry
 from gui.intro import IntroDialog, tip
-from plugins import copymanga, dm5, mangabz
+from plugins import copymanga, dm5, mangabz, manhuagui
 
 del SearchCase
 
@@ -208,6 +210,80 @@ class CopymangaTest(unittest.TestCase):
         self.assertEqual(self.CFG.page_interval, 10)
         for url, ok in (("https://www.2026copy.com/comic/a", True), ("https://www.2027copy.com/comic/a", True), ("https://www.2026copy.com/rank", False)):
             self.assertEqual(self.CFG.matches(url), ok, url)
+
+
+class ManhuaguiTest(unittest.TestCase):
+    CFG = SiteRegistry(ROOT / "sites")
+    CFG.load()
+    CFG = CFG.sites["manhuagui"]
+    PAGE = "https://www.manhuagui.com/comic/7/"
+    # 用 lz-string 1.4 壓縮「SMH|imgData|preInit|files|1|webp|2|path|第3话（上）|sl|e|99|m|Ab_c」
+    WORDS = "MoWQEgPglgtg5gEQIYBckQA4CcCmBJAOyhQgDMoAbHAZwgEYIB3HAIwwgCZNUALCQGm8AzIF3owBD/gKDlAkP8RqFCDggBORRBgQAgiwD6AYyA=="
+
+    def chapter(self, words="") -> str:
+        body = '0.1({"3":["4.5","6.5"],"7":"/x/8/","9":{"a":b,"c":"d"}}).2();'
+        return ("<script>window[\"\\x65\\x76\\x61\\x6c\"](function(p,a,c,k,e,d){return p;}('" + body + "',62,14,'" + (words or self.WORDS)
+                + "'['\\x73\\x70\\x6c\\x69\\x63']('\\x7c'),0,{}))</script>")
+
+    @staticmethod
+    def group(name, *parts):
+        uls = "".join("<ul>" + "".join(f'<li><a class="status0" href="/comic/7/{i}.html" title="{t}"><span>{t}<i>9p</i></span></a></li>'
+                                       for t, i in p) + "</ul>" for p in parts)
+        return f'<h4><span>{name}</span></h4><div class="chapter-list" id="chapter-list-1">{uls}</div>'
+
+    def test_comic(self):
+        page = ('<div class="book-title"><h1>死神</h1></div><p class="hcover"><img src="//c/7.jpg"></p><div id="intro-all"><p>黑崎一护</p></div>'
+                + self.group("单行本", [("第01卷", 9)]) + self.group("单话", [("第2话", 2), ("第1话", 1)], [("第4话", 4), ("第3话", 3)]))
+        gw = FakeWeb(**{"/comic/": page})
+        r = manhuagui.list_chapters(gw, self.CFG, "https://tw.manhuagui.com/comic/7/4.html")
+        self.assertEqual([c.title for c in r.chapters], ["第4话", "第3话", "第2话", "第1话", "单行本 第01卷"], "段落倒過來才會一路新到舊")
+        self.assertEqual((r.comic_title, r.chapters[0].url, r.about), ("死神", self.PAGE + "4.html", About("黑崎一护", "https://c/7.jpg")))
+        self.assertEqual([u for u, *_ in gw.asked], [self.PAGE], "只讀一頁")
+
+    def test_hidden_list_says_so(self):
+        r = manhuagui.list_chapters(FakeWeb(**{"/comic/": '<input id="__VIEWSTATE" value="x">'}), self.CFG, self.PAGE)
+        self.assertEqual(r.chapters, [])
+        self.assertIn("reason", r.debug)
+
+    def test_images(self):
+        got = manhuagui.resolve(FakeWeb(**{"/7/4.html": self.chapter()}), self.CFG, self.PAGE + "4.html")
+        folder = "https://eu1.hamreus.com/x/%E7%AC%AC3%E8%AF%9D%EF%BC%88%E4%B8%8A%EF%BC%89/"
+        self.assertEqual((list(got), got.expected), ([f"{folder}1.webp?e=99&m=Ab_c", f"{folder}2.webp?e=99&m=Ab_c"], 2))
+
+    def test_file_type_is_the_last_one_in_the_url(self):
+        for url, ext in (("https://i/1.jpg.webp?e=1&m=a", ".webp"), ("https://i/9.jpg.c1500x.jpg", ".jpg"), ("https://i/1_4.PNG?cid=1.jpg", ".png"),
+                         ("https://i/get?f=2.jpeg", ".jpeg"), ("https://i/7", ".jpg")):
+            self.assertEqual(_guess_ext(url, ""), ext, url)
+
+    def test_changed_page_gives_nothing_instead_of_garbage(self):
+        for page in ("", "<html>改版了</html>", self.chapter("AAAAAAAAAAAA"), self.chapter("Q===")):
+            got = manhuagui.resolve(FakeWeb(**{"/7/4.html": page}), self.CFG, self.PAGE + "4.html")
+            self.assertEqual((list(got), got.expected), ([], None), page[:40])
+        for junk in ("", "A", "????", "zzzzzzzzzz"):
+            with self.assertRaises(ValueError):
+                decompress(junk)
+
+    def test_search_asks_in_simplified(self):
+        page = """<div class="book-result"><ul><li><div class="book-cover"><a class="bcover" href="/comic/7/"><img src="//c/7.jpg"></a></div>
+            <div class="book-detail"><dl><dt><a href="/comic/7/" title="天国大魔境">天国大魔境</a><small>(<a href="/comic/7/">Heavenly</a>)</small></dt>
+            <dd class="tags status"><span><a href="/comic/7/4.html">第87话</a></span></dd></dl></div></li></ul></div>"""
+        gw = FakeWeb(**{"/s/": page})
+        hit, = manhuagui.search(gw, self.CFG, "天國大魔境")
+        self.assertEqual((hit.title, hit.url, hit.cover, hit.sure), ("天国大魔境", self.PAGE, "https://c/7.jpg", True))
+        self.assertIn("%E5%9B%BD", gw.asked[0][0], "國 → 国")
+        self.assertEqual([h.sure for t in ("heavenly", "死神") for h in manhuagui.parse_search(page, t, "https://h")], [True, False], "別名也算")
+        self.assertEqual(manhuagui.parse_search('<div class="book-result"></div>', "x", "https://h"), [])
+        with self.assertRaises(OSError):
+            manhuagui.parse_search("<html>改版了</html>", "x", "https://h")
+
+    def test_settings(self):
+        self.assertEqual((self.CFG.page_interval, SiteSpeed().changed(self.CFG.speed)), (10, SiteSpeed(images=2)))
+        self.assertEqual(SiteSpeed().changed({"images": "x", "nope": 1, "rest": 5}), SiteSpeed(rest=5), "看不懂的不理")
+        gw = FakeWeb()
+        self.assertEqual(manhuagui.comic_of(gw, self.CFG, "https://m.manhuagui.com/comic/7/4.html"), self.PAGE)
+        for other in (self.PAGE, "https://a.com/comic/7/4.html", "https://www.2026copy.com/comic/x"):
+            self.assertEqual(manhuagui.comic_of(gw, self.CFG, other), "")
+        self.assertEqual(gw.asked, [], "不用連網")
 
 
 class Dm5SearchTest(unittest.TestCase):

@@ -54,6 +54,7 @@ core_imports = [
     "core.json_store",
     "core.lang_en",
     "core.lanes",
+    "core.lzstring",
     "core.mcp",
     "core.minijs",
     "core.moving",

@@ -16,7 +16,7 @@ from pathlib import Path
 from . import safe_json
 
 # 抓一話要幾秒（不含休息），還沒有自己的紀錄時用。2026-12 台灣家用網路實測
-TYPICAL = {"dm5": 1.1, "8comic": 5.0, "mangabz": 6.0, "copymanga": 4.0}
+TYPICAL = {"dm5": 1.1, "8comic": 5.0, "mangabz": 6.0, "copymanga": 4.0, "manhuagui": 4.0}
 UNKNOWN = 5.0
 SLOWEST = 60.0              # 一話超過這麼久多半是網站在忙線，不當成平常的速度
 TIDY = 60                   # 最多回頭檢查幾部能不能留在原本的網站；每一部都要重算一次，幾百部會卡住畫面

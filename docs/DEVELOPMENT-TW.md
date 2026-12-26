@@ -83,7 +83,7 @@ Linux 上沒有螢幕的話，前面加 `QT_QPA_PLATFORM=offscreen`。不需要�
 | `tests/test_bulk.py` | 掃描一個網站、幫不知道網站的找、抓全部新話 |
 | `tests/test_sources.py` | 兩個網站時怎麼選、同時抓、重掃來源、排隊中的跟著換、改名升級 |
 | `tests/test_planner.py` | 分流、估時間、各抓各的、總共幾部 |
-| `tests/test_sites.py` | Mangabz、拷貝漫畫、每頁間隔、漫畫說明 |
+| `tests/test_sites.py` | Mangabz、拷貝漫畫、漫畫櫃、每頁間隔、漫畫說明 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
 | `tests/test_docs.py` | 給 AI 看的 `AGENTS.md`、`llms.txt`，裡面提到的檔案、指令、連結是不是真的 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
@@ -508,6 +508,15 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 - `robots.txt` 規定 `Crawl-delay: 10`，寫在 yaml 的 `page_interval`，由 `SiteGate` 執行：`kind="page"` 之間要隔，圖片不用；`kind="part"` 是跟剛才那一頁一起的（章節清單），也不用。
 - 每年換網址。plugin 一律把網址換成 `base_url` 的，標記檔只比對路徑，所以換網址後不用重抓。
 
+## 漫畫櫃（v44 起）
+
+- **當備援**：`DEFAULT_ORDER` 排最後；有 `page_interval`，重掃來源時只問別的網站都沒有的。
+- `robots.txt` 規定 `Crawl-delay: 10`，抓太快會封 IP。yaml 的 `speed: {images: 2}` 是這個網站的預設速度，`SiteSpeed.changed()` 套用；使用者在設定改過的優先。
+- 圖片清單直接在章節頁，是 packer 打包的 JS，字典那一段又用 LZString 壓縮。`core/lzstring.py` 是純 Python，只有解壓。圖片網址有期限（`e`）和簽章（`m`），照網頁給的帶上去，不要存起來重用。
+- 搜尋只認得簡體，plugin 先用 `simplified()` 轉好。
+- 話多的時候每 90 話一段，段落舊到新、段落裡新到舊，要把段落倒過來。
+- 頁面有 `__VIEWSTATE` 的是網站沒有直接公開的漫畫，不繞過。
+
 ## 選網站與重掃來源（v25 起）
 
 像排程器一樣：漫畫是要派的工作，網站是節點，規則都在 `core/sources.py`。
@@ -542,7 +551,7 @@ GitHub 會把舊的專案網址轉到新的，v24 的新版提醒才會繼續有
 
 | 什麼時候 | 從哪裡來 | 多連幾次網站 |
 |----------|----------|--------------|
-| 打開漫畫，章節清單就在漫畫頁上（8comic、Mangabz、拷貝漫畫） | `ParseResult.about` | 0 |
+| 打開漫畫，章節清單就在漫畫頁上（8comic、Mangabz、拷貝漫畫、漫畫櫃） | `ParseResult.about` | 0 |
 | 第一次抓封面 | `CoverStore.intro` | 0 |
 | 書架上還缺的 | `IntroFinder`，一部一部來 | 1 |
 | 不知道是哪個網站的 | `IntroFinder` 用名稱去各站找，完全一樣才採用 | 看幾站找得到 |

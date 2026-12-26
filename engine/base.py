@@ -151,9 +151,11 @@ class Engine:
         if isinstance(total := self._settings.get("total_comics"), int):
             self.dl.set_total(total)
         self._settings.pop("level_sites", None)      # v26 的「放慢快的網站」，v27 拿掉了
+        for key, cfg in self.registry.sites.items():
+            if cfg.speed:                            # 網站設定檔寫的預設；使用者改過的在下面蓋過去
+                self.dl.site_speed[key] = self.dl.default_speed.changed(cfg.speed)
         for key, sp in self._settings.get("site_speed", {}).items():
-            self.dl.site_speed[key] = replace(self.dl.speed_of(key), **{     # v24 以前沒有 comics，用這個網站的預設
-                k: sp[k] for k in ("comics", "images", "lookups", "rest", "checks", "check_rest") if k in sp}).clamped()
+            self.dl.site_speed[key] = self.dl.speed_of(key).changed(sp)         # v24 以前沒有 comics，用這個網站的預設
 
         # 上次沒下載完的任務：先放回清單，不自動開始
         self._tasks_path = base_dir / "tasks.json"

@@ -49,17 +49,17 @@ class ChooseTest(unittest.TestCase):
 
 class OrderTest(Case):
     def test_order_and_move(self):
-        for key in ("8comic", "copymanga", "dm5", "mangabz", "mine"):
+        for key in ("8comic", "copymanga", "dm5", "mangabz", "manhuagui", "mine"):
             (self.dir / f"{key}.yaml").write_text(f"name: {key}\n", encoding="utf-8")
         r = SiteRegistry(self.dir)
         r.load()
         keys = lambda: [c.key for c in r.all_sites()]      # noqa: E731
-        self.assertEqual(keys(), ["dm5", "8comic", "mangabz", "copymanga", "mine"], "自己加的網站排最後")
+        self.assertEqual(keys(), ["dm5", "8comic", "mangabz", "copymanga", "manhuagui", "mine"], "自己加的網站排最後")
         r.move("mine", -1)
         r.move("dm5", -1)
-        self.assertEqual(keys(), ["dm5", "8comic", "mangabz", "mine", "copymanga"])
+        self.assertEqual(keys(), ["dm5", "8comic", "mangabz", "copymanga", "mine", "manhuagui"])
         r.load()
-        self.assertEqual(keys()[3], "mine", "重新載入設定檔不會忘記順序")
+        self.assertEqual(keys()[4], "mine", "重新載入設定檔不會忘記順序")
 
     def test_dm5_and_mangabz_pages_are_different(self):
         self.assertFalse(cs._same_page("https://www.dm5.com/m194959/", "https://mangabz.com/m194959/"))

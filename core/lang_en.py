@@ -423,7 +423,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "腳本沒有產生圖片清單": "the script didn't produce an image list",
     "算出來的圖片不屬於第 {chapter} 話": "the images don't belong to chapter {chapter}",
 
-    # ---------- 日誌：Mangabz、拷貝漫畫 ----------
+    # ---------- 日誌：Mangabz、拷貝漫畫、漫畫櫃 ----------
     "Mangabz: 章節頁讀不到總頁數或簽章，網站可能改版了":
         "Mangabz: no page count or signature on the chapter page. The site may have changed",
     "Mangabz: 圖片編號對不上，這一話先不下載": "Mangabz: the image numbers don't match, so this chapter is skipped",
@@ -433,6 +433,11 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "拷貝漫畫: 圖片清單讀不出來：{reason}": "CopyManga: couldn't read the image list: {reason}",
     "拷貝漫畫: 共解析出 {n} 張圖片": ("CopyManga: found {n} image", "CopyManga: found {n} images"),
     "章節清單": "chapter list",
+    "漫畫櫃 {what}": "Manhuagui {what}",
+    "漫畫櫃: {what} HTTP {code} {url}": "Manhuagui: {what} HTTP {code} {url}",
+    "漫畫櫃: 圖片清單讀不出來：{reason}": "Manhuagui: couldn't read the image list: {reason}",
+    "漫畫櫃: 共解析出 {n} 張圖片": ("Manhuagui: found {n} image", "Manhuagui: found {n} images"),
+    "網站沒有直接公開這部的章節": "the site doesn't list this manga's chapters openly",
     "頁面裡沒有圖片清單": "no image list on the page",
     "資料解不開，網站可能改版了": "couldn't decode the data. The site may have changed",
 
