@@ -1,25 +1,29 @@
 # MangaGet
 
-### AI is the brain. MangaGet is the tool in its hand. You just ask.
+**A manga downloader for Windows that AI can operate directly.**
 
-Tell Claude or Antigravity "get the chapters I'm missing", the way you'd say it in any chat. It goes through your shelf, finds the gaps, and queues the downloads.
+Search, download, fill in missing chapters, and follow new ones on DM5, 8comic, Mangabz, and CopyManga. Use it yourself, or hand it to Claude, Antigravity, or another AI app that supports MCP.
 
-**The app comes in English, but the manga itself is in Chinese.**
-
-- **Made for AI to use**: Instead of making AI look at the screen and click, MangaGet gives it 22 ready-made actions. Faster, and no misclicks
-- **One-click connection**: MCP is built into the app. Nothing else to install, no keys to apply for
-- **You set the limits**: Off, Ask me, or Allow, for each kind of action, with a log of everything it did
-- **No window needed**: When the AI calls, it does the work in the background instead of popping up in front of you. Open it when you want to look
-- **Solid work**: Searches four sites at once, checks every page, and downloads only what's missing
-- **Fine without AI, too**: Everything has a button
-
-**Free. No ads. No sign-up. Just unzip and go.**
+**The app is available in English. The manga is in Chinese.**
 
 ### [⬇️ Download for Windows](https://github.com/ohpargsohp/MangaGet/releases/latest)
 
-[User Guide](docs/GUIDE.md)　·　[What's New](https://github.com/ohpargsohp/MangaGet/releases)　·　[繁體中文](README-TW.md)
+Free, with no ads and no sign-up. Unzip it and run.
 
-**Want an AI to install it?** Paste this to one that can run commands, such as Claude Code or Codex:
+[User Guide](docs/GUIDE.md)　·　[Release Notes](https://github.com/ohpargsohp/MangaGet/releases)　·　[繁體中文](README-TW.md)
+
+| Feature | What it does |
+| :--- | :--- |
+| **AI control** | Built-in MCP with 22 tools. Connects in one click, with no API key |
+| **Permissions** | Nine kinds of action, each set to Off, Ask me, or Allow, with a log |
+| **Four-site search** | Searches four sites at once in both Chinese scripts, and prefers one with the latest chapters |
+| **Complete downloads** | Checks every page, fetches only what's missing, and resumes when your connection returns |
+| **Source switching** | Moves one manga or the whole shelf to another site without downloading finished chapters again |
+| **New chapter tracking** | Checks your bookmarks automatically, and asks first when the number of new chapters looks wrong |
+| **Background work** | Needs no window when started by AI or a command, and notifies you when everything is done |
+| **Gentle on sites** | Limits simultaneous downloads, rests between chapters, and pauses when a site is busy |
+
+**Install with AI**: Paste this into an AI that can run commands, such as Claude Code or Codex.
 
 ```
 Follow https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/llms.txt to install MangaGet for me and connect it to yourself.

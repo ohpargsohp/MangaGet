@@ -1,23 +1,27 @@
 # MangaGet
 
-### AI 是大腦，MangaGet 是它手上的工具。你開口，它動手。
+**Windows 漫畫下載器，可由 AI 直接操作。**
 
-跟平常聊天一樣，對 Claude 或 Antigravity 說一句「漏掉的話幫我補齊」，它就會自己翻書架、找出缺哪幾話、排好下載。
-
-- **專為 AI 做的工具**：不是叫 AI 看畫面點滑鼠，而是給它 22 個現成的動作，又快又不會點錯
-- **一鍵接上**：MCP 就內建在程式裡，不用另外裝東西，也不用申請金鑰
-- **權限你來管**：不開放、先問我、直接做，每一種事分開設，做過什麼都有紀錄
-- **不用開視窗**：AI 一叫，它就在背後把事情做完，不會跳出來打斷你；想看時再打開
-- **做得扎實**：四個網站一起找，每一頁都檢查，缺哪張就補哪張
-- **不用 AI 也行**：每個功能都有按鈕，自己點也很順手
-
-**免費、沒有廣告、不用註冊，解壓縮就能用。**
+支援 DM5、8comic、Mangabz、拷貝漫畫，涵蓋搜尋、下載、補缺與新話追蹤。可自行操作，也可交給 Claude、Antigravity 等支援 MCP 的 AI 程式。
 
 ### [⬇️ 下載 Windows 版](https://github.com/ohpargsohp/MangaGet/releases/latest)
 
-[使用說明](docs/GUIDE-TW.md)　·　[更新了什麼](https://github.com/ohpargsohp/MangaGet/releases)　·　[English](README.md)
+免費、無廣告、免註冊，解壓縮即可使用。
 
-**想叫 AI 幫你裝？** 把這句話貼給 Claude Code、Codex 這類會下指令的 AI：
+[使用說明](docs/GUIDE-TW.md)　·　[更新紀錄](https://github.com/ohpargsohp/MangaGet/releases)　·　[English](README.md)
+
+| 特色 | 說明 |
+| :--- | :--- |
+| **AI 操作** | 內建 MCP 與 22 個工具，一鍵接上，不需金鑰 |
+| **權限控管** | 九類操作可分別設為不開放、先問我或直接做，並保留紀錄 |
+| **四站搜尋** | 同時搜尋四個網站，簡繁皆可，優先採用有最新話的來源 |
+| **完整下載** | 逐張檢查，只補缺頁；斷網恢復後自動接續 |
+| **更換來源** | 單部或整個書架皆可換站，已下載的不必重抓 |
+| **新話追蹤** | 自動檢查書籤；新話數量異常時，先確認再下載 |
+| **背景執行** | 由 AI 或指令啟動時不需開視窗，全部完成後跳出通知 |
+| **對網站溫和** | 限制同時下載數，每話之間休息，網站忙線時自動暫停 |
+
+**由 AI 安裝**：將下列文字貼給 Claude Code、Codex 等可執行指令的 AI。
 
 ```
 照 https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/llms.txt 的說明，幫我安裝 MangaGet，並接到你身上。
