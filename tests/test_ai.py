@@ -3,6 +3,7 @@
 import http.client
 import io
 import json
+import shutil
 import subprocess
 import sys
 import threading
@@ -727,6 +728,39 @@ class ToolTest(_Window):
         self.assertEqual(self.ok(w, "download", id=f"{self.site.url}/m/2", chapters=["1-2"])["already_queued"], 2, "排隊中的不要再排一次")
         self.assertIn("error", self.ask(w, "download", id=rec["url"], chapters=[]))
         self.site.release.set()
+
+    def test_deleted_files_are_not_taken_as_downloaded(self):
+        """AI 抓完 1-3 話，使用者把資料夾刪了，再說要 1-5 話。AI 憑記憶只要 4-5，不能讓它說前面都有。"""
+        w = self.on()
+        self.site.comics = {1: 6}
+        rec = self.shelf(w)
+
+        def get(*chapters):
+            r = self.ok(w, "download", id=rec["url"], chapters=list(chapters))
+            self.pump(lambda: all(t.state == TaskState.DONE for t in w.dl.tasks))
+            return r
+        self.assertEqual(get("1-3")["on_disk_before_this"], {"count": 0})
+        shutil.rmtree(self.dir / "Comic" / "漫畫")
+        r = get("4-5")
+        self.assertEqual((r["on_disk_before_this"], r["earlier_not_on_disk"]), ({"count": 0}, {"count": 3, "numbers": "1-3"}))
+        self.assertIn("Never say they are downloaded", r["next"])
+        last = self.ok(w, "get_status")["finished"][-1]
+        self.assertEqual((last["chapters"], last["chapters_on_disk_now"]), ("2/2", 2), "以前抓過的不能加進來")
+        r = get("4-5")
+        self.assertEqual((r["status"], r["earlier_not_on_disk"]["count"]), ("nothing_to_do", 3), "沒有要抓的時候也要說")
+        self.assertNotIn("earlier_not_on_disk", get("latest"), "只要最新的，不用說前面缺哪些")
+        r = get("1-5")
+        self.assertEqual((r["queued"]["numbers"], r["already_downloaded"]), ("1-3", 2), "整段都說，就會把刪掉的補回來")
+        self.assertNotIn("earlier_not_on_disk", r)
+        self.assertEqual(self.ok(w, "get_status")["finished"][-1]["chapters_on_disk_now"], 6)
+
+    def test_volumes_are_named_when_a_range_is_not_found(self):
+        """網站前面是卷、後面才是話：說「1-70」找不到時，要告訴 AI 有哪些卷。"""
+        w = self.on()
+        self.site.comics, self.site.typos = {1: 2}, {1: "第1卷"}
+        rec = self.shelf(w)
+        r = self.ok(w, "download", id=rec["url"], chapters=["50-70"])
+        self.assertEqual((r["status"], r["not_found"], r["listed_without_chapter_numbers"]), ("nothing_to_do", ["50-70"], ["第1卷"]))
 
     def test_ask_first(self):
         w = self.on()

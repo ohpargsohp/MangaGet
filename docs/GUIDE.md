@@ -201,7 +201,7 @@ MangaGet doesn't have to be open:
 ### What It Can Do
 
 - **Look**: Search, see your shelf, find skipped chapters, check bookmarks for new chapters, and see downloads, including which chapters failed and why. If something seems wrong, ask it for a health check.
-- **Download**: Get the chapters you name, the ones you're missing, or everything new, and check unconfirmed chapters. It never downloads what you already have.
+- **Download**: Get the chapters you name, the ones you're missing, or everything new, and check unconfirmed chapters. It never downloads what you already have, and it goes by the files on your disk right now. If you deleted some, just ask for those chapters again.
 - **Manage downloads**: Pause, resume, reorder, and remove.
 - **Shelf and bookmarks**: Add, remove, and follow.
 - **Convert to CBZ**: Start, stop, and turn automatic conversion on or off. Choose the CBZ folder first.

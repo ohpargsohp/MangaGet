@@ -363,6 +363,7 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
   - 答案是 AI 程式轉回來的，MangaGet 沒辦法確認真的是人按的，所以 `WINDOW_ONLY`（刪除檔案、管理網站）一律只在自己的視窗問。
   - 答案要帶一次性的通關碼（`Request.key`），而且工具和參數要跟當初問的一樣。通關碼只給傳話的那一端和 AI 程式，**不能出現在給 AI 看的文字裡**。
   - 只有送出、而且 `allow` 是 `true` 才算允許。關掉問題不算不要，改成跳視窗。
+- **AI 會憑對話裡的記憶說話（v43）**：真的發生過：AI 抓完第 1～6 卷，使用者把資料夾刪了，再說要第 1～8 卷，AI 只要了第 7、8 卷，然後回報「第 1～8 卷都有了」。MangaGet 沒辦法管 AI 記得什麼，只能每次把硬碟上真正的樣子一起說：`download` 回 `on_disk_before_this`、`earlier_not_on_disk`，`get_status` 抓完的回 `chapters_on_disk_now`。新工具會讓 AI 說「總共有幾話」的，也要附上。
 - **抓完了 AI 不會知道（v42）**：工具回答完就結束了，MangaGet 沒辦法在對話裡主動開口。所以做兩件事：
   - `next` 告訴 AI 怎麼做（`_ai_wait_or_leave()`）：剩不到 `ALMOST` 秒就帶 `wait` 等到完，還久就跟使用者說大約幾點。AI 不一定照做。
   - 全部抓完時由 MangaGet 自己通知使用者（`Engine._on_all_ended()`）。等 `NOTIFY_WAIT` 沒有再排進來才跳，免得一直跳。

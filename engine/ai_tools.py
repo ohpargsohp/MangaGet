@@ -60,6 +60,8 @@ def _speed_words(rate) -> str:
     return "" if rate.level == "few" else f"{rate.level}, about {rate.seconds:.2f} s per picture"
 
 
+GONE = ("The chapters in earlier_not_on_disk are not on this computer now, even if you downloaded them earlier: the user may have deleted "
+        "them. If the user asked for a range that includes them, call download again with the whole range. Never say they are downloaded.")
 ALMOST = 120                # 剩不到幾秒，就請 AI 留下來等到完
 
 
@@ -393,7 +395,11 @@ class AiTools:
                                "rescanning_sources": f"{sum(len(r.offers) > 0 for r in self.rescan.rows)}/{len(self.rescan.rows)}"
                                if self.rescan is not None and self.rescan.scanning else "",
                                "waiting_for_user": [r.number for r in self.desk.waiting()], "next": self._ai_wait_or_leave(mine)})}
-        return self.ai.ui(look)
+        out, folders = self.ai.ui(look), self.ai.ui(lambda: {t.task_id: t.out_dir for t in self.dl.tasks})
+        for r in out.get("finished", ()):           # 現在硬碟上真的有幾話；AI 才不會拿以前抓過的加起來報
+            if folder := folders.get(r["task"]):
+                r["chapters_on_disk_now"] = sum(chapter_store.count_saved(folder))
+        return out
 
     def _ai_check(self, args: dict, who: str) -> dict:
         ids = _texts(args, "ids")
@@ -431,16 +437,27 @@ class AiTools:
         chapters = reading_order(result.chapters)
         state = self._ai_states(folder, chapters)
         done = {u for u, s in state.items() if s == "done"}
-        picked, lost = pick(chapters, wanted, done, typo_urls(chapters))
+        odd = typo_urls(chapters)
+        picked, lost = pick(chapters, wanted, done, odd)
+        have = _which([c.title for c in chapters if state[c.url]], rec.get("title", "")) or {"count": 0}
 
         def go() -> dict:
             queued = {c.url for t in self.dl.tasks if t.state != TaskState.DONE and t.source_url == rec["url"] for c in t.chapters}
             todo = [c for c in picked if c.url not in done and c.url not in queued]
             more = _filled({"not_found": lost, "already_downloaded": sum(c.url in done for c in picked) or None,
                             "already_queued": sum(c.url in queued for c in picked) or None})
-            if not todo:
-                return {"status": "nothing_to_do", **more}
             title = rec["title"]
+            # AI 常憑對話裡的記憶，以為之前抓過的還在；使用者可能已經自己刪了。硬碟上真正有的、前面還缺的，直接講清楚
+            wanted_urls = {c.url for c in picked}
+            last = max((i for i, c in enumerate(chapters) if c.url in wanted_urls), default=0)
+            early = _which([c.title for c in chapters[:last] if c.url not in wanted_urls and c.url not in queued and c.url not in odd
+                            and not state[c.url]], title) if any(not w.lower().startswith("latest") for w in wanted) else None
+            if lost and (whole := [c.title for c in chapters if newest_number([c.title]) < 0]):
+                more["listed_without_chapter_numbers"] = whole[:SOME]       # 例如「第1卷」：第 1-70 話要用卷名去要
+            more = {"on_disk_before_this": have, **({"earlier_not_on_disk": early} if early else {}), **more}
+            warn = GONE if early else ""
+            if not todo:
+                return {"status": "nothing_to_do", **more, **({"next": warn} if warn else {})}
 
             def run() -> tuple:
                 if self.registry.resolve(rec["url"]) is None:
@@ -459,7 +476,7 @@ class AiTools:
                         self.shelf.remove({rec["url"]})
                     self._refresh_lists()
                 return {"task": task.task_id, "title": title, "queued": _which([c.title for c in todo], title), **more,
-                        "next": self._ai_wait_or_leave([task])}, undo
+                        "next": f"{warn} {self._ai_wait_or_leave([task])}".strip()}, undo
             return self.desk.act("download", who, run, "下載《{title}》{n} 話", [c.title for c in todo], len(todo), title=title, n=len(todo))
         return self.ai.ui(go)
 
