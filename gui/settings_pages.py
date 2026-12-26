@@ -83,6 +83,9 @@ class SettingsPages:
                     bool(self._settings.get("oldest_first", True)), self._set_oldest_first))
         row("自動檢查書籤更新", "打開程式時檢查，之後每 6 小時一次。關閉後仍可在書籤頁手動檢查。",
             Toggle(bool(self._settings.get("auto_check", True)), self._set_auto_check, "自動檢查書籤更新"))
+        row("抓完通知我", "全部抓完時，在畫面右下角跳出來。正在看 MangaGet 的時候不會跳。",
+            button("試一下", self._on_notify_try, name="text"),
+            Toggle(bool(self._settings.get("notify", True)), self._set_notify, "抓完通知我"))
         row("外觀", "晚上用深色比較不刺眼。",
             choices((("system", "跟隨系統"), ("light", "淺色"), ("dark", "深色")),
                     self._settings.get("theme", "system"), self._set_theme))
@@ -139,6 +142,10 @@ class SettingsPages:
         v.addLayout(self.speed_grid)
         v.addStretch()
         return w
+
+    def _on_notify_try(self) -> None:
+        self.toast.say("送出去了。沒看到的話，看看 Windows 的「專注輔助」或通知是不是關掉了" if self._notify_try()
+                       else "這台電腦沒辦法跳出通知")
 
     def _on_health(self) -> None:
         dlg = HealthDialog(self)

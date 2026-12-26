@@ -60,6 +60,9 @@ def _speed_words(rate) -> str:
     return "" if rate.level == "few" else f"{rate.level}, about {rate.seconds:.2f} s per picture"
 
 
+ALMOST = 120                # 剩不到幾秒，就請 AI 留下來等到完
+
+
 def _which(names: list[str], comic: str) -> dict | None:
     """一堆話用幾個字說完：{"count": 67, "numbers": "1-49, 51-68", "others": [...]}。"""
     if not names:
@@ -334,6 +337,25 @@ class AiTools:
             "note": "" if good else "Nothing similar was found. Try another name for it, such as the Taiwan, mainland, or Japanese title."})
 
     # ---------- 進度 ----------
+    def _ai_wait_or_leave(self, tasks: list) -> str:
+        """
+        主執行緒用。MangaGet 沒辦法在對話裡主動說抓完了，所以告訴 AI 接下來怎麼做：
+        快好了就等到完再回報，還久就先跟使用者說大約幾點好。都結束了回空的。
+        """
+        going = [t for t in tasks if t._submitted or t.state == TaskState.RUNNING]
+        if not going:
+            return ""
+        each = [self.dl.seconds_left(t) for t in going]
+        left = self.dl.all_left() if any(s is None for s in each) else max(each)       # 有排隊的，要算到輪到它、抓完為止
+        tell = " MangaGet shows a notification on this computer when all downloads have ended." if self._settings.get("notify", True) else ""
+        if left is None:
+            return "Still running, and it is not known how long it takes. Tell the user it goes on in the background." + tell
+        if left <= ALMOST:
+            return (f"About {max(1, round(left))} seconds left. Do not finish your answer yet: call get_status with "
+                    f"tasks={[t.task_id for t in going][:50]} and wait={ASK_WAIT}, again if needed, until they end. Then tell the user how it went.")
+        at = time.strftime("%H:%M", time.localtime(time.time() + left))
+        return f"It should be done around {at}, in about {round(left / 60)} minutes. Tell the user that instead of waiting here." + tell
+
     def _ai_status(self, args: dict, who: str) -> dict:
         if stop := self._ai_look(who, "看下載進度"):
             return stop
@@ -370,7 +392,7 @@ class AiTools:
                                "cbz": self._ai_cbz_now(), "checking_pages": self._ai_verify_now() if self._verifying else None,
                                "rescanning_sources": f"{sum(len(r.offers) > 0 for r in self.rescan.rows)}/{len(self.rescan.rows)}"
                                if self.rescan is not None and self.rescan.scanning else "",
-                               "waiting_for_user": [r.number for r in self.desk.waiting()]})}
+                               "waiting_for_user": [r.number for r in self.desk.waiting()], "next": self._ai_wait_or_leave(mine)})}
         return self.ai.ui(look)
 
     def _ai_check(self, args: dict, who: str) -> dict:
@@ -436,7 +458,8 @@ class AiTools:
                     if fresh and not chapter_store.chapter_folders(folder):     # 為了這次才上架、又什麼都還沒抓到
                         self.shelf.remove({rec["url"]})
                     self._refresh_lists()
-                return {"task": task.task_id, "title": title, "queued": _which([c.title for c in todo], title), **more}, undo
+                return {"task": task.task_id, "title": title, "queued": _which([c.title for c in todo], title), **more,
+                        "next": self._ai_wait_or_leave([task])}, undo
             return self.desk.act("download", who, run, "下載《{title}》{n} 話", [c.title for c in todo], len(todo), title=title, n=len(todo))
         return self.ai.ui(go)
 
@@ -460,7 +483,8 @@ class AiTools:
 
             def run() -> tuple:
                 tasks = self._grab(jobs)
-                return {"tasks": [{"task": t.task_id, "title": t.title, "chapters": t.total_chapters} for t in tasks], **held}, \
+                return {"tasks": [{"task": t.task_id, "title": t.title, "chapters": t.total_chapters} for t in tasks], **held,
+                        "next": self._ai_wait_or_leave(tasks)}, \
                     lambda: [self.dl.remove(t) for t in tasks]
             return self.desk.act("download", who, run, "抓 {m} 部的新話，共 {n} 話",
                                  [f"{title} · {len(chapters)}" for title, chapters, *_ in jobs], n, m=len(jobs), n=n)

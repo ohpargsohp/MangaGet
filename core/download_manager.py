@@ -36,7 +36,7 @@ from .http_gateway import MAX_HOLD, Cancelled, HttpGateway, SiteBusy, SiteGate
 from .i18n import tr
 from . import chapter_store, net
 from .chapters import chapter_key, looks_huge, match
-from .planner import Lane, Pace, Rate, pick_next
+from .planner import Lane, Pace, Rate, estimate, pick_next
 from .parser_engine import (
     comic_of, count_images, get_chapter_downloader, needs_count_first, needs_postprocess, parse_chapter_list,
     postprocess_image, resolve_images_with_meta, typo_urls,
@@ -114,6 +114,7 @@ class _Signals(QObject):
     task_updated = Signal(int)     # task_id（狀態或進度變動）
     task_list_changed = Signal()   # 佇列增刪/調序
     chapter_ready = Signal(str)    # 有一話剛抓齊（資料夾）
+    all_ended = Signal(list)       # 清單上要抓的都結束了；這一批結束的任務
     log = Signal(str)
 
 
@@ -734,6 +735,7 @@ class DownloadManager(QObject):
         self.page_interval = lambda site_key: 0.0       # 網站規定每頁至少隔幾秒，由主視窗接到站台設定
         self.total = 0                                  # 全部加起來最多幾部；0 是不限
         self.pace = Pace()
+        self._ended: list = []                          # 這一批已經結束的
         self._batch = 0                                 # 大於 0：先不要派，等整批都排進去再一起決定
 
     def speed_of(self, site_key: str) -> SiteSpeed:
@@ -747,6 +749,13 @@ class DownloadManager(QObject):
     def rate_of(self, site_key: str) -> Rate:
         """這個網站快不快，給人和 AI 看的。建議用哪個網站不看這個：全部擠到最快的那個，對它不公平。"""
         return self.pace.rate(site_key, self.page_interval(site_key))
+
+    def all_left(self) -> float | None:
+        """清單上正在抓和排隊的，全部抓完大約還要幾秒；說不準的時候回 None。"""
+        going = [t for t in self.tasks if t._submitted or t.state == TaskState.RUNNING]
+        if net.down.is_set() or any(self.gate_of(t.cfg.key).hold_left() > 3 or not self.pace.known(t.cfg.key) for t in going):
+            return None
+        return estimate([(t.cfg.key, t.todo or t.left) for t in going], {t.cfg.key: self.lane_of(t.cfg.key) for t in going}, self.total)
 
     def seconds_left(self, t: DownloadTask) -> float | None:
         """正在抓的這一部大約還要幾秒。說不準的時候回 None，不要亂猜：斷網、網站要我們等、從來沒抓過這個網站。"""
@@ -827,8 +836,19 @@ class DownloadManager(QObject):
     def _finished(self, task: DownloadTask) -> None:
         with self._claim_lock:
             self._running = [r for r in self._running if r is not task]
+            self._ended.append(task)
         self.pace.save()
         self._dispatch()
+        self._look_ended()
+
+    def _look_ended(self) -> None:
+        """沒有在抓、也沒有在排隊的了，就說一聲。任務抓完、或排隊中的被按停時呼叫。"""
+        with self._claim_lock:
+            ended = [] if self._running or self._batch or any(t._submitted for t in self.tasks) else self._ended
+            if ended:
+                self._ended = []
+        if ended:
+            self.signals.all_ended.emit(ended)
 
     def set_speed(self, site_key: str, speed: SiteSpeed) -> None:
         self.site_speed[site_key] = speed       # 下一話開始生效
@@ -850,6 +870,7 @@ class DownloadManager(QObject):
             task.state = TaskState.STOPPED
             task.say("使用者停止")
             self.signals.task_updated.emit(task.task_id)
+            self._look_ended()
 
     def _give_up_waiting(self, task: DownloadTask) -> bool:
         """還在排隊的，直接不排了。已經在跑的回 False，讓它自己收尾。"""

@@ -634,6 +634,9 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         self.settings_root_label.set_full(str(self.download_root))
         self._mark_downloaded()
 
+    def _watching(self) -> bool:
+        return self.isActiveWindow() and not self.isMinimized()
+
     def _show_me(self) -> dict:
         if self.isMinimized():
             self.showNormal()

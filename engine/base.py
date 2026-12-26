@@ -17,9 +17,10 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import Qt, QThread
+from PySide6.QtCore import Qt, QThread, QTimer
 
-from core import chapter_store, safe_json, task_store
+from core import chapter_store, notify, safe_json, task_store
+from core.ai_desk import one_line
 from core.chapter_store import safe_name
 from core.download_manager import DownloadManager, DownloadTask, SiteSpeed, TaskState, group_of
 from core.health import Facts
@@ -38,6 +39,23 @@ from engine.saved import SavedCounts
 
 
 CHECK_SECOND = 1.0          # 設定裡的「秒」有多長；測試時改成 0
+NOTIFY_WAIT = 3000          # 全部抓完後，等幾毫秒沒有再排進來才通知
+
+
+def done_text(tasks: list) -> str:
+    """通知要寫什麼。使用者自己按停的不算；都按停了就不用通知，回空的。漫畫名是網站寫的，先收成一行。"""
+    tasks = [t for t in tasks if t.state != TaskState.STOPPED]
+    if not tasks:
+        return ""
+    bad = [t for t in tasks if t.state != TaskState.DONE]
+    if bad:
+        names = tr("、").join(tr("《{title}》", title=one_line(t.title, 30)) for t in bad[:2]) + ("…" if len(bad) > 2 else "")
+        return tr("有 {n} 部沒抓齊：{names}", n=len(bad), names=names)
+    n = sum(t.fetched for t in tasks)
+    if len(tasks) == 1:
+        title = one_line(tasks[0].title, 60)
+        return tr("《{title}》抓好了，共 {n} 話", title=title, n=n) if n else tr("《{title}》本來就抓齊了", title=title)
+    return tr("{m} 部都抓好了，共 {n} 話", m=len(tasks), n=n) if n else tr("{m} 部本來就抓齊了", m=len(tasks))
 
 
 class Engine:
@@ -104,6 +122,10 @@ class Engine:
         self.dl.signals.task_updated.connect(self._on_task_updated, Qt.QueuedConnection)
         self.dl.signals.task_list_changed.connect(self._refresh_tasks, Qt.QueuedConnection)
         self.dl.signals.log.connect(self._log, Qt.QueuedConnection)
+        self.dl.signals.all_ended.connect(self._on_all_ended, Qt.QueuedConnection)
+        self._done_tasks: list = []                 # 抓完了、還沒通知使用者的
+        self._done_timer = QTimer(self, singleShot=True, interval=NOTIFY_WAIT)
+        self._done_timer.timeout.connect(self._notify_done)
         self.dl.signals.chapter_ready.connect(self._cbz_chapter_ready, Qt.QueuedConnection)
 
         # 歷史與書籤：共用 JSON 清單持久化，存在 exe 旁邊
@@ -163,6 +185,8 @@ class Engine:
 
     def _shut_engine(self) -> None:
         """叫背景的都停下來，每一個最多等一下下。網站完全沒回應時等不到，剩下的看 _engine_busy()。"""
+        self._done_timer.stop()
+        notify.clear()
         self.ai.stop()
         self.desk.close()
         self._save_tasks()                      # 停下來之前先存，才分得出哪些是被關閉打斷的
@@ -264,6 +288,33 @@ class Engine:
         self._save_settings()
         if on:
             self._auto_check()
+
+    def _set_notify(self, on: bool) -> None:
+        self._settings["notify"] = on
+        self._save_settings()
+
+    # ---------- 抓完通知 ----------
+    def _watching(self) -> bool:
+        """使用者是不是正在看 MangaGet。沒有視窗的當然沒在看。"""
+        return False
+
+    def _on_all_ended(self, tasks: list) -> None:
+        """全部抓完了。等一下下再說：接著又排進來的話，等那些也抓完，一次講完。"""
+        self._done_tasks += [t for t in tasks if t not in self._done_tasks]
+        self._done_timer.start()
+
+    def _notify_done(self) -> None:
+        if self._closing or any(t._submitted for t in self.dl.tasks):       # 又在抓了，下次抓完會再來
+            return
+        tasks, self._done_tasks = self._done_tasks, []
+        text = done_text(tasks)
+        if text and self._settings.get("notify", True) and not self._watching():
+            if not notify.show(tr("抓完了"), text, self._show_me):
+                self._log(tr("沒辦法跳出通知：{text}", text=text))
+
+    def _notify_try(self) -> bool:
+        """設定頁的「試一下」。"""
+        return notify.show(tr("抓完了"), tr("抓完的時候，會像這樣告訴你"), self._show_me)
 
     def _set_theme(self, mode: str) -> None:
         self._settings["theme"] = mode

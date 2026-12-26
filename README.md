@@ -188,6 +188,7 @@ A smart AI is no use with a poor tool. MangaGet could already do all of this, an
 - **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf.
 - **New chapter alerts**: New chapters show up on the cover, and one click gets them all. If there are suspiciously many, it asks you first.
 - **Shows how long it will take**: A running download says about how many minutes are left, not counting chapters you already have.
+- **Tells you when it's done**: A notification pops up when all downloads have ended, and says if anything is incomplete. It works for downloads your AI started in the background, too.
 - **Tells you which site is fast**: MangaGet measures while it downloads and marks each site Fast, Average, or Slow. Sorting by speed is up to you.
 - **Survives a dropped connection**: Downloads wait while you're offline, then carry on from the same chapter.
 - **Finds its own problems**: **Health check** in **Settings** looks over your disk, connection, sites, and schedule in seconds.

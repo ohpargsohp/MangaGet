@@ -346,6 +346,7 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
 | `core/spawn.py` | 打開另一個 MangaGet，不跟著自己一起結束。一鍵更新也用它。Windows 靠脫離 job，Linux 和 Mac 靠自成一個 session（v39） |
 | `core/ai_port.py` | 視窗和無頭版這一端的門：只開在 `127.0.0.1`，port 和通關碼寫在 `.ai.json`，每次打開都換 |
 | `core/ai_desk.py` | 權限三段、申請與逾時、紀錄（`ai_log.json`）、復原 |
+| `core/notify.py` | 右下角的通知（v42）。無頭版也要用，所以直接叫 Windows，不用 `QSystemTrayIcon` |
 | `core/ai_apps.py` | 改 Claude Desktop、Antigravity、ChatGPT 的設定檔 |
 | `engine/ai_tools.py` | 每個工具真正做的事：查看、下載、任務、書架 |
 | `engine/ai_manage.py` | 工具的後半：核對、換網站、整批重掃、CBZ、刪檔案、設定、管理網站 |
@@ -362,6 +363,11 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
   - 答案是 AI 程式轉回來的，MangaGet 沒辦法確認真的是人按的，所以 `WINDOW_ONLY`（刪除檔案、管理網站）一律只在自己的視窗問。
   - 答案要帶一次性的通關碼（`Request.key`），而且工具和參數要跟當初問的一樣。通關碼只給傳話的那一端和 AI 程式，**不能出現在給 AI 看的文字裡**。
   - 只有送出、而且 `allow` 是 `true` 才算允許。關掉問題不算不要，改成跳視窗。
+- **抓完了 AI 不會知道（v42）**：工具回答完就結束了，MangaGet 沒辦法在對話裡主動開口。所以做兩件事：
+  - `next` 告訴 AI 怎麼做（`_ai_wait_or_leave()`）：剩不到 `ALMOST` 秒就帶 `wait` 等到完，還久就跟使用者說大約幾點。AI 不一定照做。
+  - 全部抓完時由 MangaGet 自己通知使用者（`Engine._on_all_ended()`）。等 `NOTIFY_WAIT` 沒有再排進來才跳，免得一直跳。
+  - MCP 有「任務」擴充可以把久的工作丟到背後，先不做：2026-12 查到的是只有 Claude Code 和部分雲端連接器支援，寫在 `claude_desktop_config.json` 的不行。
+  - 通知有沒有真的出現，不能只看 `Shell_NotifyIcon` 回傳成功。用 `EnumWindows` 和 UI Automation 都找不到通知視窗，要用 `FindWindowEx` 一個一個找 `Windows.UI.Core.CoreWindow`，標題是「新通知」。
 - **會改東西的一律走 `desk.act()`**：先組好要做的事（一個函式），再問准不准；准了才執行，回傳（結果, 復原）。確認視窗上寫的，就是會做的那一件。本來就要人看過才算數的（例如突然多出來的話），改用 `desk.confirm()`：設成直接做也一定問。
 - **上限算一小時加起來的（v40 起）**：`act()` 的 `size` 是話數，跟使用者設的上限比；`many` 是部數，跟「不限」無關，超過就問，而且只在自己的視窗問。以前只看單次，實測分批就躲得掉。
   - 數字從 `ai_log.json` 的 `permit` 和 `n` 算（`AiDesk.alone()`），無頭版關掉重開也躲不掉。使用者按過允許的那一筆沒有 `n`，算到那裡就停。

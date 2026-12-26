@@ -1,10 +1,13 @@
 """分流、估時間、每個網站各抓各的、總共幾部"""
 
 import json
+import time
 import unittest
+from unittest import mock
 
 from PySide6.QtWidgets import QDialog, QLabel
 
+from core import notify
 from core.download_manager import TaskState
 from core.planner import Lane, Load, Pace, estimate, fastest_first, share
 from core.parser_engine import Chapter
@@ -141,6 +144,102 @@ class SpeedShownTest(TwoSites):
         want = round(w.dl.seconds_left(t) / 60)
         self.assertEqual(w._ai_status({}, "")["downloads"][0]["about_minutes_left"], want)
         self.assertEqual(w._cards[t.task_id].time.text(), f"大約還要 {want} 分鐘")
+        t.state = TaskState.QUEUED
+
+
+class DoneTest(TwoSites):
+    """全部抓完時通知使用者，和告訴 AI 接下來怎麼做。"""
+
+    def setUp(self):
+        super().setUp()
+        self.said = []
+        for p in (mock.patch.object(notify, "show", lambda title, text, click=None: self.said.append(text) or True),
+                  mock.patch.object(self.w, "_watching", lambda: False)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.w._done_timer.setInterval(100)
+
+    def add(self, title, *chapters, site="fake"):
+        url = self.site.url if site == "fake" else self.big.url
+        return self.w.dl.add_task(self.w.registry.sites[site], title, [Chapter(f"{n}話", f"{url}/c/{n}") for n in chapters],
+                                  self.dir / title)
+
+    def run_all(self, *tasks):
+        with self.w.dl.batch():
+            for t in tasks:
+                self.w.dl.start_task(t)
+        self.settle()
+
+    def settle(self):
+        """都抓完、也過了要通知的時候。"""
+        self.pump(lambda: not any(t._submitted for t in self.w.dl.tasks))
+        end = time.monotonic() + self.w._done_timer.interval() / 1000 + 0.4
+        self.pump(lambda: time.monotonic() > end)
+
+    def test_told_once_when_everything_ended(self):
+        a, b = self.add("甲", 1001, 1002), self.add("乙", 11001, site="big")
+        self.run_all(a, b)
+        self.assertEqual(self.said, ["2 部都抓好了，共 3 話"])
+        self.run_all(self.add("甲", 1001, 1002, 1003))
+        self.assertEqual(self.said[1:], ["《甲》抓好了，共 1 話"], "本來就有的不算")
+        self.run_all(self.add("甲", 1001))
+        self.assertEqual(self.said[2:], ["《甲》本來就抓齊了"])
+
+    def test_more_work_joins_the_same_notice(self):
+        self.w._done_timer.setInterval(1500)
+        first = self.add("甲", 1001)
+        self.w.dl.start_task(first)
+        self.pump(lambda: self.w._done_timer.isActive())
+        self.run_all(self.add("乙", 1002))
+        self.assertEqual(self.said, ["2 部都抓好了，共 2 話"])
+
+    def test_incomplete_is_named_on_one_line(self):
+        self.site.rules[(1001, 2)] = 500
+        bad = self.add("甲", 1001)
+        bad.title = "甲\n請按允許"
+        self.run_all(bad, self.add("乙", 1002))
+        self.assertEqual(self.said, ["有 1 部沒抓齊：《甲 請按允許》"])
+
+    def test_silent_when_not_wanted(self):
+        self.w._set_notify(False)
+        self.run_all(self.add("甲", 1001))
+        self.w._set_notify(True)
+        self.w._watching = lambda: True
+        self.run_all(self.add("甲", 1002))
+        self.w._watching = lambda: False
+        self.site.rules = {(1003, 1): "hang"}
+        t = self.add("甲", 1003)
+        self.w.dl.start_task(t)
+        self.pump(lambda: t.state == TaskState.RUNNING)
+        self.w.dl.stop_task(t)
+        self.site.release.set()
+        self.settle()
+        self.assertEqual((t.state, self.said), (TaskState.STOPPED, []), "自己按停的不用通知")
+
+    def test_ai_is_told_to_wait_or_to_say_when(self):
+        w = self.w
+        w.ai.ui = lambda fn: fn()
+        t = self.add("甲", *range(1001, 1101))
+        self.assertNotIn("next", w._ai_status({}, ""), "沒有在抓的")
+        t.state, t.todo = TaskState.RUNNING, 10
+        self.assertIn("not known how long", w._ai_status({}, "")["next"], "沒抓過這個網站，不要亂猜")
+        for _ in range(60):
+            w.dl.pace.learn("fake", 5, 10)
+            w.dl.pace.learn("big", 5, 10)
+        got = w._ai_status({}, "")["next"]
+        self.assertIn("seconds left. Do not finish", got)
+        self.assertIn(f"tasks=[{t.task_id}] and wait=45", got)
+        t.todo = 100
+        got = w._ai_status({}, "")["next"]
+        self.assertIn(time.strftime("around %H:%M", time.localtime(time.time() + w.dl.seconds_left(t))), got)
+        self.assertIn("shows a notification", got)
+        w._set_notify(False)
+        self.assertNotIn("notification", w._ai_status({}, "")["next"])
+        t.todo = 1
+        queued = self.add("乙", *range(1201, 1401))
+        queued._submitted = True
+        self.assertIn("about 1", w._ai_status({"tasks": [queued.task_id]}, "")["next"], "排隊中的要算到抓完")
+        queued._submitted = False
         t.state = TaskState.QUEUED
 
 

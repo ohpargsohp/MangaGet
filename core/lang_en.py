@@ -1034,6 +1034,23 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "重試 {n} 次": ("{n} retry", "{n} retries"),
     "整站暫停 {n} 秒": "site paused for {n} s",
     "不到 1 分鐘": "Under a minute",
+
+    # ---------- v42：抓完通知 ----------
+    "《{title}》抓好了，共 {n} 話": ("{title} is ready: {n} chapter", "{title} is ready: {n} chapters"),
+    "《{title}》本來就抓齊了": "{title} was already complete",
+    "{m} 部都抓好了，共 {n} 話": "{m} manga are ready: {n} chapters",
+    "{m} 部本來就抓齊了": "{m} manga were already complete",
+    "抓完了": "Downloads done",
+    "有 {n} 部沒抓齊：{names}": ("{n} manga is incomplete: {names}", "{n} manga are incomplete: {names}"),
+    "沒辦法跳出通知：{text}": "Couldn't show a notification: {text}",
+    "抓完通知我": "Tell me when it's done",
+    "全部抓完時，在畫面右下角跳出來。正在看 MangaGet 的時候不會跳。":
+        "Shows a notification at the bottom right when all downloads have ended. Not while you're looking at MangaGet.",
+    "試一下": "Try it",
+    "抓完的時候，會像這樣告訴你": "This is how you'll know when downloads are done",
+    "送出去了。沒看到的話，看看 Windows 的「專注輔助」或通知是不是關掉了":
+        "Sent. If you didn't see it, check whether Focus Assist is on or notifications are turned off in Windows",
+    "這台電腦沒辦法跳出通知": "This computer can't show notifications",
     "大約還要 {n} 分鐘": "About {n} min left",
     "大約還要 {h} 小時 {n} 分": "About {h} h {n} min left",
 }

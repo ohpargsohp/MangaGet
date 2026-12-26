@@ -509,6 +509,7 @@ class AiManage:
             out = {"settings": {
                        "download_order": "oldest_first" if s.get("oldest_first", True) else "newest_first",
                        "check_bookmarks_automatically": bool(s.get("auto_check", True)), "check_for_new_version": bool(s.get("version_check", True)),
+                       "notify_when_all_done": bool(s.get("notify", True)),
                        "theme": s.get("theme", "system"), "downloads_at_once": self.dl.total, "download_folder": str(self.download_root),
                        "cbz_folder": str(self._cbz_root() or ""), "convert_automatically": bool(s.get("cbz_auto"))},
                    "limits": {"downloads_at_once": [0, MAX_TOTAL], **{k: [low, high] for k, (_f, low, high) in _SPEED.items()}},
@@ -551,7 +552,8 @@ class AiManage:
         def onoff(v) -> str:
             return tr(_ONOFF[bool(v)])
         for key, what, name, put in (("check_bookmarks_automatically", "自動檢查書籤更新", "auto_check", self._set_auto_check),
-                                     ("check_for_new_version", "自動檢查 MangaGet 新版", "version_check", self._set_version_check)):
+                                     ("check_for_new_version", "自動檢查 MangaGet 新版", "version_check", self._set_version_check),
+                                     ("notify_when_all_done", "抓完通知我", "notify", self._set_notify)):
             if isinstance(args.get(key), bool):
                 add(what, bool(s.get(name, True)), args[key], put, onoff)
         if args.get("download_order") in ("oldest_first", "newest_first"):

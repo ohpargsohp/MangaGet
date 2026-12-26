@@ -136,6 +136,16 @@ A notice appears at the top of the **Bookmarks** page. Click **Review**, then **
 
 **Get All New**, AI, and scheduled downloads never touch held chapters. Normal new chapters still download. If the site goes back to its old list, the notice disappears by itself.
 
+## A Notification When It's Done
+
+When all downloads have ended, a notification appears at the bottom right of your screen, with how many manga and chapters you got, or which manga are incomplete. Click it to open MangaGet.
+
+- **Only once**: It waits until everything has ended, rather than telling you about each manga.
+- **Not while you're looking**: It stays quiet when you're using the MangaGet window, and when you stopped the downloads yourself.
+- **Also without a window**: You're told about downloads that AI, commands, or a schedule started in the background, too.
+- **To turn it off**: Use **Tell me when it's done** in **Settings**. **Try it** next to it shows a sample.
+- **If you don't see it**: Check whether **Focus Assist** (**Do not disturb** on Windows 11) is on, or notifications are turned off in Windows.
+
 ## CBZ Files for Your Tablet
 
 CBZ is the format most comic readers open, one file per chapter. MangaGet saves an **extra copy**. Your images are never changed or recompressed, but the copy does take up space.
@@ -185,6 +195,7 @@ MangaGet doesn't have to be open:
 
 - **With no window open**: MangaGet works in the background when the AI needs it, without popping up, and ends by itself after 10 minutes with nothing to do. Downloads keep going after you close the AI app.
 - **To see how it's going**: Open MangaGet, or ask the AI to open it for you. Running downloads carry on in the window, and finished chapters aren't downloaded again. Things the AI did before that can't be undone with **Undo**, though.
+- **You're told when it's done**: An AI app can't speak up while you're away, so MangaGet shows a notification at the bottom right of your screen. If less than two minutes are left, the AI stays until it's done and tells you how it went. If it takes longer, the AI tells you about when to expect it.
 - **When you close the window**: Downloads stop. Nothing continues behind your back. Open it again, or ask the AI to resume, and it picks up where it left off.
 
 ### What It Can Do

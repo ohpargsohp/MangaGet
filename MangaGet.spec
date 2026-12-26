@@ -57,6 +57,7 @@ core_imports = [
     "core.mcp",
     "core.minijs",
     "core.moving",
+    "core.notify",
     "core.one_copy",
     "core.packed",
     "core.parser_engine",
