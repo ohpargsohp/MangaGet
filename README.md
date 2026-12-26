@@ -1,5 +1,7 @@
 # MangaGet
 
+*Vibe coded. Vibe used. Human approved.*
+
 **A manga downloader for Windows that AI can operate directly.**
 
 Search, download, fill in missing chapters, and follow new ones on DM5, 8comic, Mangabz, and CopyManga. Use it yourself, or hand it to Claude, Antigravity, or another AI app that supports MCP.

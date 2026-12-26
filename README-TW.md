@@ -1,5 +1,7 @@
 # MangaGet
 
+*Vibe coded. Vibe used. Human approved.*
+
 **Windows 漫畫下載器，可由 AI 直接操作。**
 
 支援 DM5、8comic、Mangabz、拷貝漫畫，涵蓋搜尋、下載、補缺與新話追蹤。可自行操作，也可交給 Claude、Antigravity 等支援 MCP 的 AI 程式。
