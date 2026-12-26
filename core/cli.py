@@ -116,7 +116,7 @@ def _wait(ask: Ask, tool: str, args: dict, got: dict) -> dict:
             here = {t["task"] for t in s.get("downloads", ()) if t["state"] in ("running", "waiting")}
             return None if here else {"finished": s.get("finished", []), "not_finished": s.get("downloads", [])}
         return got | _until(look, 0.2)
-    if tool == "check_new" and got.get("status") in ("started", "already_checking"):
+    if tool == "check_new" and got.get("status") in ("started", "already_checking", "just_checked"):
         _until(lambda: None if ask("get_status").get("checking_bookmarks") else {})
         return ask("list_shelf", show="new", limit=200)
     if tool == "verify_chapters" and args.get("action") == "start" and got.get("status") in ("done", "already_checking"):

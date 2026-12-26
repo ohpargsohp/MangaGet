@@ -393,6 +393,8 @@ class Engine:
         rec = next((r for r in self.bookmarks.all() if r.get("url") == url), None)
         if rec is None:                             # 檢查途中被移除了
             return
+        with self._ai_lock:
+            self._ai_read.pop(("manga", url), None)     # 這次問到的比較新，AI 剛才看的不能再用
         if chapters is None:
             self.updates.fail(url, reason)
             self._log(tr("《{title}》檢查更新失敗: {reason}", title=rec.get("title", ""), reason=reason))

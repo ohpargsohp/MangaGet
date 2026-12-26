@@ -91,7 +91,9 @@ class AiPort(QObject):
         try:
             self._http = _Http(("127.0.0.1", 0), self._handler(token))
             tmp = self.file.with_name(self.file.name + ".tmp")
-            tmp.write_text(json.dumps({"port": self._http.server_port, "token": token}), encoding="ascii")
+            tmp.unlink(missing_ok=True)
+            with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="ascii") as f:   # 同一台 Linux 的別人不能看
+                json.dump({"port": self._http.server_port, "token": token}, f)
             os.replace(tmp, self.file)
         except OSError as exc:
             self.log(tr("[警告] AI 連線打不開: {reason}", reason=exc))

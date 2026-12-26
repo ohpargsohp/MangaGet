@@ -71,6 +71,7 @@ def try_it() -> None:
         print("打開檢查：正常")
         # 沒有視窗的那一條路：指令 → 無頭版 → 回答
         (copy / "settings.json").write_text(json.dumps({"language": "zh", "auto_check": False, "ai": {"on": True}}), encoding="utf-8")
+        (copy / "ai_allow.json").unlink(missing_ok=True)    # 不然會當成有人在外面打開 AI 的開關，不理它
         r = subprocess.run([str(copy / "mangaget-cli.exe"), "settings", "--json"], capture_output=True, text=True, timeout=90)
         if r.returncode or "dm5" not in r.stdout:
             raise SystemExit(f"指令版有問題，結束碼 {r.returncode}\n{r.stdout}\n{r.stderr}\n" + log.read_text(encoding="utf-8"))

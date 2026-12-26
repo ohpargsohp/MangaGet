@@ -69,6 +69,14 @@ class VerifyCase(ManageCase):
         self.assertNotIn("error", got)
         return got["result"]
 
+    def yes(self, name, **args):
+        """一定會問的，按允許。"""
+        got = self.ok(name, **args)
+        self.assertEqual(got["status"], "waiting_for_user")
+        r = self.w.desk.requests[got["request"]]
+        self.w.desk.decide(r, True)
+        return r.answer()
+
     def do(self, *permits):
         for p in permits:
             self.w._set_level(p, "do")
@@ -212,7 +220,7 @@ class ManageTest(VerifyCase):
         self.w._ai_save(big=0)
         self.assertEqual(self.ok("use_other_site", id=self.url(1), source=self.url(2), chapters=["2"])["status"], "nothing_to_do")
         self.site.rules = {(2005, 1): "hang"}
-        self.ok("use_other_site", id=self.url(1), source=self.url(2), chapters=["5"])
+        self.yes("use_other_site", id=self.url(1), source=self.url(2), chapters=["5"])       # 名稱不一樣，設成不限也要問
         self.pump(lambda: (2005, 1) in self.site.hits)
         self.site.release.set()
         self.finish()
@@ -228,7 +236,7 @@ class ManageTest(VerifyCase):
         self.w.dl.set_total(1)
         self.site.rules = {(1, 1): "hang"}
         with mock.patch.object(self.w.dl, "start_task"):
-            self.ok("use_other_site", id=self.url(1), source=self.url(2), chapters=["missing"])
+            self.yes("use_other_site", id=self.url(1), source=self.url(2), chapters=["missing"])
         self.assertTrue((self.comic / "第3話").is_dir())
         self.w.desk.undo(self.w.desk.rows()[0])
         self.assertEqual([p.name for p in self.comic.iterdir()], ["第1話"])
@@ -239,7 +247,7 @@ class ManageTest(VerifyCase):
         self.download(1, "第1話", "第2話")
         self.do("source")
         self.w._ai_save(big=0)
-        r = self.ok("use_other_site", id=self.url(1), source=self.url(2))
+        r = self.yes("use_other_site", id=self.url(1), source=self.url(2))
         self.assertEqual((r["now_from"], [s["url"] for s in self.w.shelf.all()]), ("別站", [self.url(2)]))
         self.pump(lambda: not self.w.still_busy())
         self.assertEqual(self.ok("get_manga", id=self.url(2))["downloaded"], 2, "已經有的不會重抓")
@@ -251,7 +259,7 @@ class ManageTest(VerifyCase):
         self.download(1, "第1話", "第2話")
         self.assertIn("No folder", self.ask("convert_cbz", action="convert", ids=[self.url(1)])["error"])
         self.do("settings")
-        self.ok("change_settings", cbz_folder=str(self.dir / "cbz"))
+        self.yes("change_settings", cbz_folder=str(self.dir / "cbz"))
         self.assertEqual(self.ok("convert_cbz", action="convert", ids=[self.url(1)])["chapters"], 2)
         self.pump(lambda: self.w.maker.left() == 0 and self.w.maker.made == 2)
         self.assertEqual(self.ok("get_status")["cbz"], {"waiting": 0, "converted": 2})
@@ -282,7 +290,8 @@ class ManageTest(VerifyCase):
             w.shelf.add({"title": f"部{n}", "url": "", "path": str(self.dir / "Comic" / f"部{n}"), "time": "2026"})
         ids = [record_id(r) for r in w.shelf.all() if r["title"].startswith("部")]
         self.assertEqual(self.ok("delete_files", ids=ids)["status"], "waiting_for_user")
-        self.assertEqual(self.ok("delete_files", ids=ids[:5])["status"], "done")
+        self.assertEqual(self.ok("delete_files", ids=ids[:4])["status"], "done")
+        self.assertEqual(self.ok("delete_files", ids=ids[4:])["status"], "waiting_for_user", "分批也一樣")
 
         w.shelf.add({"title": "壞掉的紀錄", "url": "", "path": str(self.dir / "Comic"), "time": "2026"})   # 指到整個下載位置
         self.assertEqual(self.ok("delete_files", ids=["壞掉的紀錄"])["status"], "nothing_to_do")
@@ -306,7 +315,7 @@ class ManageTest(VerifyCase):
         w.desk.decide(w.desk.waiting()[0], False)
         self.do("settings")
         before = self.ok("get_settings")
-        r = self.ok("change_settings", theme="dark", downloads_at_once=99, download_order="newest_first", check_bookmarks_automatically=True,
+        r = self.yes("change_settings", theme="dark", downloads_at_once=99, download_order="newest_first", check_bookmarks_automatically=True,
                     download_folder=str(self.dir / "新的"), site_speed={"site": "fake", "images_at_once": 999, "rest_seconds": 5})
         self.assertEqual(len(r["changed"]), 6)
         now = self.ok("get_settings")
@@ -325,7 +334,7 @@ class ManageTest(VerifyCase):
     def test_failed_setting_changes_nothing(self):
         self.do("settings")
         (self.dir / "檔案").write_text("x")
-        got = self.ask("change_settings", theme="dark", download_folder=str(self.dir / "檔案"))
+        got = self.yes("change_settings", theme="dark", download_folder=str(self.dir / "檔案"))
         self.assertIn("error", got)
         self.assertEqual(self.ok("get_settings")["settings"]["theme"], "system", "一項不成就全部不改")
 

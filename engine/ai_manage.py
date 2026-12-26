@@ -8,7 +8,9 @@ AI 給的路徑，在使用者答應之前不碰硬碟：光是去看一個網�
 
 from __future__ import annotations
 
+import os
 import re
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -32,7 +34,9 @@ from engine.ai_tools import _texts, pick
 from engine.cbz_work import Comic
 from engine.rescan import SILENT, LinkThread
 
-MANY = 5                    # 一次刪超過幾部，設成「直接做」也先問
+SCANS = 30                  # 重掃來源，一小時加起來最多幾部不用問；書架比較大的，整個掃一次也不用問
+_OWN = ("_internal", "_update", "assets", "cache", "core", "docs", "engine", "gui", "licenses", "plugins", "sites", "tests", "tools", ".git")
+_SYSTEM = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/sbin", "/sys", "/usr", "/private/etc", "/System", "/Library", "/Applications")
 _KEY = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 _RESERVED = re.compile(r"(con|nul|aux|prn|com\d|lpt\d)")        # Windows 不能拿來當檔名的
 _SPEED = {"manga_at_once": ("comics", 1, MAX_COMICS), "images_at_once": ("images", 1, MAX_IMAGE_WORKERS),
@@ -309,15 +313,23 @@ class AiManage:
             raise ToolError("action must be one of: start, result, apply, stop")
         if action == "start":
             recs = self.ai.ui(lambda: self._ai_recs(args.get("ids")) if args.get("ids") else self.shelf.all())
-            if stop := self._ai_look(who, "重掃 {n} 部的來源", n=len(recs)):
+            if stop := self.ai.ui(lambda: self.desk.gate(who, "重掃 {n} 部的來源", n=len(recs))):
                 return stop
 
-            def start() -> dict:
+            def busy() -> dict | None:
                 if self.rescan is not None and (self.rescan.applying or self.rescan.scanning):
                     return {**self._ai_rescan_now(), "next": "One is already running. Use action=result, or stop it first."}
+                return None
+
+            def start() -> tuple:
+                if now := busy():
+                    return now, None
                 self._rescan_start(recs, "spread" if args.get("plan") == "balanced" else "best", args.get("include_slow") is True)
-                return {"status": "started", "manga": len(recs), "next": "It can take minutes. Use action=result to see how it goes."}
-            return self.ai.ui(start)
+                return {"status": "started", "manga": len(recs), "next": "It can take minutes. Use action=result to see how it goes."}, None
+            return self.ai.ui(lambda: busy() or self.desk.act(          # 每一部都要去問好幾個網站，掃太多次先問
+                "view", who, start, "重掃 {n} 部的來源", [r["title"] for r in recs], 0, len(recs), max(SCANS, len(self.shelf.all())), n=len(recs)))
+        if action == "stop" and (stop := self._ai_look(who, "停止重掃來源")):
+            return stop
         if action == "result":
             return self._ai_look(who, "看重掃的結果") or self.ai.ui(self._ai_rescan_now)
 
@@ -478,7 +490,7 @@ class AiManage:
                 return out | ({"not_deleted": stuck} if stuck else {}), None
             return self.desk.act("delete", who, run, "把 {n} 部的檔案丟到資源回收筒",
                                  lines + [tr("書架上另一筆《{title}》也用同一個資料夾", title=t) for t in shared],
-                                 float("inf") if len(have) > MANY else 0, n=len(have))
+                                 0, len(have), n=len(have))
         return self.ai.ui(go)
 
     # ---------- 設定 ----------
@@ -508,12 +520,23 @@ class AiManage:
             return out
         return self.ai.ui(look)
 
-    @staticmethod
-    def _ai_path(text) -> str:
+    def _ai_keep_out(self, path: Path) -> None:
+        """系統的資料夾，和 MangaGet 自己的程式，不能拿來放漫畫。只看字面，不碰硬碟。"""
+        def parts(p) -> tuple:
+            return Path(os.path.normcase(str(p))).parts
+        own = [self.base_dir / n for n in _OWN]
+        system = [v for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData") if (v := os.environ.get(k))] \
+            if sys.platform == "win32" else _SYSTEM
+        here = parts(path)
+        if here == parts(self.base_dir) or any(here[:len(p)] == p for p in map(parts, [*own, *system])):
+            raise ToolError("That folder belongs to the system or to MangaGet itself. Choose another one.")
+
+    def _ai_path(self, text) -> str:
         """只看字面，不碰硬碟（見檔頭）。"""
         text = str(text or "").strip()
         if text.startswith(("\\\\", "//")) or not Path(text).is_absolute() or ".." in Path(text).parts:
             raise ToolError("Give a full path on a drive of this computer. The user can choose network folders in MangaGet.")
+        self._ai_keep_out(Path(text))
         return text
 
     def _ai_steps(self, args: dict) -> list[tuple]:
@@ -585,7 +608,11 @@ class AiManage:
                     raise
                 self._rebuild_settings()
                 return {"changed": [line for line, _d, _b in steps]}, undo
-            return self.desk.act("settings", who, run, "改 {n} 項設定", [line for line, _d, _b in steps], n=len(steps))
+            lines = [line for line, _d, _b in steps]
+            now = str(self.download_root), str(self._cbz_root() or "")
+            if any(k in args and self._ai_path(args[k]) != old for k, old in zip(("download_folder", "cbz_folder"), now)):
+                return self.desk.confirm("settings", who, run, "改 {n} 項設定", lines, True, n=len(steps))     # 會改檔案放哪裡，一定親眼看過
+            return self.desk.act("settings", who, run, "改 {n} 項設定", lines, n=len(steps))
         return self.ai.ui(go)
 
     def _ai_put_root(self, path: str) -> None:
@@ -600,8 +627,8 @@ class AiManage:
         self.maker.root = self._cbz_root()
         self._cbz_show()
 
-    @staticmethod
-    def _ai_folder(path: str) -> None:
+    def _ai_folder(self, path: str) -> None:
+        self._ai_keep_out(Path(path).resolve())         # 答應之後才碰硬碟：捷徑或短檔名可能繞到別的地方
         try:
             Path(path).mkdir(parents=True, exist_ok=True)
         except OSError as exc:

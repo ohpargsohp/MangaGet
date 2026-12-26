@@ -17,6 +17,7 @@ intros.json*
 .lock
 .ai.json*
 ai_log.json*
+ai_allow.json*
 ai_waiting.json*
 cbz.json*
 .headless

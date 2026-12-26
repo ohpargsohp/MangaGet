@@ -25,7 +25,7 @@ from . import VERSION, ai_apps, net
 from .cbz import has_disk
 
 FILES = ("settings.json", "shelf.json", "bookmarks.json", "history.json", "updates.json", "tasks.json", "intros.json", "cbz.json",
-         "ai_log.json")
+         "ai_log.json", "ai_allow.json")
 LITTLE, NONE = 5e9, 5e8         # 硬碟剩多少算快滿了、算沒空間了
 DAY = 86400
 CLI = "mangaget-cli"

@@ -5,6 +5,8 @@ ai_desk.py — AI 要做的事都先到這裡：准不准、要不要先問使�
 沒有任何 AI 工具會碰它，不然 AI 把自己的權限打開，其他開關就沒有意義了。
 
 先問我：AI 馬上拿到一個申請編號，不用乾等；使用者按了允許才真的去做。一次只准那一件，內容變了要重新申請。
+直接做也有底線，而且算的是一小時加起來的，分批做躲不掉：話數可以設不限；刪檔案、移出書架和書籤（MANY）不行。
+使用者按過一次允許就重新算。拒絕過的同一件事，NAG 秒內不能再問。
 在哪裡問：那個 AI 程式能當場問使用者的話，就在那邊問（core/mcp.py 轉過去），兩分鐘沒回答再跳視窗；不能的話直接跳視窗。
 AI 程式不是我們的，答案是它轉回來的，所以救不回來、影響最大的（WINDOW_ONLY）一律只在 MangaGet 的視窗問。
 答案要帶著一次性的通關碼（key），它只給 AI 程式，不會出現在給 AI 看的文字裡。
@@ -34,12 +36,19 @@ LEVELS = ("off", "ask", "do")
 # 有哪些權限，和還沒設過時的預設值。順序就是畫面上的順序。會換掉、刪掉東西，或改到設定的，預設先問
 PERMITS = {"view": "do", "download": "do", "tasks": "do", "shelf": "do", "cbz": "do",
            "source": "ask", "delete": "ask", "settings": "ask", "sites": "ask"}
-BIG = 200                   # 一次超過這麼多話，設成「直接做」也先問；0 是不限
+DAILY = ("view", "download", "tasks", "shelf", "cbz")       # 「日常的直接做」會打開的，不包括救不回來和會改到設定的
+BIG = 200                   # 一小時加起來超過這麼多話，設成「直接做」也先問；0 是不限
+MANY = 5                    # 刪檔案、移出書架和書籤，一小時加起來超過幾部一定問，設成不限也一樣
+HOUR = 3600.0
+NAG = 600.0                 # 使用者說不要的同一件事，幾秒內不能再問
+QUEUE = 20                  # 最多幾件同時等使用者決定
 WINDOW_ONLY = ("delete", "sites")       # 這些不在 AI 程式裡問
 CHAT_WAIT = 120.0           # 在 AI 程式裡問了，幾秒沒回答就也跳視窗；兩邊都能答，先答的算
 SHOW_LINES = 8              # 問的時候最多列幾個細項
 PATIENCE = 600.0            # 沒人理的申請，幾秒後當作不允許
-KEEP = 300                  # 紀錄最多留幾筆
+KEEP = 300                  # 「做過的事」最多留幾筆
+KEEP_LOOKS = 100            # 沒有真的動到東西的，另外算，才不會看幾百次就把做過的事擠掉
+LOOKS = ("seen", "off", "failed", "expired")
 HOLD = 86400                # 沒有視窗時記下來的申請，最多留幾秒
 WAITING = "ai_waiting.json"
 MERGE = 600                 # 幾秒內連續看同樣的東西，合成一筆
@@ -54,6 +63,21 @@ def one_line(value, most: int = 300):
         text = " ".join("".join(c if c.isprintable() else " " for c in value).split())
         return text if len(text) <= most else text[:most] + "…"
     return [one_line(v, most) for v in value] if isinstance(value, (list, tuple)) else value
+
+
+def rules(ai: dict) -> dict:
+    """settings.json 裡的 ai 實際上是什麼意思：沒設過的填預設值，看不懂的當成關閉。"""
+    ai = ai if isinstance(ai, dict) else {}
+    allow, big = ai.get("allow"), ai.get("big", BIG)
+    got = {p: allow.get(p, usual) if isinstance(allow, dict) else usual for p, usual in PERMITS.items()}
+    return {"on": ai.get("on") is True, "allow": {p: how if how in LEVELS else "off" for p, how in got.items()},
+            "big": big if isinstance(big, int) and not isinstance(big, bool) and big >= 0 else BIG, "chat": ai.get("chat") is not False}
+
+
+def stricter(a: dict, b: dict) -> dict:
+    """兩份 rules() 裡，每一項都取比較嚴的。"""
+    return {"on": a["on"] and b["on"], "allow": {p: min(a["allow"][p], b["allow"][p], key=LEVELS.index) for p in PERMITS},
+            "big": min(a["big"] or float("inf"), b["big"] or float("inf")) if a["big"] or b["big"] else 0, "chat": a["chat"] and b["chat"]}
 
 
 @dataclass
@@ -74,6 +98,7 @@ class Request:
     screen: bool = True         # 有沒有視窗可以按
     here: bool = False          # 正在 AI 程式裡問，還沒跳視窗
     key: str = ""               # 在 AI 程式裡回答時要帶的通關碼，用一次就沒了
+    same: tuple = ()            # 是不是同一件事，看這個
     _over: threading.Event = field(default_factory=threading.Event)
 
     def __post_init__(self) -> None:
@@ -125,6 +150,7 @@ class AiDesk(QObject):
         self._numbers = itertools.count(1)
         self.requests: dict[int, Request] = {}
         self._undo: dict[int, Callable[[], None]] = {}      # id(紀錄) → 復原；只在這次開著的時候有
+        self._no: dict[tuple, tuple[float, dict]] = {}      # 使用者說不要的：同一件事 → （什麼時候, 紀錄）
         self._met: set[str] = set()                         # 「查看」設成先問我時，這次開著已經准過的
         self._save = QTimer(self, singleShot=True, interval=1500)
         self._save.timeout.connect(self.save)
@@ -133,15 +159,22 @@ class AiDesk(QObject):
 
     # ---------- 權限 ----------
     def level(self, permit: str) -> str:
-        allow = self._settings().get("allow")
-        usual = PERMITS.get(permit, "off")
-        got = allow.get(permit, usual) if isinstance(allow, dict) else usual
-        return got if got in LEVELS else "off"              # 看不懂的當成關閉，不要當成准
+        return rules(self._settings())["allow"].get(permit, "off")
 
     @property
     def big(self) -> int:
-        n = self._settings().get("big", BIG)
-        return n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else BIG
+        return rules(self._settings())["big"]
+
+    def alone(self, permit: str) -> float:
+        """這一種事，AI 這一小時自己做了多少（話或部）。使用者按過允許就從那之後重新算。從紀錄算，重開也算得到。"""
+        total, now = 0, time.time()
+        for row in self._store.items:
+            if row.get("permit") != permit or row.get("state") != "done":
+                continue
+            if not 0 <= now - row.get("at", 0) < HOUR or "n" not in row:
+                break
+            total += row["n"]
+        return total
 
     def refuse(self, permit: str, who: str, text: str, /, **args) -> None:
         """關著就記下來並擋掉。"""
@@ -152,6 +185,13 @@ class AiDesk(QObject):
 
     def look(self, who: str, text: str, /, **args) -> dict | None:
         """查看類的工具先問這個。准了回 None；要先問使用者的話，回傳要給 AI 的話。一個 AI 程式問一次就好。"""
+        if stop := self.gate(who, text, **args):
+            return stop
+        self.note(who, text, args)
+        return None
+
+    def gate(self, who: str, text: str, /, **args) -> dict | None:
+        """跟 look 一樣，只是不記下來。"""
         self.refuse("view", who, text, **args)
         if self.level("view") == "ask" and who not in self._met:
             old = next((r for r in self.requests.values() if r.state == "waiting" and r.who == who and r.text == ASK_VIEW), None)
@@ -161,36 +201,59 @@ class AiDesk(QObject):
                     return {"next": "Allowed until MangaGet is closed. Call the tool again."}, None
                 old = self._ask(Request(who, ASK_VIEW, {}, [], allow), "view")
             return old.answer()
-        self.note(who, text, args)
         return None
 
-    def act(self, permit: str, who: str, run, text: str, lines=(), size: float = 0, /, **args) -> dict:
-        """會改東西的都走這裡。size 是幾話，太多的話即使設成直接做也先問（給無限大就是一定算太多）。"""
+    def act(self, permit: str, who: str, run, text: str, lines=(), size: float = 0, many: int = 0, limit: int = MANY, /, **args) -> dict:
+        """
+        會改東西的都走這裡。設成直接做時，這兩種還是會問，算的是一小時加起來的：
+          size 是幾話，超過使用者設的上限；給無限大就是一定問，設成不限也一樣
+          many 是幾部，超過 limit。這種跟「不限」無關，而且只在 MangaGet 的視窗問
+        """
         self.refuse(permit, who, text, **args)
         r = Request(who, text, args, list(lines), run)
-        if self.level(permit) == "ask" or (self.big and size > self.big):
-            return self._ask(r, permit).answer()
+        did = self.alone(permit)
+        heap = many > 0 and did + many > limit
+        big = size == float("inf") or (self.big > 0 and size > 0 and did + size > self.big)
+        ask = self.level(permit) == "ask" and not (permit == "view" and who in self._met)       # 查看一個 AI 問一次就好
+        if ask or big or heap:
+            why = tr("這一小時 AI 已經直接做了 {n}，加上這次太多了，所以先問你", n=f"{did:g}") if did and (heap or big) else ""
+            return self._ask(r, permit, heap and permit != "view", why).answer()
         r.row = self.note(who, text, args, "waiting")
+        r.row.update(permit=permit, n=many or size)
         self._do(r)
         if r.state == "failed":
             raise ToolError(r.result["error"])
         return r.answer()
 
-    def confirm(self, permit: str, who: str, run, text: str, lines=(), /, **args) -> dict:
-        """本來就是要人看過才算數的事：就算設成直接做，也一定問。"""
+    def confirm(self, permit: str, who: str, run, text: str, lines=(), window: bool = False, /, **args) -> dict:
+        """本來就是要人看過才算數的事：就算設成直接做，也一定問。window：只在 MangaGet 的視窗問。"""
         self.refuse(permit, who, text, **args)
-        return self._ask(Request(who, text, args, list(lines), run), permit).answer()
+        return self._ask(Request(who, text, args, list(lines), run), permit, window).answer()
 
     # ---------- 申請 ----------
-    def _ask(self, r: Request, permit: str) -> Request:
+    def _ask(self, r: Request, permit: str, window: bool = False, why: str = "") -> Request:
         call = self.context()
+        r.same = (permit, r.who if permit == "view" else "", r.text, repr(sorted(r.args.items())), tuple(r.lines))
+        if not (call and call.number):                      # 上一個程式沒問到、現在重新問的不算
+            if time.monotonic() - self._no.get(r.same, (-NAG, None))[0] < NAG:
+                raise ToolError("The user said no to exactly this a few minutes ago, so they were not asked again. Do not retry it. If they "
+                                "changed their mind, they can click the button next to it at the bottom of the AI page in MangaGet.")
+            old = next((x for x in self.waiting() if x.same == r.same), None)
+            if old is not None:
+                if old.here and call and call.chat:
+                    call.ask = old.question()
+                return old
+            if len(self.waiting()) >= QUEUE:
+                raise ToolError("Too many requests are already waiting for the user. Tell them to answer those first.")
+        r.lines = [why, *r.lines] if why else r.lines
         r.call, r.screen = (call.tool, call.args) if call else ("", {}), self.screen
         r.number = call.number if call and call.number else next(self._numbers)
-        if call and call.chat and permit not in WINDOW_ONLY and self.in_chat:
+        if call and call.chat and permit not in WINDOW_ONLY and not window and self.in_chat:
             r.here, r.key = True, f"{r.number}.{secrets.token_urlsafe(24)}"
             call.ask = r.question()
         self.requests[r.number] = r
         r.row = self.note(r.who, r.text, r.args, "waiting")
+        r.row["permit"] = permit
         if self.screen or r.here:
             self._clock.start()                             # 沒有視窗時不算時間：根本沒有人看得到
         if not r.here:
@@ -200,7 +263,7 @@ class AiDesk(QObject):
     @property
     def in_chat(self) -> bool:
         """使用者要不要在 AI 程式裡被問。"""
-        return self._settings().get("chat") is not False
+        return rules(self._settings())["chat"]
 
     def told(self, key: str, answer: str, tool: str, args: dict) -> dict:
         """AI 程式轉來使用者的回答："yes"、"no"，或 "later"（關掉、不支援）改跳視窗。其他的再問一次。"""
@@ -230,7 +293,18 @@ class AiDesk(QObject):
 
     def decide(self, r: Request, yes: bool) -> None:
         if r.state == "waiting":
+            if not yes:
+                self._no[r.same] = time.monotonic(), r.row
             self._do(r) if yes else self._over(r, "refused")
+
+    def can_ask_again(self, row: dict) -> bool:
+        """這一件剛被拒絕，AI 現在還不能再問。"""
+        return any(x is row and time.monotonic() - at < NAG for at, x in self._no.values())
+
+    def ask_again(self, row: dict) -> None:
+        """使用者改變主意了。"""
+        self._no = {k: v for k, v in self._no.items() if v[1] is not row}
+        self._touched()
 
     def _do(self, r: Request) -> None:
         try:
@@ -306,6 +380,17 @@ class AiDesk(QObject):
         """新的在前。"""
         return self._store.items
 
+    def recent(self, did: int, looks: int) -> list[dict]:
+        """給人看的：做過的事和看過的各取幾筆，照時間排。"""
+        left = {True: looks, False: did}
+        out = []
+        for row in self._store.items:
+            kind = row.get("state") in LOOKS
+            if left[kind] > 0:
+                left[kind] -= 1
+                out.append(row)
+        return out
+
     def note(self, who: str, text: str, args: dict, state: str = "seen") -> dict:
         args = {k: one_line(v) for k, v in args.items()}
         now, last = time.time(), self._store.items[0] if self._store.items else {}
@@ -316,9 +401,13 @@ class AiDesk(QObject):
             return last
         row = {"at": now, "who": who, "text": text, "args": args, "state": state}
         self._store.items.insert(0, row)
-        for old in self._store.items[KEEP:]:
-            self._undo.pop(id(old), None)
-        del self._store.items[KEEP:]
+        keep = self.recent(KEEP, KEEP_LOOKS)
+        if len(keep) < len(self._store.items):
+            here = {id(x) for x in keep}
+            for old in self._store.items:
+                if id(old) not in here:
+                    self._undo.pop(id(old), None)
+            self._store.items[:] = keep
         self._touched()
         return row
 

@@ -37,6 +37,7 @@ from .spawn import spawn
 OLD = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 NEW = ("2026-07-28",)
 META = "io.modelcontextprotocol/"
+ALLOW_FILE = "ai_allow.json"    # 使用者在畫面上決定的權限，見 engine/ai_tools.py 的 _ai_keep
 PORT_FILE = ".ai.json"          # 視窗寫的：在哪個 port、通關碼
 OPEN_WAIT = 30.0                # 叫起來最多等幾秒
 HEADLESS = "--headless"
@@ -50,6 +51,8 @@ BAD_JSON, BAD_REQUEST, NO_METHOD, BAD_PARAMS, BAD_VERSION = -32700, -32600, -326
 
 OFF = ("The user has not allowed AI and commands to use MangaGet. Ask them to open MangaGet, go to the AI page, and turn on "
        "\"讓 AI 使用 MangaGet\" (\"Let AI use MangaGet\"). Do not try to change the setting yourself.")
+OUTSIDE = ("The AI switch was turned on from outside MangaGet, so it does not count until the user confirms it. Ask them to open MangaGet "
+           "and answer the question there. Do not try to change any MangaGet files yourself.")
 SILENT = ("MangaGet did not answer. It may be showing a message that is waiting for the user, or be an older version. "
           "Ask the user to look at the MangaGet window, then try again.")
 
@@ -121,6 +124,8 @@ class Window:
         with self._opening:
             if self._post({"tool": ""}, 5) is not None:         # 別句話已經把它打開了
                 return
+            if self._read(ALLOW_FILE).get("on") is False:       # 開關是在外面打開的，無頭版不會理它，不用白等
+                raise Refused(OUTSIDE)
             if getattr(sys, "frozen", False):           # 指令版的 sys.executable 是它自己，所以要寫明
                 spawn(self.base / "MangaGet.exe", HEADLESS, leave_job=True, note=self.base / NOTE)
             else:

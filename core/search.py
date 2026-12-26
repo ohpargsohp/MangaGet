@@ -108,9 +108,10 @@ class _Bridge(QObject):
 
 
 class _Job(QRunnable):
-    def __init__(self, bridge: _Bridge, ticket: int, cfg: SiteConfig, text: str, gw: HttpGateway):
+    def __init__(self, bridge: _Bridge, ticket: int, cfg: SiteConfig, text: str, gw: HttpGateway, cancel: threading.Event, telling: threading.Lock):
         super().__init__()
         self.bridge, self.ticket, self.cfg, self.text, self.gw = bridge, ticket, cfg, text, gw
+        self.cancel, self.telling = cancel, telling
 
     def run(self) -> None:
         hits, reason = None, ""
@@ -124,10 +125,9 @@ class _Job(QRunnable):
             reason = str(exc)[:200] or type(exc).__name__
         finally:
             self.gw.close()
-        try:
-            self.bridge.done.emit(self.ticket, self.cfg.key, hits, reason)
-        except RuntimeError:                    # 視窗已關閉
-            pass
+        with self.telling:                      # 視窗關閉時 bridge 會被銷毀，剛好在這時候回報會閃退；stop() 之後就不再碰它
+            if not self.cancel.is_set():
+                self.bridge.done.emit(self.ticket, self.cfg.key, hits, reason)
 
 
 class Searcher(QObject):
@@ -143,7 +143,7 @@ class Searcher(QObject):
         self.errors: dict[str, str] = {}
         self._hits: dict[str, list[SearchHit]] = {}
         self._ticket = 0
-        self._cancel = threading.Event()
+        self._cancel, self._telling = threading.Event(), threading.Lock()
         self.pool = QThreadPool()
         self.pool.setMaxThreadCount(4)
         self._bridge = _Bridge(self)
@@ -157,13 +157,14 @@ class Searcher(QObject):
         self._cancel = threading.Event()
         for cfg in self.sites.values():
             gw = HttpGateway(self.policy, logger=self.log, cancel=self._cancel, gate=self.gate_of(cfg.key))
-            self.pool.start(_Job(self._bridge, self._ticket, cfg, self.text, gw))
+            self.pool.start(_Job(self._bridge, self._ticket, cfg, self.text, gw, self._cancel, self._telling))
         self.changed.emit()
 
     def stop(self) -> None:
         """不要這次的結果了；已經送出去的請求回來也不理它。"""
         self._ticket += 1
-        self._cancel.set()
+        with self._telling:
+            self._cancel.set()
         self.waiting = set()
 
     def _on_done(self, ticket: int, key: str, hits, reason: str) -> None:

@@ -1,6 +1,7 @@
 """重掃來源（v25）、抓全部新話（v24），和換網站視窗關掉後不留下東西。"""
 
 import sys
+import threading
 import unittest
 from unittest import mock
 
@@ -67,6 +68,18 @@ class LeftoverTest(BulkCase):
             self.w.search_covers.ready.emit("x")
             self.app.processEvents()
         self.assertEqual(errors, [])
+
+    def test_site_answers_just_as_the_dialog_closes(self):
+        """真的閃退過（很少見）：關掉視窗的那一瞬間，網站剛好回答。"""
+        from core.search import _Job
+        bridge, cancel, telling = mock.Mock(), threading.Event(), threading.Lock()
+        with mock.patch("core.search.ask_site", side_effect=lambda *_a: cancel.set() or []):
+            _Job(bridge, 1, mock.Mock(), "x", mock.Mock(gate=None), cancel, telling).run()
+        bridge.done.emit.assert_not_called()
+        cancel.clear()
+        with mock.patch("core.search.ask_site", return_value=[]):
+            _Job(bridge, 1, mock.Mock(), "x", mock.Mock(gate=None), cancel, telling).run()
+        bridge.done.emit.assert_called_once()
 
 
 class ScanTest(BulkCase):

@@ -277,13 +277,16 @@ class DeskTest(Case):
     def new(self):
         return AiDesk(self.dir / "log.json", lambda: self.ai)
 
-    def act(self, size=1, bad=None):
+    def act(self, size=1, bad=None, name="甲"):
         def run():
             if bad:
                 raise bad
             self.did.append("do")
             return {"n": 1}, lambda: self.did.append("undo")
-        return self.desk.act("download", "Claude", run, "下載《{title}》", ["第1話"], size, title="甲")
+        return self.desk.act("download", "Claude", run, "下載《{title}》", ["第1話"], size, title=name)
+
+    def heap(self, n, permit="delete", name="甲"):
+        return self.desk.act(permit, "Claude", lambda: (self.did.append(n) or {}, None), "刪《{title}》", [name], 0, n, title=name)
 
     def states(self):
         return [r["state"] for r in self.desk.rows()]
@@ -307,7 +310,7 @@ class DeskTest(Case):
         self.ai = {"allow": {"download": "ask"}}
         shown = []
         self.desk.asked.connect(shown.append)
-        a, b, c = self.act(), self.act(), self.act()
+        a, b, c = (self.act(name=n) for n in "甲乙丙")
         self.assertEqual((a["status"], self.did, len(shown)), ("waiting_for_user", [], 3))
         ra, rb, rc = (self.desk.requests[x["request"]] for x in (a, b, c))
         self.desk.decide(ra, True)
@@ -322,14 +325,14 @@ class DeskTest(Case):
         self.assertEqual((rc.answer()["status"], self.did), ("expired", ["do"]))
         self.assertFalse(self.desk._clock.isActive())
 
-    def ask_here(self, permit="download", chat=True, tool="download"):
+    def ask_here(self, permit="download", chat=True, tool="download", name="甲"):
         call = Call(tool, {"id": "a"}, chat=chat)
         self.desk.context = lambda: call
 
         def run():
             self.did.append("do")
             return {}, None
-        got = self.desk.act(permit, "Claude", run, "下載《{title}》", [f"第{i}話" for i in range(12)], title="甲")
+        got = self.desk.act(permit, "Claude", run, "下載《{title}》", [f"第{i}話" for i in range(12)], title=name)
         return call, self.desk.requests[got["request"]], got
 
     def test_asked_inside_the_ai_app(self):
@@ -357,7 +360,7 @@ class DeskTest(Case):
         self.desk.asked.connect(shown.append)
         _c, a, _g = self.ask_here()
         self.desk.told(a.key, "later", "download", {"id": "a"})
-        _c, b, _g = self.ask_here()
+        _c, b, _g = self.ask_here(name="乙")
         b.since -= ai_desk.CHAT_WAIT + 1
         self.desk._expire()
         self.assertEqual((shown, self.desk.to_show()), ([a, b], [a, b]))
@@ -369,17 +372,83 @@ class DeskTest(Case):
         for permit in ai_desk.PERMITS:
             call, r, _g = self.ask_here(permit)
             self.assertEqual((call.ask is None, r.key == ""), (permit in ("delete", "sites"),) * 2, permit)
-        self.assertIsNone(self.ask_here(chat=False)[0].ask)
+        self.assertIsNone(self.ask_here(chat=False, name="乙")[0].ask)
         self.ai["chat"] = False
-        self.assertIsNone(self.ask_here()[0].ask, "使用者可以關掉")
+        self.assertIsNone(self.ask_here(name="丙")[0].ask, "使用者可以關掉")
 
     def test_too_many(self):
         self.assertEqual(self.act(size=200)["status"], "done")
         self.assertEqual(self.act(size=201)["status"], "waiting_for_user")
         self.ai = {"big": 0}
         self.assertEqual(self.act(size=99999)["status"], "done")
+        self.assertEqual(self.act(size=float("inf"), name="乙")["status"], "waiting_for_user", "名稱對不上的，設成不限也要問")
         self.ai = {"big": -3}
         self.assertEqual(self.act(size=201)["status"], "waiting_for_user")
+
+    def test_small_pieces_add_up(self):
+        """真的試過：上限 10 話，一次 30 話會問，分 4 次各 10 話一次都沒問。"""
+        self.ai = {"big": 10}
+        self.assertEqual([self.act(size=4, name=n)["status"] for n in "甲乙"], ["done"] * 2)
+        r = self.desk.requests[self.act(size=4, name="丙")["request"]]
+        self.assertIn("8", r.lines[0], "要說為什麼問")
+        self.desk.save()
+        self.desk = self.new()
+        self.assertEqual(self.desk.alone("download"), 8, "關掉重開也躲不掉")
+        self.assertEqual(self.act(size=4, name="丁")["status"], "waiting_for_user")
+        self.desk.decide(next(iter(self.desk.requests.values())), True)
+        self.assertEqual(self.act(size=4, name="戊")["status"], "done", "使用者看過了，重新算")
+        for row in self.desk.rows():
+            row["at"] -= ai_desk.HOUR
+        self.assertEqual(self.desk.alone("download"), 0)
+
+    def test_deleting_many_always_asks(self):
+        self.ai = {"allow": dict.fromkeys(ai_desk.PERMITS, "do"), "big": 0}
+        self.assertEqual(self.heap(3)["status"], "done")
+        self.desk.context = lambda: call
+        call = Call("delete_files", {}, chat=True)
+        for permit, n in (("delete", 3), ("shelf", 6)):
+            got = self.heap(n, permit)
+            self.assertEqual((got["status"], call.ask), ("waiting_for_user", None), "設成不限也要問，而且只在自己的視窗問")
+        self.assertEqual(self.did, [3])
+
+    def test_no_means_no(self):
+        self.ai = {"allow": {"download": "ask"}}
+        a = self.act()["request"]
+        self.assertEqual(self.act()["request"], a, "同一件事不要排兩次")
+        r = self.desk.requests[a]
+        self.desk.decide(r, False)
+        with self.assertRaises(ToolError):
+            self.act()
+        self.assertEqual(self.act(name="乙")["status"], "waiting_for_user", "別的事可以")
+        self.assertTrue(self.desk.can_ask_again(r.row))
+        self.desk.ask_again(r.row)
+        self.assertEqual(self.act()["status"], "waiting_for_user", "使用者改變主意")
+        for n in range(ai_desk.QUEUE - 2):
+            self.act(name=str(n))
+        with self.assertRaises(ToolError):
+            self.act(name="再一件")
+        self.assertEqual(len(self.desk.waiting()), ai_desk.QUEUE)
+
+    def test_looking_does_not_push_out_what_was_done(self):
+        self.act()
+        self.ai = {"allow": {"cbz": "off"}}
+        for n in range(ai_desk.KEEP_LOOKS + 50):
+            self.desk.look("Claude", "搜尋「{text}」", text=str(n))
+            with self.assertRaises(ToolError):
+                self.desk.refuse("cbz", "Claude", "轉 CBZ")
+        done = [r for r in self.desk.rows() if r["state"] == "done"]
+        self.assertEqual((len(done), len(self.desk.rows())), (1, ai_desk.KEEP_LOOKS + 1))
+        self.assertTrue(self.desk.can_undo(done[0]))
+        self.assertIn(done[0], self.desk.recent(5, 5))
+
+    def test_rules(self):
+        rules, stricter = ai_desk.rules, ai_desk.stricter
+        self.assertEqual(rules({}), rules({"allow": 5, "big": "x"}))
+        loose = rules({"on": True, "allow": dict.fromkeys(ai_desk.PERMITS, "do"), "big": 0})
+        tight = rules({"on": True, "allow": {"delete": "off"}, "chat": False})
+        self.assertEqual(stricter(loose, tight), stricter(tight, loose))
+        self.assertEqual(stricter(loose, tight), tight)
+        self.assertEqual(stricter(loose, loose), loose)
 
     def test_failing(self):
         for bad in (ToolError("正在下載"), OSError("硬碟滿了")):
@@ -419,10 +488,10 @@ class DeskTest(Case):
         self.assertEqual(self.states(), ["waiting"], "還在等的不能清掉")
         self.desk.close()
         self.assertEqual(self.states(), ["expired"])
-        self.ai = {}
+        self.ai = {"big": 0}
         for _ in range(ai_desk.KEEP + 5):
             self.act()
-        self.assertEqual((len(self.desk.rows()), len(self.desk._undo)), (ai_desk.KEEP, ai_desk.KEEP))
+        self.assertEqual((self.states().count("done"), len(self.desk._undo)), (ai_desk.KEEP, ai_desk.KEEP))
 
 
 class AppsTest(Case):
@@ -595,6 +664,7 @@ class ToolTest(_Window):
         self.shelf(w, 3, path=str(self.dir / "x"))
         self.assertIn("Several", self.ask(w, "get_manga", id="漫畫")["error"])
         self.site.down = True
+        w._ai_read.clear()
         self.assertIn("error", self.ask(w, "get_manga", id=rec["url"]))
 
     def test_busy_site_is_left_alone(self):
@@ -614,6 +684,8 @@ class ToolTest(_Window):
             r = self.ask(w, "search_manga", text=" 龍珠 ")["result"]
             self.assertEqual([(m["title"], m.get("on_shelf", False)) for m in r["results"]], [("龙珠", True), ("龙珠超", False)])
             ask.side_effect = OSError("斷線")
+            self.assertEqual(self.ask(w, "search_manga", text="龍珠")["result"], r, "剛搜尋過的不用再問")
+            w._ai_read.clear()
             r = self.ask(w, "search_manga", text="龍珠")["result"]
             self.assertEqual((r["found"], r["sites_that_failed"]), (0, {"假站": "斷線"}))
         self.assertIn("error", self.ask(w, "search_manga", text="  "))
@@ -719,6 +791,7 @@ class ToolTest(_Window):
         self.pump(lambda: w._checker is None)
         self.assertEqual([b["title"] for b in w.bookmarks.all()], ["漫畫1"])
         self.site.comics[1] = 4
+        w.updates._books[one]["checked"] -= 600
         self.assertEqual(self.ok(w, "check_new")["status"], "started")
         self.pump(lambda: w._checker is None)
         self.assertEqual(self.ok(w, "list_shelf", show="new")["manga"][0]["new_chapters"], {"count": 2, "numbers": "3-4"})
@@ -756,10 +829,13 @@ class ToolTest(_Window):
         self.shelf(w, title="<b>粗</b>")
         self.ok(w, "list_shelf")
         w._go(5)
-        w._ai_allow_all()
-        self.assertEqual((w.desk.big, [b.isChecked() for b in w.big_box.buttons]), (0, [False, False, False, True]))
+        w._ai_allow_daily()
+        self.assertEqual({p for p in ai_desk.PERMITS if w.desk.level(p) == "do"}, set(ai_desk.DAILY), "刪檔案那幾種不會跟著打開")
+        self.assertEqual((w.desk.big, [b.isChecked() for b in w.big_box.buttons]), (200, [False, True, False, False]), "上限不動")
+        w._set_level("cbz", "off")
+        w._ai_allow_daily()
         w.toast.btn.click()
-        self.assertEqual(w.desk.big, 200)
+        self.assertEqual(w.desk.level("cbz"), "off", "按錯可以復原")
         with mock.patch("gui.ai_page.ai_apps.find", return_value=[ai_apps.App("antigravity", "Antigravity", self.dir / "c" / "mcp.json")]):
             w._set_ai(False)
             w._ai_connect(ai_apps.find()[0], True)
@@ -775,8 +851,128 @@ class ToolTest(_Window):
         self.assertEqual(w.desk.rows(), [])
 
 
+class GuardTest(ToolTest):
+    """v40：實際試出來的漏洞，都要擋住。"""
+
+    def waiting(self, w, name, **args):
+        got = self.ask(w, name, **args)
+        self.assertEqual(got.get("result", got).get("status"), "waiting_for_user", got)
+        return w.desk.requests[got["result"]["request"]]
+
+    def test_shelf_cannot_be_emptied_in_pieces(self):
+        w = self.on()
+        for n in range(1, 10):
+            self.shelf(w, n, f"漫{n}")
+        self.assertEqual(self.ask(w, "edit_shelf", action="remove", ids=["漫1", "漫2", "漫3"])["result"]["status"], "done")
+        r = self.waiting(w, "edit_shelf", action="remove", ids=["漫4", "漫5", "漫6"])
+        self.assertEqual((len(w.shelf.all()), r.here), (6, False))
+        self.waiting(w, "edit_shelf", action="remove", ids=[f"漫{n}" for n in range(4, 10)])
+
+    def test_folders(self):
+        w = self.on()
+        w._set_level("settings", "do")
+        for bad in (self.dir, self.dir / "sites", self.dir / "Core" if sys.platform == "win32" else self.dir / "core",
+                    "C:\\Windows\\Temp" if sys.platform == "win32" else "/etc/x"):
+            self.assertIn("belongs to", self.ask(w, "change_settings", download_folder=str(bad)).get("error", ""), bad)
+        new = self.dir / "新位置"
+        r = self.waiting(w, "change_settings", download_folder=str(new), theme="dark")
+        self.assertFalse(r.here or new.exists(), "設成直接做也要在視窗問，答應之前不碰硬碟")
+        w.desk.decide(r, True)
+        self.assertEqual((w.download_root, r.state), (new, "done"))
+        self.assertEqual(self.ask(w, "change_settings", theme="light")["result"]["status"], "done", "其他設定照舊")
+
+    def test_sites_are_not_asked_again_and_again(self):
+        w = self.on()
+        rec = self.shelf(w)
+        self.site.comics = {1: 5}
+        w.bookmarks.add(rec)
+        before = self.site.requests
+        for _ in range(5):
+            self.assertEqual(self.ask(w, "get_manga", id=rec["url"])["result"]["chapters_on_site"], 5)
+        self.assertEqual(self.site.requests - before, 1)
+        self.site.comics = {1: 7}
+        w.dl.set_total(1)
+        with mock.patch.object(w.dl, "start_task"):
+            self.assertEqual(self.ask(w, "download", id=rec["url"], chapters=["latest 2"])["result"]["queued"]["numbers"], "6-7", "下載不能用舊的")
+        self.assertEqual(self.ask(w, "check_new")["result"]["status"], "started")
+        self.pump(lambda: w._checker is None)
+        self.assertEqual(self.ask(w, "check_new")["result"]["status"], "just_checked")
+        w.updates.fail(rec["url"], "HTTP 503")
+        self.assertEqual(self.ask(w, "check_new")["result"]["status"], "started", "剛才失敗的可以馬上再試")
+        self.pump(lambda: w._checker is None)
+
+    def test_rescans_add_up(self):
+        w = self.on()
+        for n in (1, 2):
+            self.shelf(w, n, f"漫{n}")
+        w._set_level("view", "off")
+        self.assertIn("turned this off", self.ask(w, "rescan_sources", action="stop")["error"])
+        w._set_level("view", "do")
+        with mock.patch.object(w, "_rescan_start") as start, mock.patch("engine.ai_manage.SCANS", 3):
+            self.assertEqual(self.ask(w, "rescan_sources", action="start")["result"]["status"], "started")
+            r = self.waiting(w, "rescan_sources", action="start")
+            self.assertEqual(start.call_count, 1)
+            w.desk.decide(r, True)
+            self.assertEqual((start.call_count, r.answer()["status"]), (2, "started"))
+
+    @unittest.skipIf(sys.platform == "win32", "Windows 沒有這種權限，資料夾本來就是各人的")
+    def test_key_is_private(self):
+        self.on()
+        self.assertEqual((self.dir / ".ai.json").stat().st_mode & 0o777, 0o600)
+
+    def outside(self, **more):
+        w = self.on()
+        w.close()
+        f = self.dir / "settings.json"
+        data = json.loads(f.read_text("utf-8"))
+        data["ai"] |= more
+        f.write_text(json.dumps(data), "utf-8")
+        w = self.open()
+        self.addCleanup(w.close)
+        w._ai_ask_outside()
+        return w
+
+    def test_changed_outside(self):
+        w = self.outside(allow={"delete": "do"}, big=0)
+        self.assertEqual((w.desk.level("delete"), w.desk.big), ("ask", 200), "還沒回答，照比較嚴的")
+        box, back, _mine = w.outside_box
+        self.assertIn("刪除檔案：先問我 → 直接做", box.text())
+        self.assertIs(box.escapeButton(), back)
+        back.click()
+        self.assertEqual((w.desk.level("delete"), w.desk.big, w._ai_held), ("ask", 200, None))
+        w.close()
+        again = self.open()
+        self.addCleanup(again.close)
+        self.assertIsNone(again._ai_held, "回答過就不再問")
+
+    def test_switched_on_outside(self):
+        w = self.open()
+        w.close()
+        f = self.dir / "settings.json"
+        f.write_text(json.dumps(json.loads(f.read_text("utf-8")) | {"ai": {"on": True}}), "utf-8")
+        with mock.patch("core.mcp.spawn") as spawn, self.assertRaises(mcp.Refused) as no:
+            mcp.Window(self.dir).ask("get_status", {}, "test")
+        spawn.assert_not_called()
+        self.assertIn("outside", str(no.exception))
+        from engine.headless import Headless
+        h = Headless(self.dir)
+        self.assertFalse(h._ai_on())
+        h._shut_engine()
+
+    def test_changed_outside_by_the_user(self):
+        w = self.outside(allow={"delete": "do"})
+        w.outside_box[2].click()
+        self.assertEqual((w.desk.level("delete"), w._settings["ai"]["allow"]["delete"], w._ai_held), ("do", "do", None))
+
+    def test_stricter_outside_is_fine(self):
+        w = self.outside(allow={"download": "off"})
+        self.assertEqual((w._ai_held, w.desk.level("download")), (None, "off"))
+
+
 for _name in [n for n in dir(_Window) if n.startswith("test_") and n not in ToolTest.__dict__]:
     setattr(ToolTest, _name, None)          # 只借用準備動作，不重跑視窗的測試
+for _name in [n for n in dir(ToolTest) if n.startswith("test_") and n not in GuardTest.__dict__]:
+    setattr(GuardTest, _name, None)
 
 if __name__ == "__main__":
     unittest.main()

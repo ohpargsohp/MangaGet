@@ -5,15 +5,15 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWidget
 
 from core import ai_apps
-from core.ai_desk import BIG, PERMITS
+from core.ai_desk import BIG, DAILY, PERMITS, rules
 from core.i18n import language, tr
 from gui import lang
 from gui.widgets import ElidedLabel, Toggle, button, choices, label, put, scroll_area, set_look
 
-SHOWN = 60                  # 紀錄一次畫幾筆，太多會拖慢這一頁
+SHOWN = 45, 15              # 紀錄一次畫幾筆：做過的事、看過的。太多會拖慢這一頁
 STEPS = ((50, "50"), (200, "200"), (500, "500"), (0, "不限"))
 WHAT = {"view": ("查看", "搜尋、看書架和下載進度、檢查新話"),
         "download": ("下載", "加入下載、抓全部新話、核對頁數"),
@@ -159,7 +159,7 @@ class AiPage:
 
         self.app_rows = section("接上 AI 程式", "按一下就幫你把設定加好，原本的設定會先備份。接好後，把那個 AI 程式完全關掉再打開。")
         rows = section("AI 可以做什麼", "「先問我」會先問過你，你允許才做。只有你能改這裡，AI 改不了。",
-                       button("全部直接做", self._ai_allow_all, name="text"))
+                       button("日常的直接做", self._ai_allow_daily, name="text"))
         self.level_boxes = {}
         for permit in PERMITS:
             box = choices(LEVEL_WORDS, self.desk.level(permit), lambda how, p=permit: self._set_level(p, how))
@@ -168,10 +168,11 @@ class AiPage:
             rows.addWidget(_line())
         self.chat_toggle = Toggle(self.desk.in_chat, lambda on: self._ai_save(chat=on), "直接在 AI 程式裡問我")
         rows.addLayout(_row(label("直接在 AI 程式裡問我", "h2"), _wrap(label(
-            "支援的 AI 程式會當場問你，不支援的照樣跳出視窗。刪除檔案和管理網站一定跳視窗。", "muted")), self.chat_toggle))
+            "支援的 AI 程式會當場問你，不支援的照樣跳出視窗。刪除檔案、管理網站和改存放位置一定跳視窗。", "muted")), self.chat_toggle))
         rows.addWidget(_line())
         self.big_box = choices(STEPS, self.desk.big, self._set_big)
-        rows.addLayout(_row(label("一次超過幾話要先問", "h2"), _wrap(label("設成「直接做」時，太大量的還是會先問你。一次刪超過 5 部也會。", "muted")), self.big_box))
+        rows.addLayout(_row(label("一小時超過幾話要先問", "h2"), _wrap(label(
+            "設成「直接做」時，加起來太多還是會先問你。刪除檔案、移出書架或書籤超過 5 部，不管怎麼設都會問。", "muted")), self.big_box))
         self.ai_clear_btn = button("清空", self.desk.clear, name="text")
         self.log_rows = section("AI 做過什麼", "最近的在最上面。能復原的會有「復原」，關掉 MangaGet 之後就不能復原了。", self.ai_clear_btn)
         v.addStretch()
@@ -188,6 +189,7 @@ class AiPage:
     def _ai_save(self, **more) -> None:
         self._settings["ai"] = {**self._ai_settings(), **more}
         self._save_settings()
+        self._ai_keep()
 
     def _set_ai(self, on: bool) -> None:
         self._ai_save(on=on)
@@ -200,13 +202,47 @@ class AiPage:
     def _set_big(self, n: int) -> None:
         self._ai_save(big=n)
 
-    def _ai_allow_all(self) -> None:
-        before = {p: self.desk.level(p) for p in PERMITS}, self.desk.big
-        self._ai_put(dict.fromkeys(PERMITS, "do"), 0)
-        self.toast.say("上面這些，AI 現在都可以直接做，包括刪除檔案", lambda: self._ai_put(*before))
+    def _ai_allow_daily(self) -> None:
+        """刪除、換網站、改設定、管理網站不動，要的話自己一個一個開。"""
+        before = {p: self.desk.level(p) for p in PERMITS}
+        self._ai_put(before | dict.fromkeys(DAILY, "do"), self.desk.big)
+        self.toast.say("查看、下載、任務、書架和轉 CBZ，AI 現在都可以直接做", lambda: self._ai_put(before, self.desk.big))
 
-    def _ai_put(self, allow: dict, big: int) -> None:
-        self._ai_save(allow=allow, big=big)
+    def _ai_ask_outside(self) -> None:
+        """權限在 MangaGet 外面被放寬了：問是不是使用者改的。沒回答之前照比較嚴的來。"""
+        if self._ai_held is None:
+            return
+        now, was = rules(self._settings.get("ai")), self._ai_was
+        word = dict(LEVEL_WORDS)
+        one = lambda name, old, new: tr("{what}：{old} → {new}", what=tr(name), old=old, new=new)      # noqa: E731
+        lines = [one(WHAT[p][0], tr(word[was["allow"][p]]), tr(word[now["allow"][p]])) for p in PERMITS if was["allow"][p] != now["allow"][p]]
+        for key, name, show in (("on", "讓 AI 使用 MangaGet", lambda v: tr("開" if v else "關")), ("chat", "直接在 AI 程式裡問我", lambda v: tr("開" if v else "關")),
+                                ("big", "一小時超過幾話要先問", lambda v: str(v or tr("不限")))):
+            if was[key] != now[key]:
+                lines.append(one(name, show(was[key]), show(now[key])))
+        box = QMessageBox(QMessageBox.Warning, tr("AI 的權限被改過"), tr(
+            "不是在這個視窗改的：\n\n{what}\n\n是你改的嗎？如果不是，可能是哪個能動你檔案的程式或 AI 改的。", what="\n".join(lines)), parent=self)
+        back = box.addButton(tr("不是我，改回去"), QMessageBox.RejectRole)
+        mine = box.addButton(tr("是我改的"), QMessageBox.AcceptRole)
+        box.setDefaultButton(back)
+        box.setEscapeButton(back)
+        box.setAttribute(Qt.WA_DeleteOnClose)
+
+        def done() -> None:
+            if self._ai_held is None:               # 這段時間已經在 AI 頁重新決定過了
+                return
+            good = now if box.clickedButton() is mine else was
+            self._ai_held = None
+            self._ai_put(good["allow"], good["big"], on=good["on"], chat=good["chat"])
+            self.ai_toggle.setChecked(good["on"])
+            self.chat_toggle.setChecked(good["chat"])
+            self.ai.start() if good["on"] else self.ai.stop()
+        box.finished.connect(done)
+        self.outside_box = box, back, mine
+        box.open()
+
+    def _ai_put(self, allow: dict, big: int, **more) -> None:
+        self._ai_save(allow=allow, big=big, **more)
         for permit, box in self.level_boxes.items():
             box.buttons[[how for how, _w in LEVEL_WORDS].index(allow[permit])].setChecked(True)
         steps = [n for n, _w in STEPS]
@@ -266,8 +302,8 @@ class AiPage:
         QTimer.singleShot(0, self._ai_show_log)
 
     def _ai_show_log(self) -> None:
-        rows = self.desk.rows()[:SHOWN]
-        now = [(id(r), r.get("state"), r.get("times"), r.get("at"), self.desk.can_undo(r)) for r in rows] + [language()]
+        rows = self.desk.recent(*SHOWN)
+        now = [(id(r), r.get("state"), r.get("times"), r.get("at"), self.desk.can_undo(r), self.desk.can_ask_again(r)) for r in rows] + [language()]
         if now == self._ai_drawn or (self._ai_drawn is not None and hasattr(self, "nav") and self.pages.currentIndex() != 5):
             return
         self._ai_drawn = now
@@ -284,7 +320,8 @@ class AiPage:
             sub = _plain(QLabel(f"{at} · {r.get('who', '')} · {state}"))
             sub.setObjectName("muted")
             set_look(sub, "tone", tone)
-            btn = button("復原", lambda row=r: self.desk.undo(row), name="text") if self.desk.can_undo(r) else None
+            btn = button("復原", lambda row=r: self.desk.undo(row), name="text") if self.desk.can_undo(r) else \
+                button("可以再問", lambda row=r: self.desk.ask_again(row), name="text") if self.desk.can_ask_again(r) else None
             self.log_rows.addLayout(_row(what, sub, btn))
             if i < len(rows) - 1:
                 self.log_rows.addWidget(_line())

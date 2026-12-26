@@ -726,8 +726,16 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "AI 可以做什麼": "What AI may do",
     "「先問我」會先問過你，你允許才做。只有你能改這裡，AI 改不了。":
         "With Ask me, a window opens and nothing happens until you allow it. Only you can change this, not AI.",
-    "全部直接做": "Allow everything",
-    "上面這些，AI 現在都可以直接做，包括刪除檔案": "AI can now do all of these without asking, including deleting files",
+    "日常的直接做": "Allow everyday things",
+    "查看、下載、任務、書架和轉 CBZ，AI 現在都可以直接做": "AI can now look, download, and manage tasks, the shelf, and CBZ without asking",
+    "可以再問": "Allow asking",
+    "這一小時 AI 已經直接做了 {n}，加上這次太多了，所以先問你": "AI already did {n} by itself in the past hour. This would be too many, so it's asking you",
+    "停止重掃來源": "Stop rescanning sources",
+    "AI 的權限被改過": "AI permissions were changed",
+    "不是在這個視窗改的：\n\n{what}\n\n是你改的嗎？如果不是，可能是哪個能動你檔案的程式或 AI 改的。":
+        "They weren't changed in this window:\n\n{what}\n\nWas it you? If not, a program or AI that can edit your files may have done it.",
+    "不是我，改回去": "Not me, change it back",
+    "是我改的": "It was me",
     "不開放": "Off",
     "先問我": "Ask me",
     "直接做": "Allow",
@@ -738,9 +746,9 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "暫停、繼續、調順序、移除": "Pause, resume, reorder, remove",
     "書架與書籤": "Shelf and bookmarks",
     "加入、移除、追蹤。不會刪檔案": "Add, remove, follow. Never deletes files",
-    "一次超過幾話要先問": "Ask first above this many chapters",
-    "設成「直接做」時，太大量的還是會先問你。一次刪超過 5 部也會。":
-        "Very large requests still ask you, even when set to Allow. So does deleting more than 5 manga at once.",
+    "一小時超過幾話要先問": "Chapters an hour before it asks",
+    "設成「直接做」時，加起來太多還是會先問你。刪除檔案、移出書架或書籤超過 5 部，不管怎麼設都會問。":
+        "Even when set to Allow, it asks you once the total gets too high. Deleting files or removing more than 5 manga always asks.",
     "轉 CBZ": "Convert to CBZ",
     "開始、停止、切換自動轉": "Start, stop, turn automatic conversion on or off",
     "缺的話改從別的網站抓，一部或整批換過去": "Get missing chapters from another site, or move one or many manga there",
@@ -888,8 +896,8 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
 
     # 在 AI 程式裡問（v34）
     "直接在 AI 程式裡問我": "Ask me inside the AI app",
-    "支援的 AI 程式會當場問你，不支援的照樣跳出視窗。刪除檔案和管理網站一定跳視窗。":
-        "AI apps that support it ask you on the spot. Others still pop up a window here. Deleting files and managing sites always use the window.",
+    "支援的 AI 程式會當場問你，不支援的照樣跳出視窗。刪除檔案、管理網站和改存放位置一定跳視窗。":
+        "AI apps that support it ask you on the spot. Others still pop up a window here. Deleting files, managing sites, and changing folders always use the window.",
     "勾選再送出，MangaGet 才會做。": "MangaGet goes ahead only if you tick this and submit.",
 
     # ---------- v35：突然多出來的話 ----------

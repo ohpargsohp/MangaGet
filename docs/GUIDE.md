@@ -193,12 +193,17 @@ MangaGet doesn't have to be open:
 | **Allow** | It doesn't ask, but it is logged |
 
 - **When an AI app asks you**: Tick **Allow this once** and submit. Submitting without the tick counts as no. After two minutes with no answer, a window opens in MangaGet too. You can answer in either place, and the first answer counts.
-- **Deleting files and managing sites** are always asked in MangaGet's own window, never through the AI app.
+- **Deleting files, managing sites, and changing folders** are always asked in MangaGet's own window, never through the AI app. Changing folders asks even when Change settings is set to Allow. System folders and MangaGet's own program folders can't be chosen.
 - **To keep every question in MangaGet**: Turn off **Ask me inside the AI app**.
 - **When Look is set to Ask me**, each AI app asks once, until you close MangaGet.
 - **Chapters that were held back always ask before downloading**, even when Download is set to Allow.
-- **Very large downloads still ask**: The limit is 200 chapters. You can change it or turn it off. Deleting more than 5 manga at once also asks.
-- **Allow everything**: Sets everything to Allow, **including deleting files**, and removes the limits.
+- **Too much still asks**: Limits count **everything in the past hour**, so many small requests add up. Once you allow a request, the count starts over.
+  - Chapters: The limit is 200. You can change it or turn it off.
+  - Deleting files, or taking manga off the shelf or bookmarks: Above 5 manga it always asks, even with no chapter limit.
+  - Rescanning sources: Scanning the whole shelf a second time within an hour asks first, to go easy on the sites. (On a small shelf, it asks above 30 manga in total.)
+- **Allow everyday things**: Sets Look, Download, Manage downloads, Shelf and bookmarks, and Convert to CBZ to Allow. Change site, Delete files, Change settings, and Manage sites stay as they are. Turn those on one by one if you want them.
+- **No means no**: Once you turn something down, the AI can't ask for the same thing again for 10 minutes. If you change your mind, click **Allow asking** next to it in the log at the bottom of the page.
+- **It asks if permissions were changed from outside**: A program or AI that can edit files could change MangaGet's settings file directly. If permissions became looser, MangaGet asks whether it was you the next time it opens, and keeps to the stricter ones until you answer. This is a reminder, not a lock: if the record is changed too, MangaGet can't tell.
 - **Only you can change this page.** It only covers MangaGet, though. If an AI can already control your computer, for example by running commands, it can still touch your files another way, and MangaGet can't stop that.
 
 ### Using Commands
@@ -232,6 +237,8 @@ The computer has to be on and you have to be signed in (locked is fine). A small
 ### What AI Has Done
 
 The log is at the bottom of the same page: when, which AI, and what it did. **Undo** appears where it's possible, until you close MangaGet.
+
+It keeps the last 300 things the AI did, and separately the last 100 things it looked at, so a lot of looking never pushes out what was done.
 
 ## Troubleshooting
 
@@ -331,7 +338,7 @@ What's different from Windows:
 | **Settings, shelf, summaries, history, bookmarks, unfinished tasks** | JSON files next to the app |
 | **Cover cache and logs** | `cache/` and `*.log` next to the app |
 | **CBZ files** | The folder you choose on the CBZ page. What's converted is kept in `cbz.json` next to the app |
-| **What AI has done** | `ai_log.json` next to the app. Permissions are kept with the other settings |
+| **What AI has done** | `ai_log.json` next to the app. Permissions are kept with the other settings, with a copy in `ai_allow.json` to notice changes from outside |
 | **Downloaded images** | `Comic/` next to the app, or a folder you choose |
 
 To move to another computer, copy the whole MangaGet folder. If you save manga somewhere else, bring that folder too.

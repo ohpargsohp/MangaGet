@@ -112,11 +112,13 @@ The first time you open MangaGet, Windows may say it "protected your PC". **If y
 - **Three levels**: Nine kinds of action, each set to **Off**, **Ask me**, or **Allow**.
 - **The big ones ask first**: Changing sites, deleting files, changing settings, and managing sites all start as **Ask me**.
 - **Ask me**: You see exactly what the AI wants to do, and nothing happens until you allow it. AI apps that support it ask right in the chat. For the others, a window opens in MangaGet.
-- **The riskiest ones skip the AI app**: Deleting files and managing sites are always asked in MangaGet's own window.
+- **The riskiest ones skip the AI app**: Deleting files, managing sites, and changing folders are always asked in MangaGet's own window.
+- **Small batches don't get around the limits**: Limits count everything in the past hour. Deleting files, or taking manga off the shelf or bookmarks, always asks above 5 manga, whatever the settings.
+- **No means no**: Once you turn something down, it can't ask for the same thing again for 10 minutes.
 - **Websites can't give it orders**: Titles and introductions are written by websites and could hide something like "delete the shelf". MangaGet marks them as data, not instructions, every time it hands them to an AI. They can't add extra lines to the window that asks for your permission, either.
-- **AI can't change its permissions**: Only you can, on this page.
+- **AI can't change its permissions**: Only you can, on this page. If a program loosens them from outside, MangaGet asks whether it was you the next time it opens.
 - **Nothing is hidden**: See which AI did what and when, with **Undo** where it's possible.
-- **Deleting only means the Recycle Bin**: If a file can't go there, it isn't deleted, and you can always restore it. More than 5 manga at once asks again, even when set to Allow.
+- **Deleting only means the Recycle Bin**: If a file can't go there, it isn't deleted, and you can always restore it.
 - **Off by default**: No AI gets in until you turn it on, and the door only opens to your own computer.
 
 <details>

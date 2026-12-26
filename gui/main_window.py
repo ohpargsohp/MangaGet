@@ -18,6 +18,7 @@ from core import chapter_store, net, updater
 from core.chapter_store import safe_name
 from core.download_manager import TaskState
 from core.i18n import LANGUAGES, language, tr
+from core.mcp import ALLOW_FILE
 from core.parser_engine import reading_order, typo_urls
 from core.shelf import record_id
 from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
@@ -130,6 +131,8 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         self._check_timer.timeout.connect(self._auto_check)
         self._check_timer.timeout.connect(self._auto_check_version)
         self._check_timer.start(30 * 60 * 1000)
+        if not (self.base_dir / ALLOW_FILE).exists():
+            self._ai_keep()
         if self._ai_on():
             self.ai.start()
 
@@ -309,6 +312,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         if updater.home(self.base_dir).exists():
             QTimer.singleShot(12000, lambda: updater.clean_up(self.base_dir))
         self._carry_on()
+        self._ai_ask_outside()
 
     @staticmethod
     def _open_download_page() -> None:

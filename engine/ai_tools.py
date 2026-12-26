@@ -15,8 +15,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
-from core import chapter_store, net
-from core.ai_desk import AiDesk
+from core import chapter_store, net, safe_json
+from core.ai_desk import AiDesk, rules, stricter
 from core.ai_port import AiPort, ToolError
 from core.ai_tools import ASK_WAIT, SHELF_MAX
 from core.cbz import natural
@@ -27,10 +27,12 @@ from core.hanzi import fold
 from core.health import check
 from core.http_gateway import HttpGateway
 from core.i18n import tr
+from core.mcp import ALLOW_FILE
 from core.parser_engine import can_search, parse_chapter_list, reading_order, typo_urls
 from core.search import NOT_ALIKE, ask_site, is_searchable, rank
 from core.shelf import record_id
 
+FRESH = 180.0               # 幾秒內問過網站的，直接用上次的答案
 SOME = 40                   # 一份清單最多列幾個話名
 STATES = {TaskState.QUEUED: "waiting", TaskState.RUNNING: "running", TaskState.DONE: "done", TaskState.PARTIAL: "incomplete",
           TaskState.ERROR: "failed", TaskState.STOPPED: "stopped"}
@@ -104,6 +106,13 @@ def pick(chapters: list, wanted: list[str], done: set[str], odd: set[str]) -> tu
 class AiTools:
     def _setup_ai(self) -> None:
         self._check_step = (0, 0)
+        self._ai_read, self._ai_lock = {}, threading.Lock()         # 剛問過網站的，見 _ai_fresh
+        self._ai_held: dict | None = None
+        kept = safe_json.load(self.base_dir / ALLOW_FILE, dict, None) if (self.base_dir / ALLOW_FILE).exists() else {}
+        if kept:
+            now, was = rules(self._settings.get("ai")), rules(kept)
+            if (safe := stricter(now, was)) != now:         # 有人在外面放寬了：使用者說是他改的之前，照比較嚴的來
+                self._ai_held, self._ai_was = safe, was
         self.desk = AiDesk(self.base_dir / "ai_log.json", self._ai_settings, logger=self._log, parent=self)
         self.ai = AiPort(self.base_dir, {
             "list_shelf": self._ai_shelf, "get_manga": self._ai_manga, "search_manga": self._ai_search, "get_status": self._ai_status,
@@ -114,8 +123,34 @@ class AiTools:
         self.desk.context, self.ai.told = lambda: self.ai.current, self.desk.told
 
     def _ai_settings(self) -> dict:
-        ai = self._settings.get("ai")
+        ai = self._ai_held or self._settings.get("ai")
         return ai if isinstance(ai, dict) else {}
+
+    def _ai_keep(self) -> None:
+        """
+        使用者在畫面上決定的權限另外記一份。能改檔案的 AI 可以直接去改 settings.json，這樣下次打開才看得出來。
+        兩份都改就看不出來了：這是提醒，不是鎖。
+        """
+        self._ai_held = None
+        try:
+            safe_json.save(self.base_dir / ALLOW_FILE, rules(self._settings.get("ai")))
+        except OSError as exc:
+            self._log(tr("[警告] 寫入 {file} 失敗: {reason}", file=ALLOW_FILE, reason=exc))
+
+    def _ai_fresh(self, key: tuple, ask, good=bool, reuse: bool = True):
+        """
+        背景執行緒用。剛問過網站的直接用上次的答案，AI 連問十次也只敲一次門。
+        只有「看」可以這樣；要下載、要換網站的一定重新問（reuse=False），不然會漏掉剛出的話。
+        """
+        with self._ai_lock:
+            at, got = self._ai_read.get(key, (0.0, None))
+            if reuse and at and time.monotonic() - at < FRESH:
+                return got
+        got = ask()
+        if good(got):
+            with self._ai_lock:
+                self._ai_read = {k: v for k, v in self._ai_read.items() if time.monotonic() - v[0] < FRESH} | {key: (time.monotonic(), got)}
+        return got
 
     def _ai_on(self) -> bool:
         return self._ai_settings().get("on") is True
@@ -182,7 +217,7 @@ class AiTools:
         return rec
 
     # ---------- 一部漫畫 ----------
-    def _ai_open(self, rid: str, online: bool = True) -> tuple:
+    def _ai_open(self, rid: str, online: bool = True, reuse: bool = False) -> tuple:
         """背景執行緒用。回傳（記錄, 站台, 資料夾, 解析結果）；沒上架的會補上名稱。不連網時解析結果是 None。"""
         def look() -> tuple:
             rec = self._ai_find(rid)
@@ -191,12 +226,15 @@ class AiTools:
         rec, cfg, folder, gate = self.ai.ui(look)
         if not online or cfg is None:
             return rec, cfg, folder, None
-        gate.refuse_if_busy()
-        gw = HttpGateway(replace(self.gw.policy, timeout=15.0, max_retry=2), logger=self._log, gate=gate)
-        try:
-            result = parse_chapter_list(gw, cfg, rec["url"])
-        finally:
-            gw.close()
+
+        def ask():
+            gate.refuse_if_busy()
+            gw = HttpGateway(replace(self.gw.policy, timeout=15.0, max_retry=2), logger=self._log, gate=gate)
+            try:
+                return parse_chapter_list(gw, cfg, rec["url"])
+            finally:
+                gw.close()
+        result = self._ai_fresh(("manga", rec["url"]), ask, lambda r: bool(r.chapters), reuse)
         if not rec.get("title"):
             rec = self._new_record(result.comic_title or "untitled", rec["url"], cfg)
             folder = self.ai.ui(lambda: self._folder_of(rec))
@@ -212,7 +250,7 @@ class AiTools:
         name = self.ai.ui(lambda: self._ai_find(rid).get("title") or rid)
         if stop := self._ai_look(who, "看《{title}》", title=name[:100]):
             return stop
-        rec, cfg, folder, result = self._ai_open(rid, args.get("ask_site", True) is not False)
+        rec, cfg, folder, result = self._ai_open(rid, args.get("ask_site", True) is not False, reuse=True)
         title = rec.get("title", "")
         shelved, marked, checked = self.ai.ui(lambda: (
             self.shelf.get(record_id(rec)) is not None, self._bookmarked(rec.get("url", "")), self.updates.checked(rec.get("url", ""))))
@@ -267,13 +305,17 @@ class AiTools:
                 return ask_site(gw, cfg, text)
             finally:
                 gw.close()
-        hits, failed = {}, {}
-        with ThreadPoolExecutor(max(1, len(sites))) as pool:
-            for key, job in {k: pool.submit(ask, c) for k, c in sites.items()}.items():
-                try:
-                    hits[key] = job.result()
-                except Exception as exc:  # noqa: BLE001  一個網站失敗不影響其他的
-                    failed[sites[key].name] = str(exc)[:200]
+
+        def ask_all() -> tuple[dict, dict]:
+            hits, failed = {}, {}
+            with ThreadPoolExecutor(max(1, len(sites))) as pool:
+                for key, job in {k: pool.submit(ask, c) for k, c in sites.items()}.items():
+                    try:
+                        hits[key] = job.result()
+                    except Exception as exc:  # noqa: BLE001  一個網站失敗不影響其他的
+                        failed[sites[key].name] = str(exc)[:200]
+            return hits, failed
+        hits, failed = self._ai_fresh(("search", text, *sites), ask_all, lambda r: not r[1])
         found = rank(text, hits, sites)
         good = [f for f in found if f.level < NOT_ALIKE]
         rows = [_filled({"id": f.hit.url, "title": f.hit.title, "site": f.site.name, "info": f.hit.info,
@@ -335,6 +377,11 @@ class AiTools:
                 raise ToolError("None of these are bookmarked. Only bookmarked manga are checked for new chapters.")
             if self._checker is not None:
                 return {"status": "already_checking"}
+            due = [u for u in urls if self.updates.fails(u) or not 0 <= time.time() - self.updates.checked(u) < FRESH]
+            if not due:
+                return {"status": "just_checked", "manga": len(urls),
+                        "next": "All of these were checked in the last few minutes. See list_shelf with show=new."}
+            urls = due
             self._start_check(urls)
             return {"status": "started", "manga": len(urls)}
         return self.ai.ui(go)
@@ -539,7 +586,8 @@ class AiTools:
             def run() -> tuple:
                 back = self._ai_shelve(action, todo, lists)
                 return {"manga": [r["title"] for r in todo], **_filled({"failed": failed})}, back
-            return self.desk.act("shelf", who, run, words[action], [r["title"] for r in todo], n=len(todo))
+            return self.desk.act("shelf", who, run, words[action], [r["title"] for r in todo], 0,
+                                 0 if on else len(todo), n=len(todo))
         return self.ai.ui(go)
 
     def _ai_shelve(self, action: str, recs: list[dict], lists: dict):
