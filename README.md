@@ -4,7 +4,7 @@
 
 **A manga downloader for Windows that AI can operate directly.**
 
-Search, download, fill in missing chapters, and follow new ones on DM5, 8comic, Mangabz, CopyManga, and Manhuagui. Use it yourself, or hand it to Claude, Antigravity, or another AI app that supports MCP.
+Search, download, fill in missing chapters, and follow new ones on DM5, 8comic, Mangabz, CopyManga, Manhuagui, and GoDa. Use it yourself, or hand it to Claude, Antigravity, or another AI app that supports MCP.
 
 **The app is available in English. The manga is in Chinese.**
 
@@ -18,7 +18,7 @@ Free, with no ads and no sign-up. Unzip it and run.
 | :--- | :--- |
 | **AI control** | Built-in MCP with 22 tools. Connects in one click, with no API key |
 | **Permissions** | Nine kinds of action, each set to Off, Ask me, or Allow, with a log |
-| **Five-site search** | Searches five sites at once in both Chinese scripts, and prefers one with the latest chapters |
+| **Six-site search** | Searches six sites at once in both Chinese scripts, and prefers one with the latest chapters |
 | **Complete downloads** | Checks every page, fetches only what's missing, and resumes when your connection returns |
 | **Source switching** | Moves one manga or the whole shelf to another site without downloading finished chapters again |
 | **New chapter tracking** | Checks your bookmarks automatically, and asks first when the number of new chapters looks wrong |
@@ -133,7 +133,7 @@ This covers only what goes through MangaGet. An AI that can control your whole c
 | :--- | :--- | :--- |
 | `list_shelf` | See the shelf: chapters downloaded, new ones, and gaps | Look |
 | `get_manga` | See one manga: chapters on the site and what's missing | Look |
-| `search_manga` | Search five sites at once, in both Chinese scripts | Look |
+| `search_manga` | Search six sites at once, in both Chinese scripts | Look |
 | `get_status` | See progress, about how many minutes are left, which chapters failed and why, busy sites, and how fast each site is | Look |
 | `check_new` | Check bookmarks for new chapters | Look |
 | `review_new` | See, download, or skip extra chapters that were held back | Look; downloading always asks you; skipping needs Shelf and bookmarks |
@@ -203,9 +203,10 @@ If the window is open, the window does the work. If not, it happens in the backg
 | [8comic 無限動漫](https://www.8comic.com/) | Traditional | Manga in the VIP section is not available |
 | [Mangabz](https://mangabz.com/) | Traditional | |
 | [CopyManga 拷貝漫畫](https://www.2026copy.com/) | Mixed | Slower, because the site asks for at least 10 seconds between chapters |
-| [Manhuagui 漫畫櫃](https://www.manhuagui.com/) | Mixed | A backup, last in the default order. It also asks for 10 seconds between pages, and blocks IP addresses that go too fast |
+| [Manhuagui 漫畫櫃](https://www.manhuagui.com/) | Mixed | A backup, near the end of the default order. It also asks for 10 seconds between pages, and blocks IP addresses that go too fast |
+| [GoDa G站漫畫](https://godamh.com/) | Mixed | A backup, last in the default order. Some manga are behind the other sites, and some images carry a banner the site adds |
 
-All five were tested with real downloads in December 2026. If a site changes its pages, downloads from it may stop working until MangaGet is updated.
+All six were tested with real downloads in December 2026. If a site changes its pages, downloads from it may stop working until MangaGet is updated.
 
 ---
 

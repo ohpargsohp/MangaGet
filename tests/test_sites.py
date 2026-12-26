@@ -1,5 +1,6 @@
-"""Mangabz、拷貝漫畫、漫畫櫃，和漫畫說明。網頁內容是照實站的結構縮短的，不連真的網站。"""
+"""Mangabz、拷貝漫畫、漫畫櫃、GoDa，和漫畫說明。網頁內容是照實站的結構縮短的，不連真的網站。"""
 
+import base64
 import json
 import re
 import textwrap
@@ -20,7 +21,7 @@ from core.lzstring import decompress
 from core.parser_engine import About, pick_intro
 from core.site_registry import SiteConfig, SiteRegistry
 from gui.intro import IntroDialog, tip
-from plugins import copymanga, dm5, mangabz, manhuagui
+from plugins import copymanga, dm5, goda, mangabz, manhuagui
 
 del SearchCase
 
@@ -283,6 +284,81 @@ class ManhuaguiTest(unittest.TestCase):
         self.assertEqual(manhuagui.comic_of(gw, self.CFG, "https://m.manhuagui.com/comic/7/4.html"), self.PAGE)
         for other in (self.PAGE, "https://a.com/comic/7/4.html", "https://www.2026copy.com/comic/x"):
             self.assertEqual(manhuagui.comic_of(gw, self.CFG, other), "")
+        self.assertEqual(gw.asked, [], "不用連網")
+
+
+def shuffle(data) -> str:
+    """只給測試用：把假清單打亂成 GoDa 的樣子（decode 反過來做）。"""
+    text = base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=").translate(str.maketrans(goda._NORMAL, goda._SHUFFLED))
+    text = "".join(text[i:i + 7][::-1] if i // 7 % 2 else text[i:i + 7] for i in range(0, len(text), 7))
+    third = len(text) // 3
+    first = (len(text) - third) // 2
+    return "J7r" + text[third:third + first] + "kD" + text[third + first:] + "W4s" + text[:third] + "nQ"
+
+
+class GodaTest(unittest.TestCase):
+    CFG = SiteRegistry(ROOT / "sites")
+    CFG.load()
+    CFG = CFG.sites["goda"]
+    PAGE = "https://godamh.com/manga/bleach-a"
+    COMIC = """<main><img class="object-cover" src="https://c/7.webp"><h1> 死神 &amp;amp; 她 <span>連載中</span></h1><p class="line-clamp-4">死神漫画 ，黑崎一护，高中生。</p>
+        <div id="mangachapters" data-mid="7"></div><div id="chaplistlast" data-mid="7" data-cid="92"></div></main>"""
+    LIST = {"code": 200, "data": {"id": "7", "chapters": [{"id": "91", "attributes": {"title": "第1话", "slug": "0"}},
+                                                          {"id": "92", "attributes": {"title": "第2话  ", "slug": "7-1"}}]}}
+
+    def images(self, line="3", text=None) -> dict:
+        files = [{"url": "/x/2.webp", "order": 2}, {"url": "/x/1.webp", "order": 1}]
+        return {"data": {"info": {"images": {"line": line, "images": shuffle(files) if text is None else text}}}}
+
+    def test_comic(self):
+        gw = FakeWeb(**{"/manga/get": self.LIST, "/manga/bleach-a": self.COMIC})
+        r = goda.list_chapters(gw, self.CFG, "https://m.g-mh.org/manga/bleach-a/7-1")
+        self.assertEqual((r.comic_title, [(c.title, c.url) for c in r.chapters]), ("死神 & 她", [
+            ("第2话", f"{self.PAGE}/7-1#7/92"), ("第1话", f"{self.PAGE}/0#7/91")]))
+        self.assertEqual(r.about, About("黑崎一护，高中生。", "https://c/7.webp"))
+        self.assertEqual([(u, k) for u, k, _ in gw.asked], [
+            (self.PAGE, "page"), ("https://v2.apikk.top/api/v2/manga/get?mid=7&mode=all&last=92", "part")], "帶著最新一話的編號，才不會拿到舊的快取")
+
+    def test_images(self):
+        for line, host in (("2", "c-nd2-1"), ("3", "c-nd3-1"), (None, "c-nd3-1")):
+            gw = FakeWeb(getinfo=self.images(line))
+            got = goda.resolve(gw, self.CFG, f"{self.PAGE}/7-1#7/92")
+            self.assertEqual((list(got), got.expected), ([f"https://{host}.6wm.top/x/{n}.webp" for n in (1, 2)], 2), line)
+            self.assertEqual([(u, k) for u, k, _ in gw.asked], [("https://v2.apikk.top/api/v2/chapter/getinfo?m=7&c=92", "page")], "一話只問一次")
+
+    def test_pasted_chapter_url(self):
+        gw = FakeWeb(**{"getinfo": self.images(), "/7-1": '<div id="chapterContent" data-ms="7" data-cs="92"></div>'})
+        self.assertEqual(len(goda.resolve(gw, self.CFG, f"{self.PAGE}/7-1")), 2)
+        self.assertEqual([k for _, k, _ in gw.asked], ["page", "part"])
+
+    def test_changed_page_gives_nothing_instead_of_garbage(self):
+        good = shuffle([{"url": "/x/1.webp", "order": 1}])
+        for text in ("", "J7rkDW4snQ", good[:-1], "X" + good[1:], good[:8] + "!" + good[9:], good.replace("kD", "kE", 1)):
+            got = goda.resolve(FakeWeb(getinfo=self.images(text=text)), self.CFG, f"{self.PAGE}/7-1#7/92")
+            self.assertEqual((list(got), got.expected), ([], None), text)
+        for page in ("", "<html>改版了</html>"):
+            gw = FakeWeb(**{"/manga/bleach-a": page})
+            self.assertEqual(goda.list_chapters(gw, self.CFG, self.PAGE).chapters, [])
+            self.assertEqual(list(goda.resolve(gw, self.CFG, f"{self.PAGE}/7-1")), [])
+        for n in range(1, 40):
+            self.assertEqual(goda.decode(shuffle(["a" * n])), ["a" * n], "每種長度都要對")
+
+    def test_search(self):
+        page = """<p>總數: 2</p><div class="cardlist"><div class="pb-2"><a href="/manga/bleach-a"><img src="https://c/7.webp"><h3>死神</h3></a></div>
+            <div class="pb-2"><a href="/manga/b"><h3>無關</h3></a></div><a href="/manga-genre/jp">日漫</a></div>"""
+        self.assertEqual([(h.title, h.url, h.cover, h.sure) for h in goda.parse_search(page, "死神", "https://h")], [
+            ("死神", "https://h/manga/bleach-a", "https://c/7.webp", True), ("無關", "https://h/manga/b", "", False)])
+        self.assertEqual(goda.parse_search(page.replace("總數: 2", "總數: 0"), "死神", "https://h"), [], "找不到時給的是推薦，不是結果")
+        with self.assertRaises(OSError):
+            goda.parse_search("<html>改版了</html>", "x", "https://h")
+
+    def test_settings(self):
+        self.assertIsNone(self.CFG.page_interval, "網站沒有規定，不要說是它規定的")
+        self.assertEqual(SiteSpeed().changed(self.CFG.speed), SiteSpeed(images=2, checks=1, check_rest=2))
+        gw = FakeWeb()
+        self.assertEqual(goda.comic_of(gw, self.CFG, "https://m.g-mh.org/manga/bleach-a/7-1#7/92"), self.PAGE)
+        for other in (self.PAGE, "https://a.com/manga/x/1", "https://www.dm5.com/m1/"):
+            self.assertEqual(goda.comic_of(gw, self.CFG, other), "")
         self.assertEqual(gw.asked, [], "不用連網")
 
 

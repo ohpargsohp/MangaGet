@@ -83,7 +83,7 @@ Linux 上沒有螢幕的話，前面加 `QT_QPA_PLATFORM=offscreen`。不需要�
 | `tests/test_bulk.py` | 掃描一個網站、幫不知道網站的找、抓全部新話 |
 | `tests/test_sources.py` | 兩個網站時怎麼選、同時抓、重掃來源、排隊中的跟著換、改名升級 |
 | `tests/test_planner.py` | 分流、估時間、各抓各的、總共幾部 |
-| `tests/test_sites.py` | Mangabz、拷貝漫畫、漫畫櫃、每頁間隔、漫畫說明 |
+| `tests/test_sites.py` | Mangabz、拷貝漫畫、漫畫櫃、GoDa、每頁間隔、漫畫說明 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
 | `tests/test_docs.py` | 給 AI 看的 `AGENTS.md`、`llms.txt`，裡面提到的檔案、指令、連結是不是真的 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
@@ -510,12 +510,26 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 
 ## 漫畫櫃（v44 起）
 
-- **當備援**：`DEFAULT_ORDER` 排最後；有 `page_interval`，重掃來源時只問別的網站都沒有的。
+- **當備援**：`DEFAULT_ORDER` 排在後面；有 `page_interval`，重掃來源時只問別的網站都沒有的。
 - `robots.txt` 規定 `Crawl-delay: 10`，抓太快會封 IP。yaml 的 `speed: {images: 2}` 是這個網站的預設速度，`SiteSpeed.changed()` 套用；使用者在設定改過的優先。
 - 圖片清單直接在章節頁，是 packer 打包的 JS，字典那一段又用 LZString 壓縮。`core/lzstring.py` 是純 Python，只有解壓。圖片網址有期限（`e`）和簽章（`m`），照網頁給的帶上去，不要存起來重用。
 - 搜尋只認得簡體，plugin 先用 `simplified()` 轉好。
 - 話多的時候每 90 話一段，段落舊到新、段落裡新到舊，要把段落倒過來。
 - 頁面有 `__VIEWSTATE` 的是網站沒有直接公開的漫畫，不繞過。
+
+## GoDa（v45 起）
+
+- **當備援**：`DEFAULT_ORDER` 排最後。有些漫畫停更很久（《坂本 DAYS》停在 2024 年 8 月的 106 話），`choose()` 會自己避開。
+- **章節清單有 30 天的快取**：直接問會少掉最近的話。漫畫頁的 `#chaplistlast` 有最新一話的編號，帶在網址後面（`&last=`），有新話時才會重拿，沒有時照用快取，不增加網站負擔。
+- **圖片主機每一話不一樣**：看清單的 `line`，2 是 `c-nd2`，其他是 `c-nd3`，跟網站自己的 JS 一樣。
+- 圖片清單是打亂過的文字，`decode()` 照網站的 `chapter-decoder.js` 還原。格式不對就丟錯，不要猜。
+- 章節網址後面的 `#漫畫編號/話的編號` 是我們加的，抓圖時少讀一頁。比對是不是同一話只看路徑，不受影響。
+- `robots.txt` 只禁 `/admin/`，沒有規定間隔。yaml 用 `speed` 把速度調低，不要寫 `page_interval`：那是給「網站有規定」用的，畫面會說是網站的規定。
+
+## 沒有加入的網站
+
+- **漫畫狗（dogemanga.com）**：`robots.txt` 禁止讀 `/p/`。圖片本身（`/images/pages/`）沒有禁，但網址只寫在 `/p/` 裡，漫畫頁上只有縮圖。
+- **再漫畫（zaimanhua.com）**：`robots.txt` 禁止讀 `/api/`，沒有登入也看不到圖。
 
 ## 選網站與重掃來源（v25 起）
 

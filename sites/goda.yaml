@@ -1,0 +1,15 @@
+name: G站漫畫 GoDa
+enabled: true
+# 這個網站有好幾個網址，常換。換了的話只要改 base_url 這一行
+base_url: https://godamh.com
+url_patterns:
+  - '(godamh\.com|g-mh\.org|baozimh\.org|bzmh\.org|baozimh\.one)/manga/'
+
+# robots.txt 沒有規定要隔幾秒，我們自己抓慢一點。想調整到「設定」改，那邊的數字優先
+speed:
+  images: 2
+  checks: 1
+  check_rest: 2
+
+# 章節清單、說明、圖片網址都由 plugin 處理（plugins/goda.py）
+image_plugin: goda

@@ -73,7 +73,7 @@ def site_domain(cfg: SiteConfig) -> str:
     return m.group(1) + m.group(2) if m else first
 
 
-DEFAULT_ORDER = ["dm5", "8comic", "mangabz", "copymanga", "manhuagui"]      # 還沒自己排過時，先用哪個網站
+DEFAULT_ORDER = ["dm5", "8comic", "mangabz", "copymanga", "manhuagui", "goda"]      # 還沒自己排過時，先用哪個網站
 
 
 class SiteRegistry:
