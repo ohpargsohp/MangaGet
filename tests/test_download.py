@@ -2,13 +2,15 @@
 
 import time
 import unittest
+from unittest import mock
 
 from PySide6.QtCore import Qt
 
 from tests.helper import JPG, NO_END, Case, FakeSite, qt_app
 from core import chapter_store as cs
+from core import net
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
-from core.http_gateway import HttpGateway, HttpPolicy
+from core.http_gateway import HttpGateway, HttpPolicy, SiteGate
 from core.parser_engine import Chapter
 from core.site_registry import SiteConfig
 
@@ -211,6 +213,73 @@ class DownloadTest(Case):
         before = self.site.requests
         self.assertIn("網站要求等", self.run_task(t).text())
         self.assertEqual(self.site.requests, before, "時間沒到，重按開始也不該再敲門")
+
+    def ended(self, *tasks) -> list[str]:
+        """這幾個任務結束時，日誌各寫了哪一行。"""
+        with self.assertLogs("mangaget.fallback", "INFO") as got:
+            for t in tasks:
+                self.dl.start_task(t)
+            self.assertTrue(self.dl.pool.waitForDone(30000), "任務沒有結束")
+        return [m for t in tasks for m in got.output if f"任務結束: 《{t.title}》" in m]
+
+    def test_the_last_line_says_what_happened(self):
+        self.run_task(self.add(1, 2))
+        t = self.add(1, 2, 3)
+        line, = self.ended(t)
+        self.assertIn("抓 1 話、本來就有 2 話、共 ", line)
+        self.assertNotIn("重試", line)
+        self.assertNotIn("暫停", line)
+        self.assertEqual((t.timed, t.fetched, t.had), (1, 1, 2), "跳過的不能算進平均")
+        self.site.rules[(4, 2)] = ("wait", 2, 1)
+        line, = self.ended(self.add(4))
+        self.assertIn("重試 1 次、整站暫停 2 秒", line)
+        line, = self.ended(self.add(1))
+        self.assertIn("抓 0 話、本來就有 1 話", line)
+        self.assertNotIn("平均", line)
+
+    def test_retries_belong_to_their_own_task(self):
+        """同一個網站的任務共用一個閘門，重試次數不能混在一起。"""
+        self.dl.default_speed = SiteSpeed(comics=2, images=4, rest=0)
+        self.site.rules = {(1, 1): ("cut", 1), (1, 2): ("cut", 1)}
+        bad, good = self.add(1), self.add(2)
+        bad.title, good.title = "會斷", "正常"
+        first, second = self.ended(bad, good)
+        self.assertIn("重試 2 次", first)
+        self.assertNotIn("重試", second)
+
+    def test_cancelled_pause_is_not_counted(self):
+        gate = SiteGate(lambda _kind: 4)
+        gate.hold(100)
+        gate.fresh_start()
+        self.assertAlmostEqual(gate.paused(), 0, delta=0.1)
+        gate.hold(100, told=True)
+        gate.hold(50)
+        self.assertAlmostEqual(gate.paused(), 0, delta=0.1)     # 還沒等的不算
+
+    def test_time_left(self):
+        t, dl = self.add(1, 2, 3, 4), self.dl
+        self.assertIsNone(dl.seconds_left(t), "還沒開始")
+        t.state, t.todo = TaskState.RUNNING, 4
+        self.assertIsNone(dl.seconds_left(t), "沒抓過這個網站，不要亂猜")
+        dl.pace.learn("fake", 5, 10)
+        dl.default_speed = SiteSpeed(rest=2)
+        self.assertAlmostEqual(dl.seconds_left(t), 4 * (dl.pace.of("fake") + 2))
+        t.timed, t.spent, t.cur_done, t.cur_total = 3, 30.0, 5, 10
+        self.assertAlmostEqual(dl.seconds_left(t), 3.5 * 12, msg="這一部自己量到的比較準")
+        dl.page_interval = lambda _key: 60.0
+        self.assertAlmostEqual(dl.seconds_left(t), 3.5 * 60)
+        dl.gate_of("fake").hold(30)
+        self.assertIsNone(dl.seconds_left(t), "網站要我們等")
+        dl.gate_of("fake").fresh_start()
+        with mock.patch.object(net.down, "is_set", lambda: True):
+            self.assertIsNone(dl.seconds_left(t), "斷網")
+
+    def test_downloaded_chapters_are_not_in_the_time_left(self):
+        self.run_task(self.add(1, 2, 3))
+        t, seen = self.add(1, 2, 3, 4, 5), []
+        self.dl.signals.task_updated.connect(lambda _id: seen.append(t.todo), Qt.DirectConnection)
+        self.run_task(t)
+        self.assertEqual((max(seen), seen[-1]), (2, 0))
 
     def test_queue_order_can_be_changed(self):
         """排隊中上移，要真的先下載它。"""

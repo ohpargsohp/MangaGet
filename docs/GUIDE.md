@@ -68,6 +68,23 @@ MangaGet cannot tell you about new chapters for manga saved with other tools, be
 
 In **Settings**, use the arrows under **Site order**. When several sites have the same manga, the search shows one cover, such as "DM5 (3 sites)". Opening it picks a site for you, and the manga page says why. To choose one yourself, right-click the cover. Manga already on your shelf keep their site.
 
+### Which Site Is Faster
+
+Each site shows how fast it has been. You can also see it under **Sites** and in the **Rescan sources** table:
+
+| It says | Meaning |
+|------|------|
+| **Fast** | 0.1 seconds per picture or less, on average |
+| **Average** | 0.1 to 0.25 seconds |
+| **Slow** | More than 0.25 seconds |
+| **Asks for 10 s between pages** | The site wants you to go slowly, so it isn't rated |
+| **Rated after 10 chapters** | Not enough downloads yet to tell |
+
+- **No extra requests**: MangaGet measures while it downloads, over about the last 100 chapters.
+- **A fair comparison**: Manga have very different numbers of pages per chapter, so everything is worked out for a 20-page chapter.
+- **Only true for your computer**: It depends on your network and on how many pictures download at once.
+- **To sort by it**: Click **Sort by speed** at the top right. Suggestions then follow the new order, and you can **Undo** it right away. MangaGet never changes your order by itself, because every manga would then pile onto the fastest site.
+
 ## Manga at Once
 
 Each site has its own queue and **never waits for another**. If one is slow, busy, or stopped, the others keep going.
@@ -263,6 +280,7 @@ It keeps the last 300 things the AI did, and separately the last 100 things it l
 - **If you can't find MangaKit**: It has been called MangaGet since v25 and is the same app. Pin it to the taskbar and make your shortcuts again.
 - **If starting MangaGet brings up a window that was already open**: Only one copy can run per folder, because two would overwrite each other's files. Copies in different folders can run together.
 - **If you want to know your version**: Look at the bottom of the sidebar, or **Version** in **Settings**.
+- **To see how last night went**: For each manga, `mangaget.log` gets one line when it ends (任務結束), such as "7 chapters downloaded, 283 already there, 94 s in total, 5.1 s per chapter on average, 3 retries, site paused for 30 s". Things that didn't happen are left out.
 - **If you report a problem**: Attach both `mangaget.log` and `mangaget_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
 - **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
 - **If a task says it's offline**: It's your connection, not the site. Leave it alone and it carries on from the same chapter when you're back online.

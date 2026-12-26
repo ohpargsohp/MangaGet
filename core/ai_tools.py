@@ -63,7 +63,8 @@ TOOLS = [
           limit={"type": "integer", "minimum": 1, "maximum": 50, "default": 15}),
     _tool("get_status", "See download progress",
           "Show running, waiting, stopped, and recently finished downloads with their task numbers, chapters that failed and why, "
-          "CBZ conversion, page checks, whether bookmarks are being checked, and sites that are paused because they are busy.",
+          "about how many minutes a running one still needs, CBZ conversion, page checks, whether bookmarks are being checked, sites "
+          "that are paused because they are busy, and how fast each site has been on this computer.",
           tasks={"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 200, "description": "Only these tasks."},
           wait={"type": "integer", "minimum": 0, "maximum": ASK_WAIT, "default": 0,
                 "description": "Wait up to this many seconds for those tasks to finish. Call again if they are still running."}),
@@ -149,7 +150,7 @@ TOOLS = [
           change=True, danger=True, need=["ids"], ids=_IDS,
           keep_on_shelf={"type": "boolean", "default": False, "description": "true: keep the manga on the shelf and its bookmark."}),
     _tool("get_settings", "See settings and sites",
-          "Show MangaGet's settings, the limits of each, and every site with its key, address, order, and speed.",
+          "Show MangaGet's settings, the limits of each, and every site with its key, address, order, speed settings, and measured speed.",
           site={"type": "string", "description": "A site key: also show how that site is read, for editing it."}),
     _tool("change_settings", "Change settings",
           "Change one or more settings. Give only what should change. Values above a limit are lowered to the limit.",

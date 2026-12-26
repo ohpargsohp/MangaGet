@@ -3,10 +3,12 @@
 import json
 import unittest
 
-from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDialog, QLabel
 
 from core.download_manager import TaskState
-from core.planner import Lane, Load, Pace, estimate, share
+from core.planner import Lane, Load, Pace, estimate, fastest_first, share
+from core.parser_engine import Chapter
+from gui.main_window import PAGE_SETTINGS
 from tests.helper import Case
 from tests.test_sources import TwoSites
 
@@ -62,6 +64,84 @@ class PaceTest(Case):
         self.assertAlmostEqual(Pace(path).of("8comic"), p.of("8comic"), 1)
         path.write_text(json.dumps({"8comic": ["x", 1], "dm5": [0, 3], "mangabz": 5}), encoding="utf-8")
         self.assertEqual(Pace(path).of("8comic"), usual)
+
+
+    def test_rating(self):
+        path = self.dir / "cache" / "pace.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"dm5": [1.6, 40]}), encoding="utf-8")         # v40 以前的檔案，沒有記一張圖幾秒
+        p = Pace(path)
+        self.assertEqual((p.of("dm5"), p.rate("dm5").level), (1.6, "few"))
+        for site, seconds, images in (("dm5", 1, 20), ("8comic", 4, 18), ("mangabz", 5.3, 14)):
+            for i in range(10):
+                self.assertEqual(p.rate(site).level, "few", f"{site} 才抓 {i} 話")
+                p.learn(site, seconds, images)
+        self.assertEqual([p.rate(s).level for s in ("dm5", "8comic", "mangabz")], ["fast", "fine", "slow"])
+        self.assertAlmostEqual(p.rate("mangabz").seconds, 5.3 / 14)
+        p.learn("copymanga", 1, 20)
+        self.assertEqual((p.rate("copymanga", 10).level, p.rate("copymanga", 10).seconds), ("told", 10))
+        p.save()
+        again = Pace(path)
+        self.assertEqual([again.rate(s).level for s in ("dm5", "8comic", "mangabz")], ["fast", "fine", "slow"])
+        keys = ["copymanga", "new", "mangabz", "other", "8comic", "dm5"]
+        rates = {k: again.rate(k, 10 if k == "copymanga" else 0) for k in keys}
+        self.assertEqual(fastest_first(keys, rates), ["dm5", "8comic", "mangabz", "new", "other", "copymanga"])
+
+
+    def test_rating_does_not_depend_on_which_manga(self):
+        """同一個網站、同樣快：抓張數少的漫畫，不能就被說成比較慢。"""
+        p, short, long = Pace(), (8, 12, 18), (40, 55, 70)
+        for i in range(30):
+            for site, pages in (("few_pages", short), ("many_pages", long)):
+                n = pages[i % 3]
+                p.learn(site, 0.7 + 0.1 * n, n)
+        a, b = p.rate("few_pages"), p.rate("many_pages")
+        self.assertAlmostEqual(a.seconds, (0.7 + 0.1 * 20) / 20, 3)
+        self.assertAlmostEqual(a.seconds, b.seconds, 3)
+        for _ in range(12):
+            p.learn("same", 2, 10)                      # 每話張數都一樣，分不出固定的時間，照比例
+        self.assertAlmostEqual(p.rate("same").seconds, 0.2)
+
+
+class SpeedShownTest(TwoSites):
+    def learn(self, w):
+        for _ in range(10):
+            w.dl.pace.learn("fake", 1, 20)
+            w.dl.pace.learn("big", 8, 20)
+
+    def test_sort_by_speed_only_when_asked(self):
+        w = self.w
+        w._go(PAGE_SETTINGS)
+        w._on_order_by_speed()
+        self.assertEqual([c.key for c in w.registry.all_sites()][:2], ["big", "fake"], "還沒量夠，不能亂排")
+        self.learn(w)
+        w._go(PAGE_SETTINGS)
+        self.assertEqual([c.key for c in w.registry.all_sites()][:2], ["big", "fake"], "量到了也不能自己改順序")
+        words = [x.text() for x in w.order_rows.parentWidget().findChildren(QLabel)]
+        self.assertIn("快　一張圖 0.05 秒", words)
+        self.assertIn("慢　一張圖 0.40 秒", words)
+        w._on_order_by_speed()
+        self.assertEqual([c.key for c in w.registry.all_sites()][:2], ["fake", "big"])
+        w.toast._on_undo()
+        self.assertEqual([c.key for c in w.registry.all_sites()][:2], ["big", "fake"])
+        self.assertEqual(w._settings["site_order"][:2], ["big", "fake"])
+
+    def test_ai_sees_speed_and_time_left(self):
+        w = self.w
+        w.ai.ui = lambda fn: fn()
+        self.learn(w)
+        w.registry.sites["fake"].page_interval = 10
+        got = w._ai_status({}, "")
+        self.assertEqual(got["measured_speed"], {"假站": "asks for 10 seconds between pages", "大站": "slow, about 0.40 s per picture"})
+        w.registry.sites["fake"].page_interval = 0
+        t = w.dl.add_task(w.registry.sites["fake"], "甲", [Chapter(f"{n}話", f"{self.site.url}/c/{n}") for n in range(1, 101)], self.dir)
+        self.assertNotIn("about_minutes_left", w._ai_status({}, "")["downloads"][0])
+        t.state, t.todo = TaskState.RUNNING, 100
+        w._refresh_tasks()
+        want = round(w.dl.seconds_left(t) / 60)
+        self.assertEqual(w._ai_status({}, "")["downloads"][0]["about_minutes_left"], want)
+        self.assertEqual(w._cards[t.task_id].time.text(), f"大約還要 {want} 分鐘")
+        t.state = TaskState.QUEUED
 
 
 class SeatsTest(TwoSites):

@@ -36,7 +36,7 @@ from .http_gateway import MAX_HOLD, Cancelled, HttpGateway, SiteBusy, SiteGate
 from .i18n import tr
 from . import chapter_store, net
 from .chapters import chapter_key, looks_huge, match
-from .planner import Lane, Pace, pick_next
+from .planner import Lane, Pace, Rate, pick_next
 from .parser_engine import (
     comic_of, count_images, get_chapter_downloader, needs_count_first, needs_postprocess, parse_chapter_list,
     postprocess_image, resolve_images_with_meta, typo_urls,
@@ -75,6 +75,11 @@ class DownloadTask:
     message_args: dict = field(default_factory=dict)
     source_url: str = ""           # 漫畫主頁網址（畫面用來找封面）
     why: dict = field(default_factory=dict)     # 沒抓齊的話 → 原因（給人看的一句話）
+    todo: int = 0                  # 這一趟還有幾話真的要抓；已經抓好、會跳過的不算
+    fetched: int = 0               # 這一趟抓好幾話
+    had: int = 0                   # 本來就抓好的
+    timed: int = 0                 # 其中整話都是這一趟抓的，才拿來算平均
+    spent: float = 0.0             # 那幾話一共花幾秒，不含話與話之間的休息
     created: str = field(default_factory=lambda: time.strftime("%H:%M:%S"))
     _cancel: threading.Event = field(default_factory=threading.Event)   # 設定後，連重試等待都會中斷
     _claimed: bool = False         # 已經有執行緒在跑
@@ -167,6 +172,9 @@ class _ImagePool:
                 self._idle.put(gw)
         return self._executor.submit(job)
 
+    def retries(self) -> int:
+        return sum(g.retries() for g in self._all)
+
     def reset_sessions(self) -> None:
         """只在沒有圖正在下載時呼叫（章與章之間）。"""
         for g in self._all:
@@ -178,11 +186,33 @@ class _ImagePool:
             g.session.close()
 
 
+def _is_done(chapter, folder: Path) -> bool:
+    """已經抓好、這次會跳過。指定要換成別的網站重抓的不算。"""
+    return chapter_store.is_complete(folder) and not (chapter.redo and not chapter_store.from_same_page(folder, chapter.url))
+
+
+def _summary(t: DownloadTask, seconds: float, retries: int, paused: float) -> str:
+    """任務結束時寫進日誌的一行，半夜自己抓的隔天看得懂。沒發生的不寫；平均只算整話都是這次抓的。"""
+    out = [tr("抓 {n} 話", n=t.fetched)]
+    if t.had:
+        out.append(tr("本來就有 {n} 話", n=t.had))
+    if (short := t.done_chapters - t.ok_chapters) > 0:
+        out.append(tr("沒抓齊 {n} 話", n=short))
+    out.append(tr("共 {n} 秒", n=f"{seconds:.0f}"))
+    if t.timed:
+        out.append(tr("抓一話平均 {n} 秒", n=f"{t.spent / t.timed:.1f}"))
+    if retries:
+        out.append(tr("重試 {n} 次", n=retries))
+    if paused >= 1:
+        out.append(tr("整站暫停 {n} 秒", n=f"{paused:.0f}"))
+    return tr("、").join(out)
+
+
 class _TaskRunner(QRunnable):
     def __init__(self, gw: HttpGateway, task: DownloadTask, signals: _Signals, speed=SiteSpeed,
-                 gate: SiteGate | None = None, learn=lambda seconds: None):
+                 gate: SiteGate | None = None, learn=lambda seconds, images: None):
         super().__init__()
-        self._learn = learn                      # 回報抓一話花了幾秒，估時間用
+        self._learn = learn                      # 回報抓一話花了幾秒、幾張圖，估時間和評價快慢用
         self._speed = speed                      # 函式：每章開始時讀這個站的最新設定
         self._image_limit = MAX_IMAGE_WORKERS    # 網站吃不消時會自動調低
         # 每個 task worker 用自己獨立的 HttpGateway（獨立 session）。
@@ -206,8 +236,11 @@ class _TaskRunner(QRunnable):
         t.state = TaskState.RUNNING
         t.say()
         t.done_chapters = t.ok_chapters = 0        # 重新開始時從頭數，否則會變成 15/10
+        t.todo = t.fetched = t.had = t.timed = 0
+        t.spent = 0.0
         t.why = {}
         self._progress(force=True)
+        started, paused = time.monotonic(), self.gate.paused()
         log.info("任務開始: 《%s》 %d 章", t.title, t.total_chapters)
 
         incomplete: list[str] = []
@@ -218,6 +251,7 @@ class _TaskRunner(QRunnable):
         online = 0                 # 有連網處理的章數，用來決定何時重置 session
         self.images = _ImagePool(self.gw)
         try:
+            t.todo = self._count_todo(index)
             for chapter in t.chapters:
                 self._check_stop()
                 t.cur_chapter_title = chapter.title
@@ -225,9 +259,9 @@ class _TaskRunner(QRunnable):
                 folder = chapter_store.pick_folder(
                     t.out_dir, chapter_store.safe_name(chapter.title), chapter.url, used, index)
 
-                if chapter_store.is_complete(folder) and not (
-                        chapter.redo and not chapter_store.from_same_page(folder, chapter.url)):
+                if _is_done(chapter, folder):
                     self._say("跳過已下載: {title}", title=chapter.title)
+                    t.had += 1
                     ok = True
                 else:
                     if online:
@@ -247,6 +281,7 @@ class _TaskRunner(QRunnable):
                         incomplete.append(chapter.title)
                         t.why[chapter.title] = self._last_said
                     self._judge_site(ok, troubles)
+                    t.todo = max(0, t.todo - 1)
                     online += 1
                     # 每章強制回收；每 20 章重置 session，避免長任務記憶體累積
                     gc.collect()
@@ -294,11 +329,21 @@ class _TaskRunner(QRunnable):
             self.images.close()
             self.gw.close()
             t._submitted = t._claimed = False
-            log.info("任務結束: 《%s》 狀態=%s", t.title, t.state.value)
+            t.todo = 0
+            log.info("任務結束: 《%s》 狀態=%s；%s", t.title, t.state.value,
+                     _summary(t, time.monotonic() - started, self.gw.retries() + self.images.retries(), self.gate.paused() - paused))
             try:
                 self._progress(force=True)
             except Exception:  # noqa: BLE001
                 pass
+
+    def _count_todo(self, index) -> int:
+        """真的要抓的有幾話。只看硬碟，很快；沒有先扣掉已經抓好的，剩下的時間會估得太久。"""
+        t, used, n = self.task, set(), 0
+        for c in t.chapters:
+            self._check_stop()
+            n += not _is_done(c, chapter_store.pick_folder(t.out_dir, chapter_store.safe_name(c.title), c.url, used, index))
+        return n
 
     def _try_chapter(self, chapter, folder: Path) -> bool:
         """單章失敗不拖垮整個任務，回傳有沒有抓齊。"""
@@ -417,6 +462,7 @@ class _TaskRunner(QRunnable):
             if ok and folder.is_dir():
                 have = chapter_store.local_images(folder)
                 chapter_store.mark_complete(folder, max(have, default=0), chapter.url)
+                t.fetched += 1
             elif not ok:
                 self._say("X {title}: 委派下載失敗", title=title)
             return ok
@@ -488,8 +534,11 @@ class _TaskRunner(QRunnable):
         if site_lost:
             self._say("! {title}: 網站上沒有第 {pages} 張，其餘 {n} 張齊全", title=title, pages=_brief(site_lost), n=len(got))
         chapter_store.mark_complete(folder, expected, chapter.url, site_lost)
+        t.fetched += 1
         if fetched == expected:                 # 只補幾張的不算，才知道抓一整話要多久
-            self._learn(lookup_seconds + seconds)
+            t.timed += 1
+            t.spent += lookup_seconds + seconds
+            self._learn(lookup_seconds + seconds, expected)
         self.log.info("章節完成: %s（%d 張，查網址 %.1f 秒，下載 %d 張 %.1f 秒，同時 %d 張）(%d/%d) 記憶體=%s",
                       title, expected, lookup_seconds, fetched, seconds, workers, t.done_chapters + 1, t.total_chapters,
                       self._memory_text())
@@ -500,6 +549,7 @@ class _TaskRunner(QRunnable):
         if chapter_store.missing_pages(have, expected):
             return False
         chapter_store.mark_complete(folder, expected, chapter.url)
+        self.task.had += 1
         self._say("核對完整: {title}（{n} 張）", title=chapter.title, n=expected)
         return True
 
@@ -694,6 +744,24 @@ class DownloadManager(QObject):
         speed, page = self.speed_of(site_key), self.page_interval(site_key)
         return Lane(max(self.pace.of(site_key) + speed.rest, page), speed.comics, page > 0)
 
+    def rate_of(self, site_key: str) -> Rate:
+        """這個網站快不快，給人和 AI 看的。建議用哪個網站不看這個：全部擠到最快的那個，對它不公平。"""
+        return self.pace.rate(site_key, self.page_interval(site_key))
+
+    def seconds_left(self, t: DownloadTask) -> float | None:
+        """正在抓的這一部大約還要幾秒。說不準的時候回 None，不要亂猜：斷網、網站要我們等、從來沒抓過這個網站。"""
+        key = t.cfg.key
+        if t.state != TaskState.RUNNING or t.todo <= 0 or net.down.is_set() or self.gate_of(key).hold_left() > 3:
+            return None
+        if t.timed >= 3:                    # 這一部自己的速度最準：每部一話的張數差很多
+            each = t.spent / t.timed
+        elif self.pace.known(key):
+            each = self.pace.of(key)
+        else:
+            return None
+        part = min(1.0, t.cur_done / t.cur_total) if t.cur_total else 0.0
+        return (t.todo - part) * max(each + self.speed_of(key).rest, self.page_interval(key))
+
     def gate_of(self, site_key: str) -> SiteGate:
         """這個網站的閘門。讀章節、檢查書籤、抓封面也用同一個；會從背景執行緒呼叫，所以用 setdefault。"""
         if site_key not in self._gates:
@@ -754,7 +822,7 @@ class DownloadManager(QObject):
         for t in ready:
             self.pool.start(_Worker(self, _TaskRunner(
                 self.gw, t, self.signals, lambda k=t.cfg.key: self.speed_of(k), self.gate_of(t.cfg.key),
-                lambda s, k=t.cfg.key: self.pace.learn(k, s))))
+                lambda s, n, k=t.cfg.key: self.pace.learn(k, s, n))))
 
     def _finished(self, task: DownloadTask) -> None:
         with self._claim_lock:

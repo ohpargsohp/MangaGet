@@ -192,6 +192,10 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         self._refresh_shelf()
         if page == PAGE_CBZ:
             self._cbz_look()
+        if page == PAGE_SITES:
+            self._refresh_site_cards()              # 速度會隨著下載變
+        if page == PAGE_SETTINGS:
+            self._refresh_order()
         if page == PAGE_AI:
             self._ai_show_apps()                    # 可能剛裝了別的 AI 程式，或自己改過設定檔
             self._ai_show_log()
@@ -745,7 +749,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         for task in self.dl.tasks:
             card = self._cards.get(task.task_id)
             if card is None:
-                card = make_card(task, self.covers)
+                card = make_card(task, self.covers, self.dl.seconds_left)
                 card.toggle.connect(self._on_task_toggle)
                 card.open_folder.connect(lambda t: self._open_folder(t.out_dir))
                 card.move.connect(self._on_task_move)

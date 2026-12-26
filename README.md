@@ -137,7 +137,7 @@ The first time you open MangaGet, Windows may say it "protected your PC". **If y
 | `list_shelf` | See the shelf: chapters downloaded, new ones, and gaps | Look |
 | `get_manga` | See one manga: chapters on the site and what's missing | Look |
 | `search_manga` | Search four sites at once, in both Chinese scripts | Look |
-| `get_status` | See progress, which chapters failed and why, and busy sites | Look |
+| `get_status` | See progress, about how many minutes are left, which chapters failed and why, busy sites, and how fast each site is | Look |
 | `check_new` | Check bookmarks for new chapters | Look |
 | `review_new` | See, download, or skip extra chapters that were held back | Look; downloading always asks you; skipping needs Shelf and bookmarks |
 | `check_health` | Find out what's wrong and what to do about it | Look |
@@ -187,6 +187,8 @@ A smart AI is no use with a poor tool. MangaGet could already do all of this, an
 - **Missing pages fixed**: Every page is checked, and you can close the app halfway and pick up later.
 - **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf.
 - **New chapter alerts**: New chapters show up on the cover, and one click gets them all. If there are suspiciously many, it asks you first.
+- **Shows how long it will take**: A running download says about how many minutes are left, not counting chapters you already have.
+- **Tells you which site is fast**: MangaGet measures while it downloads and marks each site Fast, Average, or Slow. Sorting by speed is up to you.
 - **Survives a dropped connection**: Downloads wait while you're offline, then carry on from the same chapter.
 - **Finds its own problems**: **Health check** in **Settings** looks over your disk, connection, sites, and schedule in seconds.
 - **Ready for your tablet**: Save chapters as CBZ files too. Your images stay untouched.

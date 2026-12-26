@@ -19,7 +19,7 @@ from core.site_registry import short_name
 from core.sources import behind
 from engine.rescan import SILENT, WAIT, RescanWork
 from gui import lang, theme
-from gui.widgets import ElidedLabel, button, choices, label, put, restyle
+from gui.widgets import RATES, ElidedLabel, button, choices, label, put, restyle
 
 
 class _Cells(QStyledItemDelegate):
@@ -76,7 +76,7 @@ class SourceTable(QTableWidget):
     """一列一部漫畫，一欄一個網站。滑鼠點格子，或用方向鍵移動、按空白鍵選。"""
     chose = Signal(int, int)
 
-    def __init__(self, sites: list, words, cell, width: int):
+    def __init__(self, sites: list, words, cell, width: int, speeds: dict[str, str]):
         super().__init__(0, len(sites) + 1)
         self.words, self.cell = words, cell         # 每一格要寫什麼，由視窗決定
         self.hot = (-1, -1)
@@ -92,13 +92,15 @@ class SourceTable(QTableWidget):
         head = self.horizontalHeader()
         head.setSectionsClickable(False)
         head.setHighlightSections(False)
-        head.setFixedHeight(38)
+        head.setFixedHeight(52 if speeds else 38)
         head.setSectionResizeMode(QHeaderView.Fixed)
         head.setSectionResizeMode(0, QHeaderView.Stretch)
         self.setHorizontalHeaderItem(0, QTableWidgetItem(tr("漫畫名稱")))
         self.horizontalHeaderItem(0).setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         for i, cfg in enumerate(sites, 1):
             self.setHorizontalHeaderItem(i, QTableWidgetItem(short_name(cfg)))
+            if fast := speeds.get(cfg.key):
+                self.horizontalHeaderItem(i).setText(f"{short_name(cfg)}\n{fast}")
             self.setColumnWidth(i, width)
         self.cellClicked.connect(self.chose)
 
@@ -157,7 +159,8 @@ class RescanDialog(QDialog, RescanWork):
         head.addWidget(self.again_btn)
         head.addWidget(choices((("all", "全部"), ("mark", "有書籤的"), ("diff", "要換的")), "all", self._set_show))
         v.addLayout(head)
-        self.table = SourceTable(self.sites, self._words, self._cell, 124 if self.width() >= 900 else 104)
+        self.table = SourceTable(self.sites, self._words, self._cell, 124 if self.width() >= 900 else 104,
+                                 {c.key: tr(RATES[r.level][0]) for c in self.sites if (r := win.dl.rate_of(c.key)).level != "few"})
         self.table.setRowCount(len(self.rows))
         self.table.chose.connect(self._choose)
         v.addWidget(self.table, 1)

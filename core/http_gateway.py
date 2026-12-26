@@ -84,6 +84,7 @@ class SiteGate:
         self._busy = {"page": 0, "image": 0}
         self._until = 0.0           # 暫停到什麼時候
         self._told_until = 0.0      # 其中網站明講的部分
+        self._paused = 0.0          # 一共要求暫停幾秒（含還沒等完的）
         self.troubles = 0
         self.streak = 0
 
@@ -123,11 +124,17 @@ class SiteGate:
             if told:
                 self._told_until = max(self._told_until, until)
             longer = until > self._until + 1
+            self._paused += max(0.0, until - max(self._until, time.monotonic()))
             self._until = max(self._until, until)
             return longer
 
     def hold_left(self) -> float:
         return max(0.0, self._until - time.monotonic())
+
+    def paused(self) -> float:
+        """到現在為止，整個網站一共停了幾秒。"""
+        with self._cv:
+            return self._paused - self.hold_left()
 
     def page_wait(self) -> float:
         """要再等幾秒才能讀下一頁（網站規定的間隔）。"""
@@ -142,7 +149,9 @@ class SiteGate:
         """使用者重新開始下載：之前的失敗不算，自己估的暫停也取消；網站明講的時間仍然要等。"""
         with self._cv:
             self.streak = 0
+            left = self.hold_left()
             self._until = self._told_until
+            self._paused -= left - self.hold_left()         # 取消掉的不算
 
     def trouble(self) -> None:
         with self._cv:
@@ -185,6 +194,7 @@ class HttpGateway:
         self.lookup_workers = 1
         self.lookup_limit = 99      # slow_down 之後的上限；下載管理器每話套用設定時會遵守
         self._helpers: list["HttpGateway"] = []
+        self._retries = 0
         self.session = requests.Session()
         # 限制連線池大小：大量連續下載時，避免 urllib3 連線池無限累積佔用記憶體。
         # pool_maxsize 控制每個 host 保留的連線數；block=False 讓多出的連線用完即棄。
@@ -215,6 +225,10 @@ class HttpGateway:
             for i, part in enumerate(ex.map(lane, range(n))):
                 out[i::n] = part
         return out
+
+    def retries(self) -> int:
+        """一共重試了幾次（含同時查詢用的那幾個）。"""
+        return self._retries + sum(g.retries() for g in self._helpers)
 
     def slow_down(self) -> None:
         """網站吃不消時由 plugin 呼叫：這個任務之後的同時查詢數減半。"""
@@ -365,6 +379,7 @@ class HttpGateway:
                 wait = policy.backoff_base * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
                 wait = self._respect_site(exc, wait)
                 if attempt < policy.max_retry:
+                    self._retries += 1
                     self.log(tr("{what} 第{attempt}次失敗（{reason}），{seconds}s 後重試",
                                 what=desc, attempt=attempt, reason=exc, seconds=f"{wait:.1f}"))
                     if self.cancel.wait(min(wait, MAX_HOLD)):

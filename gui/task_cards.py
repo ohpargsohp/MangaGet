@@ -20,9 +20,10 @@ class TaskCard(QFrame):
     group = ""
     COVER, RADIUS = QSize(36, 48), 5
 
-    def __init__(self, task: DownloadTask, covers):
+    def __init__(self, task: DownloadTask, covers, left=lambda task: None):
+        """left(task) 回傳大約還要幾秒，說不準是 None。"""
         super().__init__()
-        self.task, self.covers = task, covers
+        self.task, self.covers, self.left = task, covers, left
         self.cover = QLabel()
         self.cover.setFixedSize(self.COVER)
         self.detail = ElidedLabel("", "muted")
@@ -62,6 +63,9 @@ class BigCard(TaskCard):
         foot.setSpacing(5)
         foot.addWidget(self.detail, 1, Qt.AlignBottom)
         foot.addSpacing(12)
+        self.time = label("", "muted")
+        self.time.setContentsMargins(0, 0, 10, 4)
+        foot.addWidget(self.time, 0, Qt.AlignBottom)
         foot.addWidget(self.number, 0, Qt.AlignBottom)
         foot.addWidget(self.total, 0, Qt.AlignBottom)
         self.total.setContentsMargins(0, 0, 0, 3)
@@ -89,6 +93,7 @@ class BigCard(TaskCard):
         self.bar.setValue(int(1000 * min(1.0, (t.done_chapters + part) / max(1, t.total_chapters))))
         self.number.setText(str(t.done_chapters))
         put(self.total, "/ {total} 話", total=t.total_chapters)
+        self._show_left(self.left(t))
         if t.message:                       # 休息中、網站要求暫停
             self.detail.set_full(t.text())
         elif t.cur_total:
@@ -96,6 +101,19 @@ class BigCard(TaskCard):
                                     title=t.cur_chapter_title, done=t.cur_done, total=t.cur_total))
         else:
             self.detail.set_full(tr("正在抓 {title}，查詢圖片中", title=t.cur_chapter_title))
+
+
+    def _show_left(self, seconds: float | None) -> None:
+        self.time.setVisible(seconds is not None)
+        if seconds is None:
+            return
+        n = round(seconds / 60)
+        if n < 1:
+            put(self.time, "不到 1 分鐘")
+        elif n < 90:
+            put(self.time, "大約還要 {n} 分鐘", n=n)
+        else:
+            put(self.time, "大約還要 {h} 小時 {n} 分", h=n // 60, n=n % 60)
 
 
 # 只有說明文字看不出來的才標；「部分完成」和「已停止」的說明已經寫了原因，把位置留給它
@@ -182,5 +200,5 @@ class RowCard(TaskCard):
             put(self.run_btn, act)
 
 
-def make_card(task: DownloadTask, covers) -> TaskCard:
-    return (BigCard if group_of(task) == "run" else RowCard)(task, covers)
+def make_card(task: DownloadTask, covers, left=lambda task: None) -> TaskCard:
+    return (BigCard if group_of(task) == "run" else RowCard)(task, covers, left)

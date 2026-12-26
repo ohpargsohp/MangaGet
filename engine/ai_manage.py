@@ -30,7 +30,7 @@ from core.shelf import record_id
 from core.site_registry import SiteConfig, short_name, site_domain
 from core.sources import Offer, compare
 from core.trash import to_trash, why_not
-from engine.ai_tools import _texts, pick
+from engine.ai_tools import _speed_words, _texts, pick
 from engine.cbz_work import Comic
 from engine.rescan import SILENT, LinkThread
 
@@ -504,6 +504,7 @@ class AiManage:
             for c in self.registry.all_sites():
                 speed = asdict(self.dl.speed_of(c.key))
                 sites.append({"key": c.key, "name": c.name, "address": site_domain(c), "enabled": c.enabled,
+                              **({"measured_speed": fast} if (fast := _speed_words(self.dl.rate_of(c.key))) else {}),
                               "speed": {k: speed[f] for k, (f, _low, _high) in _SPEED.items() if f != "lookups" or has_parallel_lookup(c)}})
             out = {"settings": {
                        "download_order": "oldest_first" if s.get("oldest_first", True) else "newest_first",

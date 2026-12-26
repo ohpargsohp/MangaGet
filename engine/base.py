@@ -28,7 +28,7 @@ from core.i18n import tr
 from core.intros import IntroBook
 from core.json_store import JsonListStore
 from core.parser_engine import Chapter, reading_order
-from core.planner import Pace
+from core.planner import Pace, fastest_first
 from core.shelf import Shelf, record_id
 from core.site_registry import SiteRegistry, site_domain
 from core.sources import SourceBook
@@ -212,6 +212,19 @@ class Engine:
         self.registry.order = self._settings["site_order"] = list(order)
         self._save_settings()
         self._log(tr("網站順序：{names}", names=[c.name for c in self.registry.all_sites()]))
+
+    def _order_by_speed(self) -> list[str] | None:
+        """照這台電腦量到的速度重排網站。回傳原本的順序，給復原用；本來就是這樣排的，或都還說不準，就不動，回 None。"""
+        now = [c.key for c in self.registry.all_sites()]
+        new = fastest_first(now, {k: self.dl.rate_of(k) for k in now})
+        if new == now or not self._rated():
+            return None
+        self._put_order(new)
+        return now
+
+    def _rated(self) -> bool:
+        """至少有一個網站量得夠準。"""
+        return any(self.dl.rate_of(k).level in ("fast", "fine", "slow") for k in self.registry.sites)
 
     def _set_site_enabled(self, key: str, on: bool) -> None:
         try:

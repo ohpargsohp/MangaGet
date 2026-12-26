@@ -53,6 +53,13 @@ def _filled(row: dict) -> dict:
     return {k: v for k, v in row.items() if v is not None and v is not False and v not in ("", [], {})}
 
 
+def _speed_words(rate) -> str:
+    """一個網站快不快，給 AI 看的一句話；抓得不夠多、還說不準的回空的。"""
+    if rate.level == "told":
+        return f"asks for {rate.seconds:g} seconds between pages"
+    return "" if rate.level == "few" else f"{rate.level}, about {rate.seconds:.2f} s per picture"
+
+
 def _which(names: list[str], comic: str) -> dict | None:
     """一堆話用幾個字說完：{"count": 67, "numbers": "1-49, 51-68", "others": [...]}。"""
     if not names:
@@ -342,6 +349,7 @@ class AiTools:
                 "task": t.task_id, "title": t.title, "site": t.cfg.name, "state": STATES[t.state],
                 "chapters": f"{t.done_chapters if t.state == TaskState.RUNNING else t.ok_chapters}/{t.total_chapters}",
                 "now": t.cur_chapter_title if t.state == TaskState.RUNNING else "", "message": t.text(),
+                "about_minutes_left": None if (left := self.dl.seconds_left(t)) is None else max(1, round(left / 60)),
                 "failed": [{"chapter": c, "reason": r[:200]} for c, r in why[:20]], "more_failed": max(0, len(why) - 20) or None})
 
         def look() -> dict:
@@ -356,6 +364,8 @@ class AiTools:
                                "network": "Offline. Waiting downloads go on by themselves when the connection is back."
                                if net.down.is_set() else "",
                                "no_such_tasks": [n for n in only or () if n not in {t.task_id for t in mine}], "sites_paused": held,
+                               "measured_speed": _filled({} if only else {c.name: _speed_words(self.dl.rate_of(c.key))
+                                                                          for c in self.registry.all_sites() if c.enabled}),
                                "checking_bookmarks": f"{step}/{total}" if self._checker is not None else "",
                                "cbz": self._ai_cbz_now(), "checking_pages": self._ai_verify_now() if self._verifying else None,
                                "rescanning_sources": f"{sum(len(r.offers) > 0 for r in self.rescan.rows)}/{len(self.rescan.rows)}"

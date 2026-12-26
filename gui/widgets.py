@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.i18n import tr
+from core.planner import ENOUGH
 from gui import theme
 from gui.lang import bind
 
@@ -67,6 +68,25 @@ def button(text: str, slot, *, icon: str = "", name: str = "", tip: str = "") ->
     b.setFocusPolicy(Qt.TabFocus)      # 用鍵盤才會出現焦點框，滑鼠點擊不會
     b.clicked.connect(lambda _=False: slot())
     return b
+
+
+RATES = {"fast": ("快", "ok"), "fine": ("普通", ""), "slow": ("慢", "warn"), "few": ("還不夠準", ""), "told": ("要慢慢來", "")}
+
+
+def rate_label(rate) -> QLabel:
+    """一個網站快不快（core.planner.Rate）：一句話，快的綠色、慢的橘色。"""
+    word, tone = RATES[rate.level]
+    w = label("", "status")
+    if rate.level == "told":
+        put(w, "規定每頁隔 {n} 秒", n=f"{rate.seconds:g}")
+    elif rate.level == "few":
+        put(w, "抓滿 {all} 話才能評價，現在 {n} 話", all=ENOUGH, n=rate.chapters)
+        w.setObjectName("muted")
+    else:
+        put(w, {"fast": "快　一張圖 {s} 秒", "fine": "普通　一張圖 {s} 秒", "slow": "慢　一張圖 {s} 秒"}[rate.level], s=f"{rate.seconds:.2f}")
+    put_tip(w, "平均一張圖幾秒，以一話 20 張來算，看這台電腦最近抓的話。網路、同時抓幾張不一樣，數字就會變")
+    set_look(w, "tone", tone)
+    return w
 
 
 def set_look(widget, name: str, value: str) -> None:

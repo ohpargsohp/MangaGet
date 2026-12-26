@@ -11,11 +11,12 @@ from PySide6.QtWidgets import (
 from core.download_manager import MAX_CHECKS, MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL
 from core.i18n import tr
 from core.parser_engine import has_parallel_lookup
+from core.planner import ENOUGH
 from core.site_registry import SiteConfig, site_domain
 from gui import theme
 from gui.health_dialog import HealthDialog
 from gui.site_editor import SiteEditor
-from gui.widgets import EDGE, ElidedLabel, Toggle, UrlBar, button, choices, label, put, scroll_area, stepper
+from gui.widgets import EDGE, ElidedLabel, Toggle, UrlBar, button, choices, label, put, rate_label, scroll_area, stepper
 
 
 def _scroll(page_layout) -> QVBoxLayout:
@@ -94,7 +95,12 @@ class SettingsPages:
         row("版本", self.version_hint, self.version_btn, last=True)
 
         v.addSpacing(16)
-        v.addWidget(label("先用哪個網站", "h3"))
+        order_head = QHBoxLayout()
+        order_head.addWidget(label("先用哪個網站", "h3"))
+        order_head.addStretch()
+        order_head.addWidget(button("照速度排", self._on_order_by_speed, name="link",
+                                    tip="照這台電腦量到的速度重排，快的在前。規定要慢慢抓的網站排最後"))
+        v.addLayout(order_head)
         v.addSpacing(4)
         v.addWidget(_note("好幾個網站都有同一部時，用排在前面的。但前面的網站話比較舊的話，會改用有最新話的那個。"))
         v.addSpacing(12)
@@ -159,6 +165,8 @@ class SettingsPages:
             n.setFixedWidth(26)
             h.addWidget(n)
             h.addWidget(ElidedLabel(cfg.name, "h2"), 1)
+            h.addWidget(rate_label(self.dl.rate_of(cfg.key)), 0, Qt.AlignVCenter)
+            h.addSpacing(8)
             if not cfg.enabled:
                 h.addWidget(label("已關閉", "pill"), 0, Qt.AlignVCenter)
                 h.addSpacing(6)
@@ -176,6 +184,21 @@ class SettingsPages:
         self.registry.move(key, delta)
         self._put_order(self.registry.order)
         QTimer.singleShot(0, self._refresh_sites)           # 等這個按鈕的事件跑完再換掉它
+
+    def _on_order_by_speed(self) -> None:
+        if not self._rated():
+            self.toast.say("還沒有量得夠準的網站。平常下載時會順便量，抓滿 {n} 話就有", n=ENOUGH)
+            return
+        before = self._order_by_speed()
+        if before is None:
+            self.toast.say("現在就是照速度排的")
+            return
+
+        def undo() -> None:
+            self._put_order(before)
+            self._refresh_sites()
+        self._refresh_sites()
+        self.toast.say("已照速度重排，之後的建議會跟著新順序", undo)
 
     def _speed_card(self, cfg: SiteConfig) -> QFrame:
         c = QFrame()
@@ -284,6 +307,8 @@ class SettingsPages:
             put(sub, "{domain}　設定檔 {file}", domain=site_domain(cfg), file=f"sites/{cfg.key}.yaml")
             text.addWidget(sub)
             h.addLayout(text, 1)
+            h.addWidget(rate_label(self.dl.rate_of(cfg.key)), 0, Qt.AlignVCenter)
+            h.addSpacing(8)
             if not cfg.enabled:
                 h.addWidget(label("已關閉", "pill"), 0, Qt.AlignVCenter)
                 h.addSpacing(6)

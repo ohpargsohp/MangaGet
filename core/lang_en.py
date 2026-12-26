@@ -1009,4 +1009,31 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     # ---------- v36：接線說明 ----------
     "請把 MangaGet 接到你自己身上。它是我電腦上的漫畫下載器，提供 MCP 工具。\n\n1. 新增一個 stdio 的 MCP 伺服器，名字叫 mangaget，讓我在每個資料夾都能用：\n   程式：{program}\n   參數：{args}\n2. 你有自己的指令就用指令，例如：\n   Claude Code：claude mcp add --scope user mangaget -- {line}\n   Codex：codex mcp add mangaget -- {line}\n   在 PowerShell 裡，中間單獨的 -- 會被吃掉，要寫成 '--'。\n   沒有指令的話，把這一筆加進你的 MCP 設定檔：\n{json}\n3. 只動 mangaget 這一筆，其他設定不要改。已經有 mangaget、但位置不一樣的話，先移除再加。\n4. 讀一次設定，確認程式和參數跟上面一樣。然後告訴我要不要把你重開。\n5. 重開之後，用 get_status 試一次。它說 AI 的開關沒有打開的話，請我自己到 MangaGet 的「AI」頁打開，不要去改 MangaGet 的檔案。":
         "Connect MangaGet to yourself. It is a manga downloader on my computer that provides MCP tools.\n\n1. Add a stdio MCP server named mangaget, available to me in every folder:\n   Program: {program}\n   Arguments: {args}\n2. If you have a command for this, use it. For example:\n   Claude Code: claude mcp add --scope user mangaget -- {line}\n   Codex: codex mcp add mangaget -- {line}\n   PowerShell swallows a bare --, so write it as '--' there.\n   Otherwise, add this entry to your MCP settings file:\n{json}\n3. Change only the mangaget entry and leave everything else alone. If mangaget is already there with a different location, remove it first, then add it.\n4. Read the settings back and check that the program and arguments match the ones above. Then tell me whether to restart you.\n5. After the restart, try get_status. If it says AI is turned off, ask me to turn it on myself on MangaGet's AI page. Don't change MangaGet's files.",
+
+    # ---------- v41：網站快不快、還要多久 ----------
+    "快": "Fast", "普通": "Average", "慢": "Slow", "還不夠準": "Not sure yet", "要慢慢來": "Must go slowly",
+    "快　一張圖 {s} 秒": "Fast · {s} s per page",
+    "普通　一張圖 {s} 秒": "Average · {s} s per page",
+    "慢　一張圖 {s} 秒": "Slow · {s} s per page",
+    "規定每頁隔 {n} 秒": "Asks for {n} s between pages",
+    "抓滿 {all} 話才能評價，現在 {n} 話": "Rated after {all} chapters, {n} so far",
+    "平均一張圖幾秒，以一話 20 張來算，看這台電腦最近抓的話。網路、同時抓幾張不一樣，數字就會變":
+        "Average seconds per picture for a 20-page chapter, from what this computer downloaded recently. It depends on your network and on how many pictures download at once",
+    "照速度排": "Sort by speed",
+    "照這台電腦量到的速度重排，快的在前。規定要慢慢抓的網站排最後":
+        "Put the sites that were fastest on this computer first. Sites that ask for long waits go last",
+    "還沒有量得夠準的網站。平常下載時會順便量，抓滿 {n} 話就有":
+        "No site has been measured enough yet. MangaGet measures while it downloads, and needs {n} chapters",
+    "現在就是照速度排的": "The sites are already in that order",
+    "已照速度重排，之後的建議會跟著新順序": "Sorted by speed. Suggestions now follow the new order",
+    "抓 {n} 話": ("{n} chapter downloaded", "{n} chapters downloaded"),
+    "本來就有 {n} 話": "{n} already there",
+    "沒抓齊 {n} 話": "{n} incomplete",
+    "共 {n} 秒": "{n} s in total",
+    "抓一話平均 {n} 秒": "{n} s per chapter on average",
+    "重試 {n} 次": ("{n} retry", "{n} retries"),
+    "整站暫停 {n} 秒": "site paused for {n} s",
+    "不到 1 分鐘": "Under a minute",
+    "大約還要 {n} 分鐘": "About {n} min left",
+    "大約還要 {h} 小時 {n} 分": "About {h} h {n} min left",
 }

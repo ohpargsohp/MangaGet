@@ -21,6 +21,10 @@ UNKNOWN = 5.0
 SLOWEST = 60.0              # 一話超過這麼久多半是網站在忙線，不當成平常的速度
 TIDY = 60                   # 最多回頭檢查幾部能不能留在原本的網站；每一部都要重算一次，幾百部會卡住畫面
 MEMORY = 40                 # 大約看最近幾話的平均
+ENOUGH = 10                 # 抓滿幾話才評價快慢
+RECENT = 100                # 評價快慢大約看最近幾話
+USUAL = 20                  # 評價時都換算成幾張的一話
+FAST, FINE = 0.1, 0.25      # 平均一張圖幾秒以內算快、算普通；再久算慢
 
 
 @dataclass(frozen=True)
@@ -94,23 +98,80 @@ def share(loads: list[Load], fixed: list[tuple[str, int]], lanes: dict[str, Lane
     return where
 
 
+@dataclass(frozen=True)
+class Rate:
+    """一個網站快不快，見 _Fit。"""
+    level: str              # "fast"、"fine"、"slow"；"few" 抓得不夠多，還說不準；"told" 網站規定每頁要隔很久
+    seconds: float = 0.0    # 平均一張圖幾秒；"told" 是規定隔幾秒
+    chapters: int = 0       # 看過幾話
+
+
+class _Fit:
+    """
+    一話的張數和秒數，邊抓邊記，換算成「USUAL 張的一話，平均一張幾秒」。
+    直接拿秒數除以張數不公平：每一話都要先花時間查網址，張數少的漫畫平均起來就顯得慢，
+    結果比的是最近抓了哪部漫畫，不是網站。所以分成固定的時間和每張的時間來算（直線擬合）。
+    """
+
+    def __init__(self, n: int = 0, *sums: float):
+        self.n = n                          # 幾話，最多 RECENT
+        self.sums = list(sums) or [0.0] * 4     # 張數、秒數、張數²、張數×秒數 的平均
+
+    def add(self, images: int, seconds: float) -> None:
+        self.n = min(self.n + 1, RECENT)
+        for i, v in enumerate((images, seconds, images * images, images * seconds)):
+            self.sums[i] += (v - self.sums[i]) / self.n
+
+    def seconds(self) -> float:
+        if not self.n:
+            return 0.0
+        p, s, pp, ps = self.sums
+        spread, even = pp - p * p, s / p
+        each = (ps - p * s) / spread if spread > 9 else even       # 張數都差不多就分不出來，照比例算
+        each = max(0.0, min(even, each))
+        return (s + each * (USUAL - p)) / USUAL
+
+    @classmethod
+    def load(cls, v) -> "_Fit | None":
+        ok = isinstance(v, list) and len(v) == 5 and all(isinstance(x, (int, float)) and x > 0 for x in v) and v[2] <= SLOWEST
+        return cls(int(v[0]), *map(float, v[1:])) if ok else None
+
+
 class Pace:
-    """cache/pace.json：各網站在這台電腦上抓一話平均要幾秒。下載執行緒會同時寫，所以要鎖。"""
+    """cache/pace.json：各網站在這台電腦上抓一話、抓一張圖平均要幾秒。下載執行緒會同時寫，所以要鎖。"""
 
     def __init__(self, path: Path | None = None):
         self.path = Path(path) if path else None
         self._lock = threading.Lock()
         saved = safe_json.load(self.path, dict) if self.path else {}
-        self._seen = {k: (float(v[0]), int(v[1])) for k, v in saved.items() if _pair(v)}
+        self._seen = {k: (float(v[0]), int(v[1])) for k, v in saved.items() if _pair(v[:2] if isinstance(v, list) else v)}
+        self._fit = {k: f for k, v in saved.items() if k in self._seen and (f := _Fit.load(v[2:]))}
 
     def of(self, site: str) -> float:
         return self._seen.get(site, (TYPICAL.get(site, UNKNOWN), 0))[0]
 
-    def learn(self, site: str, seconds: float) -> None:
+    def known(self, site: str) -> bool:
+        """在這台電腦上抓過，或知道大概多快。"""
+        return site in self._seen or site in TYPICAL
+
+    def rate(self, site: str, interval: float = 0.0) -> Rate:
+        fit = self._fit.get(site) or _Fit()
+        with self._lock:
+            seconds, n = fit.seconds(), fit.n
+        if interval > 0:
+            return Rate("told", interval, n)
+        if n < ENOUGH:
+            return Rate("few", seconds, n)
+        return Rate("fast" if seconds <= FAST else "fine" if seconds <= FINE else "slow", seconds, n)
+
+    def learn(self, site: str, seconds: float, images: int = 0) -> None:
+        seconds = min(seconds, SLOWEST)
         with self._lock:
             mean, n = self._seen.get(site, (TYPICAL.get(site, UNKNOWN), 4))     # 一開始那幾話不要讓它跳太大
             n = min(n + 1, MEMORY)
-            self._seen[site] = (mean + (min(seconds, SLOWEST) - mean) / n, n)
+            self._seen[site] = (mean + (seconds - mean) / n, n)
+            if images > 0:
+                self._fit.setdefault(site, _Fit()).add(images, seconds)     # 評價只看真的量到的，不從大概的數字開始
 
     def save(self) -> None:
         if self.path is None:
@@ -118,9 +179,20 @@ class Pace:
         try:
             with self._lock:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-                self.path.write_text(json.dumps({k: [round(m, 2), n] for k, (m, n) in self._seen.items()}), encoding="utf-8")
+                data = {k: [round(m, 2), n] for k, (m, n) in self._seen.items()}
+                for k, f in self._fit.items():
+                    data[k] += [f.n, *(round(x, 4) for x in f.sums)]
+                self.path.write_text(json.dumps(data), encoding="utf-8")
         except OSError:
             pass                                    # 只是估時間用的，存不了就算了
+
+
+def fastest_first(keys: list[str], rates: dict[str, Rate]) -> list[str]:
+    """快的在前。還說不準的排在後面，規定要隔很久的排最後；同一種裡維持原本的先後。"""
+    def place(k: str) -> tuple:
+        r = rates[k]
+        return {"few": 1, "told": 2}.get(r.level, 0), 0 if r.level in ("few", "told") else r.seconds
+    return sorted(keys, key=place)
 
 
 def _pair(v) -> bool:
