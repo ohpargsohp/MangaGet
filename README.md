@@ -31,62 +31,7 @@ Follow https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/llms.txt to in
 
 ---
 
-## What It's Like
-
-> **You**: Which manga on my shelf skip a chapter? Get the missing ones.
->
-> **AI**: Done looking. *Stardust Corner Store* is missing chapter 50, and *Paper Boat Route* is missing 12 and 13. The sites have all three, so I've queued them.
->
-> **You**: Check for new chapters too, and get whatever's there.
->
-> **AI**: Two manga have new chapters, three in total. They're downloading now.
-
-<sub>This is an example with made-up titles. Your AI will put it in its own words.</sub>
-
-You can also say:
-
-- "Find Spy × Family on the most up-to-date site." It has different names in Taiwan and China, so the AI tries both
-- "Pause all downloads. We'll pick it up later."
-- "Bookmark these three." From then on, new chapters show up on their covers
-- "This site doesn't have chapter 50. Get it from another one." It tells you which site, and whether the text would turn into Simplified Chinese
-- "Rescan sources for my whole shelf. Should anything move?" It tells you what it would move first, and moves only when you agree
-- "Turn the whole thing into CBZ for my tablet."
-- "Check whether the unconfirmed chapters on my shelf have pages missing."
-- "MangaGet is acting up. What's wrong?" It runs a health check and tells you what to do
-
----
-
-## How It Works
-
-**You ask. The AI thinks. MangaGet does the work.**
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/agent-en-dark.svg">
-  <img src="docs/agent-en.svg" alt="Architecture: you ask, an AI app plans the steps and calls MangaGet's tools over MCP. Your permissions come first, then MangaGet queues, schedules, downloads, and checks, and the result goes back to the AI. Without AI, clicking the buttons or typing commands takes the same path" width="960">
-</picture>
-
-An AI app is like an assistant: a good head, but it needs tools to get anything done. MCP is the socket everyone agreed on, and MangaGet plugs into it.
-
----
-
-## Why AI Works Well with It
-
-Most apps are made for people to look at and click, which is hard going for an AI. MangaGet was designed around that:
-
-| Where AI struggles | What MangaGet does |
-| :--- | :--- |
-| Reading the screen and clicking is slow and error-prone | Gives it tools, so it can say exactly what it wants |
-| Lists of hundreds of chapters get lost along the way | Sticks to the point, such as "chapters 1-49, 51-68" |
-| Calling an app makes its window jump out at you | It works in the background. Open the window and it picks up right there |
-| Downloads take longer than an AI can wait | Returns a task number right away and keeps working. Later it can ask which chapters failed, and why |
-| It can mishear you or get ahead of itself | Permissions come first, big downloads ask you, and mistakes can be undone |
-| Several AI apps can get in each other's way | Only one MangaGet does the work, and everyone shares its queue |
-| It sees "120 new chapters" and gets them all | Anything that looks wrong is held back until you say yes |
-| It never gets tired of hitting a site | It waits and rests like anyone else. AI gets no special treatment |
-
----
-
-## Connect Your AI in Three Steps
+## Install and Connect Your AI
 
 1. **[Download](https://github.com/ohpargsohp/MangaGet/releases/latest)** `MangaGet-v…-windows-x64.zip`, unzip it, and double-click `MangaGet.exe`.
 2. Open **AI** on the left and click **Connect** next to your app.
@@ -104,7 +49,7 @@ MangaGet doesn't have to be open. When the AI needs it, it works in the backgrou
 
 > Avoid unzipping into `C:\Program Files`, because apps can't save their settings there.
 
-### Windows Shows a Warning?
+### If Windows Shows a Warning
 
 The first time you open MangaGet, Windows may say it "protected your PC". **If you downloaded it from here, click More info → Run anyway.**
 
@@ -115,21 +60,67 @@ The first time you open MangaGet, Windows may say it "protected your PC". **If y
 
 ---
 
-## Hands Off, Not Out of Control
+## Examples
+
+> **You**: Which manga on my shelf skip a chapter? Get the missing ones.
+>
+> **AI**: *Stardust Corner Store* is missing chapter 50, and *Paper Boat Route* is missing 12 and 13. The sites have all three, so I've queued them.
+>
+> **You**: Check for new chapters too, and get whatever's there.
+>
+> **AI**: Two manga have new chapters, three in total. They're downloading now.
+
+<sub>This is an example with made-up titles. Your AI will put it in its own words.</sub>
+
+Other things to ask for:
+
+- "Find Spy × Family on the most up-to-date site."
+- "This site doesn't have chapter 50. Get it from another one."
+- "Rescan sources for my whole shelf. Should anything move?"
+- "Turn the whole thing into CBZ for my tablet."
+- "MangaGet is acting up. What's wrong?"
+
+---
+
+## Using the App
+
+Everything also works from the window, without AI.
+
+![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.png)
+
+<sub>The titles and covers in the pictures are made up.</sub>
+
+Besides the features at the top, MangaGet offers:
+
+- **Time left**: Running downloads show about how many minutes remain, not counting chapters you already have.
+- **Site speed**: Each site is marked Fast, Average, or Slow from real downloads on your computer. You can sort by it.
+- **Health check**: Looks over your disk, connection, sites, and schedule, and says what to do about any problem.
+- **CBZ conversion**: Saves a CBZ copy for reading on a tablet. The original images stay as they are.
+
+### Balanced Downloads
+
+Spreads unfinished manga over several sites that download at the same time, and shows the estimated time before you apply it. For the author's queue of 709 chapters, the estimate dropped from 69 minutes to **28**.
+
+![The Rescan sources window: 1, see the latest chapter on each site; 2, click Balanced; 3, the bottom left shows how many chapters each site gets and about how many minutes that takes](docs/balanced-en.png)
+
+To use it, click **Rescan sources** on the **Shelf**, then **Balanced**, then **Use**.
+
+<sub>Times are estimated from speeds measured on the author's computer. Yours depend on your network and the sites. DM5 uses Simplified Chinese, so chapters that move there will be in Simplified.</sub>
+
+---
+
+## Permissions and Safety
 
 ![The AI page: the main switch and Connect buttons on top, and a three-way choice for each permission below](docs/ai-en.png)
 
-- **Three levels**: Nine kinds of action, each set to **Off**, **Ask me**, or **Allow**.
-- **The big ones ask first**: Changing sites, deleting files, changing settings, and managing sites all start as **Ask me**.
-- **Ask me**: You see exactly what the AI wants to do, and nothing happens until you allow it. AI apps that support it ask right in the chat. For the others, a window opens in MangaGet.
-- **The riskiest ones skip the AI app**: Deleting files, managing sites, and changing folders are always asked in MangaGet's own window.
-- **Small batches don't get around the limits**: Limits count everything in the past hour. Deleting files, or taking manga off the shelf or bookmarks, always asks above 5 manga, whatever the settings.
-- **No means no**: Once you turn something down, it can't ask for the same thing again for 10 minutes.
-- **Websites can't give it orders**: Titles and introductions are written by websites and could hide something like "delete the shelf". MangaGet marks them as data, not instructions, every time it hands them to an AI. They can't add extra lines to the window that asks for your permission, either.
-- **AI can't change its permissions**: Only you can, on this page. If a program loosens them from outside, MangaGet asks whether it was you the next time it opens.
-- **Nothing is hidden**: See which AI did what and when, with **Undo** where it's possible.
-- **Deleting only means the Recycle Bin**: If a file can't go there, it isn't deleted, and you can always restore it.
-- **Off by default**: No AI gets in until you turn it on, and the door only opens to your own computer.
+- **Three levels**: Each of nine kinds of action is set to Off, Ask me, or Allow. Changing sites, deleting files, changing settings, and managing sites start as Ask me.
+- **How it asks**: You see what the AI wants to do, and nothing happens until you allow it. AI apps that support it ask in the chat, and MangaGet opens a window for the others. Deleting files, managing sites, and changing folders are always asked in MangaGet's own window.
+- **Limits that add up**: Amounts are counted over an hour, so splitting work into small batches doesn't get around them. Deleting files, or taking manga off the shelf or bookmarks, always asks above 5 manga. Once you decline, the same request can't be repeated for 10 minutes.
+- **Protected permissions**: AI access is off by default and only accepts connections from your own computer. AI can't change its permissions. If another program loosens them, MangaGet asks you to confirm the next time it opens.
+- **Text from websites**: Titles and introductions are marked as data, not instructions, when they are handed to an AI. They can't pose as MangaGet in the window that asks for permission, either.
+- **Log and undo**: The log shows which AI did what and when, with **Undo** where possible. Deleted files only go to the Recycle Bin.
+
+This covers only what goes through MangaGet. An AI that can control your whole computer isn't bound by it. See [SECURITY.md](SECURITY.md).
 
 <details>
 <summary><b>The 22 tools an AI gets</b></summary>
@@ -167,9 +158,30 @@ No tool can touch the AI permissions. Only you can change those. To add a tool, 
 
 ---
 
-## Commands, Too
+## How It Works
 
-The same folder has `mangaget-cli.exe`. It can do everything an AI can, which is handy for scripts and schedules:
+The AI plans the steps. MangaGet carries them out and reports back. They talk over MCP, the common standard for connecting AI apps to outside tools.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/agent-en-dark.svg">
+  <img src="docs/agent-en.svg" alt="Architecture: you ask, an AI app plans the steps and calls MangaGet's tools over MCP. Your permissions come first, then MangaGet queues, schedules, downloads, and checks, and the result goes back to the AI. Without AI, clicking the buttons or typing commands takes the same path" width="960">
+</picture>
+
+MangaGet is designed around how AI works:
+
+| Limits of AI | What MangaGet does |
+| :--- | :--- |
+| Reading the screen and clicking is slow and error-prone | Provides tools with exact instructions |
+| Details get lost in long lists | Returns only what matters, such as "chapters 1-49, 51-68" |
+| It can't wait through a long download | Returns a task number right away, works in the background, and says when it should be done |
+| It goes by its memory of the chat, which may be out of date | Reports what is really on your disk with every download |
+| Several AI apps can get in each other's way | A single MangaGet does the work in one queue |
+
+---
+
+## Command Line
+
+`mangaget-cli.exe`, in the same folder, can do everything an AI can. Use it for scripts and schedules:
 
 ```
 mangaget-cli shelf --show new
@@ -181,40 +193,7 @@ If the window is open, the window does the work. If not, it happens in the backg
 
 ---
 
-## A Good Tool in Your Own Hands, Too
-
-A smart AI is no use with a poor tool. MangaGet could already do all of this, and it works the same without AI:
-
-![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.png)
-
-- **Always the latest**: Type a title, and MangaGet compares four sites and uses one with the latest chapters.
-- **Missing pages fixed**: Every page is checked, and you can close the app halfway and pick up later.
-- **No dead ends**: If a site goes down, continue on another without starting over, for one manga or your whole shelf.
-- **New chapter alerts**: New chapters show up on the cover, and one click gets them all. If there are suspiciously many, it asks you first.
-- **Shows how long it will take**: A running download says about how many minutes are left, not counting chapters you already have.
-- **Tells you when it's done**: A notification pops up when all downloads have ended, and says if anything is incomplete. It works for downloads your AI started in the background, too.
-- **Tells you which site is fast**: MangaGet measures while it downloads and marks each site Fast, Average, or Slow. Sorting by speed is up to you.
-- **Survives a dropped connection**: Downloads wait while you're offline, then carry on from the same chapter.
-- **Finds its own problems**: **Health check** in **Settings** looks over your disk, connection, sites, and schedule in seconds.
-- **Ready for your tablet**: Save chapters as CBZ files too. Your images stay untouched.
-
-<sub>The titles and covers in the pictures are made up.</sub>
-
-### Balanced: Faster for You, Easier on the Sites
-
-When everything is queued on one site, you wait a long time, and that site has to serve every page. Click **Balanced**, and the work is spread over three sites, with an estimate of how long it will take.
-
-![The Rescan sources window: 1, see the latest chapter on each site; 2, click Balanced; 3, the bottom left shows how many chapters each site gets and about how many minutes that takes](docs/balanced-en.png)
-
-For the author's 709 chapters, the estimate dropped from 69 minutes to **28**. By default, each site handles one manga at a time with a 2-second rest after each chapter. If a site says it's busy, MangaGet waits.
-
-**How to use it**: Click **Rescan sources** on the **Shelf**, then **Balanced**, then **Use**.
-
-<sub>Times are estimated from speeds measured on the author's computer. Yours depend on your network and how busy the sites are. DM5 uses Simplified Chinese, so a manga that moves there continues in Simplified.</sub>
-
----
-
-## Where It Gets Manga
+## Supported Sites
 
 | Site | Text | Good to know |
 | :--- | :---: | :--- |
