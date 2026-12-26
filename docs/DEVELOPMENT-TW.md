@@ -426,6 +426,8 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 - 沒有 GitHub 給的 SHA-256 就不更新。Release 上的 zip 要用原本的名字 `MangaGet-vNN-windows-x64.zip`。
 - 核對碼只能防下載壞掉。能發布 Release 的人就能把程式送進使用者的電腦，GitHub 帳號一定要開兩步驟驗證。
 
+**執行檔的名稱和版本**寫在 `MangaGet.spec` 的 `about()`，版本跟著 `VERSION` 走，不用另外改；`tools/release.py` 會檢查有沒有寫進去。沒有數位簽章時，Windows 還是會警告，這只是讓人（和防毒）看得出它是什麼。不要改成單一檔案（`--onefile`）或加殼（UPX），那兩種都容易被防毒誤判。
+
 打包後少了某個檔案時，先看 `MangaGet.spec` 是不是把它拿掉了。用到新的 Qt 模組（例如 QtNetwork）也要從清單裡移除。
 
 ## 介面與封面（v10 起）

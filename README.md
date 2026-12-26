@@ -92,7 +92,16 @@ Most apps are made for people to look at and click, which is hard going for an A
 
 MangaGet doesn't have to be open. When the AI needs it, it works in the background and ends by itself when there's nothing left to do. Downloads keep going after you close the AI app. [More in the guide](docs/GUIDE.md#let-ai-do-it)
 
-> If a blue warning appears the first time you open MangaGet, click **More info → Run anyway**. It appears because this app has no paid Windows certificate. It does not mean a virus was found. Avoid unzipping into `C:\Program Files`, because apps can't save their settings there.
+> Avoid unzipping into `C:\Program Files`, because apps can't save their settings there.
+
+### Windows Shows a Warning?
+
+The first time you open MangaGet, Windows may say it "protected your PC". **If you downloaded it from here, click More info → Run anyway.**
+
+- **Why it appears**: MangaGet is a free app made by one person, without a paid digital signature, so Windows doesn't recognize it. The message means "never seen before", not "virus found".
+- **Only download from [this project's release page](https://github.com/ohpargsohp/MangaGet/releases)**: We can't vouch for copies from anywhere else. All the code is public, and GitHub builds the download automatically.
+- **To be extra sure**: The release page lists the SHA-256 of every file, so you can [check your download](docs/GUIDE.md#check-your-download).
+- **No Run anyway button, or the file disappeared**: See [what to do](docs/GUIDE.md#when-windows-blocks-mangaget).
 
 ---
 

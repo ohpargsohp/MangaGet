@@ -13,7 +13,11 @@ main.py 不再需要任何 import 錨點（建置期關注點回歸建置設定�
 3. 沿用 sites/ 的底線約定：_ 開頭的 .py（模板/暫存）不打包。
 """
 
+import re
 from pathlib import Path
+
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo)
 
 # SPECPATH 是 PyInstaller 注入的全域變數：本 spec 檔所在目錄的絕對路徑。
 ROOT = Path(SPECPATH)  # noqa: F821 — PyInstaller 執行期注入
@@ -129,6 +133,21 @@ a.datas = [x for x in a.datas if not unused_file(x[0])]
 print(f"[MangaGet.spec] 拿掉 {before - len(a.binaries) - len(a.datas)} 個用不到的檔案")
 pyz = PYZ(a.pure)
 
+VERSION = int(re.search(r"^VERSION = (\d+)", (ROOT / "core" / "__init__.py").read_text(encoding="utf-8"), re.MULTILINE).group(1))
+
+
+def about(name: str, what: str) -> VSVersionInfo:
+    """按右鍵 → 內容看得到的名稱和版本。工作管理員、防毒和防火牆的視窗也用 FileDescription 稱呼這個程式。"""
+    number = (VERSION, 0, 0, 0)
+    words = {"CompanyName": "Gregory", "FileDescription": what, "FileVersion": f"{VERSION}.0.0.0", "InternalName": name,
+             "LegalCopyright": "Copyright (c) 2026 Gregory. MIT License.", "OriginalFilename": f"{name}.exe",
+             "ProductName": "MangaGet", "ProductVersion": f"{VERSION}.0.0.0"}
+    return VSVersionInfo(
+        ffi=FixedFileInfo(filevers=number, prodvers=number),
+        kids=[StringFileInfo([StringTable("040904B0", [StringStruct(k, v) for k, v in words.items()])]),
+              VarFileInfo([VarStruct("Translation", [0x0409, 0x04B0])])])
+
+
 # 指令版：只傳話，不需要 Qt。跟視窗版放在同一個資料夾，共用 _internal/
 b = Analysis(
     [str(ROOT / "cli.py")], pathex=[str(ROOT)], binaries=[], datas=[], hiddenimports=[], hookspath=[], runtime_hooks=[],
@@ -138,6 +157,7 @@ cli_exe = EXE(
     PYZ(b.pure), b.scripts, [], exclude_binaries=True, name="mangaget-cli", debug=False, strip=False, upx=False,
     console=True,    # 在終端機裡要看得到輸出，所以另外一支
     icon=str(ROOT / "assets" / "icon.ico"),
+    version=about("mangaget-cli", "MangaGet command line"),
 )
 
 exe = EXE(
@@ -157,6 +177,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=str(ROOT / "assets" / "icon.ico"),
+    version=about("MangaGet", "MangaGet"),
 )
 have = {x[0] for x in a.binaries}
 coll = COLLECT(

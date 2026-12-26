@@ -137,23 +137,27 @@ class CheckerTest(Case):
         self.assertTrue(0.55 < took < 2.0, f"3 個櫃台各 3 部，中間休息 2 次：{took}")
 
     def test_busy_site_goes_back_to_one_at_a_time(self):
-        gate = SiteGate(lambda _k: 5)
-        busy, peak, now = threading.Lock(), [], [0]
+        """其他櫃台辦完手上這一部才收，所以忙線之後最多各再開一部。手上那部特別慢也一樣，不能看「同時有幾部」。"""
+        for slow in (None, 7, 8):
+            gate = SiteGate(lambda _k: 5)
+            lock, started, now, most = threading.Lock(), [], [0], [0]
 
-        def do(n):
-            with busy:
-                now[0] += 1
-                peak.append((n, now[0]))
-            time.sleep(0.02)
-            if n == 6:
-                gate.trouble()
-            with busy:
-                now[0] -= 1
-            return True
-        Lanes(range(30), 3, 0, threading.Event(), gate).run(do)
-        self.assertEqual(sorted(n for n, _ in peak), list(range(30)), "一部都不能漏")
-        self.assertEqual(max(k for n, k in peak if n < 6), 3)
-        self.assertEqual(max(k for n, k in peak if n > 10), 1)
+            def do(n, gate=gate, slow=slow, lock=lock, started=started, now=now, most=most):
+                with lock:
+                    now[0] += 1
+                    most[0] = max(most[0], now[0])
+                    started.append((n, threading.get_ident(), gate.troubles > 0))
+                time.sleep(0.2 if n == slow else 0.02)
+                with lock:
+                    if n == 6:
+                        gate.trouble()
+                    now[0] -= 1
+                return True
+            Lanes(range(30), 3, 0, threading.Event(), gate).run(do)
+            self.assertEqual(sorted(n for n, _who, _late in started), list(range(30)), "一部都不能漏")
+            self.assertEqual(most[0], 3)
+            late = [who for _n, who, late in started if late and who != threading.get_ident()]
+            self.assertEqual(len(late), len(set(late)), "忙線之後，其他櫃台不能一直開下去")
 
     def test_same_site_is_paced(self):
         self.site.comics = {1: 1, 2: 1, 3: 1}

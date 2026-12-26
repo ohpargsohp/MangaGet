@@ -237,6 +237,7 @@ The log is at the bottom of the same page: when, which AI, and what it did. **Un
 
 **Start with a health check**: Open **Settings** and click **Check now**. In a few seconds it looks at your data files, disk space, connection, whether each site can be reached, incomplete downloads, CBZ, AI, and scheduled tasks. Problems come first, each with what to do. It changes nothing and reads no pages from the sites. To ask someone for help, click **Copy results**, and look over the titles and paths in it before you paste.
 
+- **Windows won't let you open it**: See [When Windows Blocks MangaGet](#when-windows-blocks-mangaget).
 - **The AI can't find MangaGet**: Check that the switch at the top of the **AI** page is on, then quit the AI app completely and open it again.
 - **It stopped working after you moved the MangaGet folder**: On the **AI** page, click **Use this one** next to that app. If you used **Copy instructions**, copy and paste them again.
 - **The AI says it's waiting for you**: Open MangaGet, or look for the window in it. If another window is open there, close it first.
@@ -261,6 +262,31 @@ The log is at the bottom of the same page: when, which AI, and what it did. **Un
 - **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Get missing pages** on that row later and it continues with what is left.
 - **If you want to turn a site off for a while**: On the **Settings** page, use the switch on that site's card.
 - **If downloads start failing**: On the **Settings** page, lower **Images at once** and raise **Rest per chapter** for that site. Going too fast can get you blocked temporarily.
+
+## When Windows Blocks MangaGet
+
+First make sure the file came from [this project's release page](https://github.com/ohpargsohp/MangaGet/releases). Then find what you see:
+
+| What you see | What to do |
+| :--- | :--- |
+| A blue window saying "Windows protected your PC" | Click **More info → Run anyway**. It may come back with each new version, because to Windows that is another file it has never seen |
+| Smart App Control blocked it, with no Run anyway button | This Windows 11 feature blocks new apps without a digital signature, and it can't make an exception for one app. See below |
+| Your antivirus reports it or deletes the file | **Don't turn off your antivirus for MangaGet.** [Check your download](#check-your-download) first. If it matches, this is most likely a false alarm. Tell us on [Issues](https://github.com/ohpargsohp/MangaGet/issues) which antivirus it was and what it said. If it was Microsoft Defender, you can also [report it to Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission). If it doesn't match, delete the file and download it again |
+
+**Smart App Control** is in **Windows Security → App & browser control**. MangaGet can only open when it's off, but turning it off **removes a layer of protection from the whole computer**, not just for MangaGet. Microsoft says an up-to-date Windows 11 lets you turn it back on later. If yours says that takes a Windows reset, don't turn it off yet. Keeping it on and skipping MangaGet is a perfectly good choice.
+
+### Check Your Download
+
+A SHA-256 is like a file's fingerprint. Change anything in the file and it comes out completely different.
+
+1. On the [release page](https://github.com/ohpargsohp/MangaGet/releases), open **Assets** for your version. It's the text starting with `sha256:` next to the zip.
+2. Open a terminal in the folder with the zip, and paste this line with your version in the file name:
+
+```
+certutil -hashfile MangaGet-v38-windows-x64.zip SHA256
+```
+
+If the two match, you have the same file that is on GitHub, unchanged. **One-click updates** do this for you, and MangaGet won't update if they don't match.
 
 ## Where Your Data Is
 

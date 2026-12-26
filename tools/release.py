@@ -3,7 +3,7 @@ tools/release.py — 打包成發布用的 zip（只在 Windows 上執行）
 
     python tools/release.py
 
-做四件事：用 MangaGet.spec 打包、放進授權檔、把打包好的程式真的打開來檢查、壓成 dist/MangaGet-vNN-windows-x64.zip。
+做五件事：用 MangaGet.spec 打包、放進授權檔、看執行檔的名稱和版本對不對、把打包好的程式真的打開來檢查、壓成 dist/MangaGet-vNN-windows-x64.zip。
 自己的電腦和 GitHub 自動打包（.github/workflows/windows.yml）用的是同一支，做出來才會一樣。
 """
 
@@ -37,6 +37,16 @@ def build() -> None:
 def _holder(app: Path) -> str:
     """現在在跑的那一個的程式編號。鎖檔第一行就是。"""
     return (app / ".lock").read_text(encoding="utf-8", errors="replace").splitlines()[0]
+
+
+def check_about() -> None:
+    """執行檔的「內容」要有名稱和版本，而且是這一版的。空白的程式看起來很可疑。"""
+    from PyInstaller.utils.win32.versioninfo import read_version_info_from_executable
+    for name in ("MangaGet.exe", "mangaget-cli.exe"):
+        info = str(read_version_info_from_executable(str(APP / name)) or "")
+        if "'ProductName', 'MangaGet'" not in info.replace('"', "'").replace("u'", "'") or f"{VERSION}.0.0.0" not in info:
+            raise SystemExit(f"{name} 的名稱或版本不對：\n{info}")
+    print("名稱和版本：正常")
 
 
 def try_it() -> None:
@@ -83,5 +93,6 @@ if __name__ == "__main__":
     if sys.platform != "win32":
         raise SystemExit("只能在 Windows 上打包")
     build()
+    check_about()
     try_it()
     pack()
