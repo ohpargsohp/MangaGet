@@ -49,6 +49,11 @@
 
 第 3 層是設定檔的能力天花板。像 DM5 這種把圖片網址包在混淆 JS 裡的，沒有任何 schema 表達得了，所以保留 plugin 機制。`plugins/dm5.py` 內含一個純 Python 的 Dean-Edwards packer 解包器，免 JS 引擎依賴。
 
+## 給 AI 看的說明
+
+- `AGENTS.md`：來改程式的 AI 要守的規矩。只寫規矩，原因寫在這份開發文件。
+- `llms.txt`：幫使用者安裝、接上 MangaGet 的 AI 照著做。AI 不會自己找到它，要靠 README 最上面那句話。工具清單不寫在裡面，接上後 AI 會直接拿到最新的。
+
 ## 自動測試（v15 起）
 
 ```
@@ -80,6 +85,7 @@ Linux 上沒有螢幕的話，前面加 `QT_QPA_PLATFORM=offscreen`。不需要�
 | `tests/test_planner.py` | 分流、估時間、各抓各的、總共幾部 |
 | `tests/test_sites.py` | Mangabz、拷貝漫畫、每頁間隔、漫畫說明 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
+| `tests/test_docs.py` | 給 AI 看的 `AGENTS.md`、`llms.txt`，裡面提到的檔案、指令、連結是不是真的 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
 
 ## 冒煙測試

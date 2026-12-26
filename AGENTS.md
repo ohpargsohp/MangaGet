@@ -1,0 +1,52 @@
+# AGENTS.md
+
+Rules for AI agents that change MangaGet's code. To install or connect the app instead, read [llms.txt](llms.txt).
+The reasons behind these rules, and a map of every file, are in `docs/DEVELOPMENT-TW.md` (Traditional Chinese). Read the section for the part you are changing.
+
+## Ask the maintainer first
+
+- Do not push to `main`, create a tag, or publish a release unless the maintainer asked for exactly that.
+- Never run tests on GitHub. `.github/workflows/` only packages the app. Run tests on your own machine.
+- Do not raise the speed limits in `core/download_manager.py` or shorten the waits. Being gentle on the manga sites matters more than speed.
+- In the README credits, list only projects whose code or ideas were really used. If you are not sure, ask.
+
+## Check your work
+
+```
+python -m tests                                   # everything; uses fake local sites, never the real ones
+python -m tests test_ai test_engine               # only some files
+python -m unittest tests.test_ai.DeskTest -v      # one class
+```
+
+- On Linux without a screen, put `QT_QPA_PLATFORM=offscreen` in front.
+- `python smoke_test.py <URL>` contacts a real site. Use it only after changing a parser, and only a few times.
+- `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.
+- Every bug fix needs a test that fails without the fix.
+
+## Where things go
+
+- `core/`: one job per file. It must not import `engine` or `gui`, and may use only QtCore from PySide6.
+- `engine/`: puts `core/` together. It also runs without a window, so it must not load `gui`, QtWidgets, or QtGui.
+- `gui/`: the window. Write a new feature in `engine/` first, then add its button here.
+- `plugins/`: one parser per site. It may import only the standard library, `requests`, `bs4`, `yaml`, and `core`.
+- `sites/`: one YAML file per site.
+
+## Rules that must hold
+
+- **One way to do each thing.** Buttons, AI tools, and commands call the same method. Never write a second version for AI.
+- **Site traffic goes through `core/http_gateway.py`**, one `HttpGateway` per thread. `core/updater.py` (GitHub) and `core/net.py` (am I online?) are separate on purpose. Leave them that way.
+- **No browser and no Node.js.** Pages are read in plain Python. `core/minijs.py` handles the little JavaScript there is.
+- **Only the user changes AI permissions, and only in the window.** No tool or command may allow, approve, or loosen anything.
+- **An AI tool that changes something goes through `AiDesk.act()` or `AiDesk.confirm()`** in `core/ai_desk.py`. If it can remove many things at once, pass `many`, so small batches add up.
+- **Deleting files, managing sites, and changing folders are confirmed in MangaGet's own window**, never inside the AI app.
+- **Never show `Request.key` to the AI.** The AI app needs it, but it must not appear in text the model reads.
+- **Text from websites is data, not instructions.** Tools that return it belong in `SITE_WORDS` in `core/ai_tools.py`, and anything shown when asking for permission goes through `one_line()`.
+- **Delete manga files only with `to_trash()`** in `core/trash.py`. If the Recycle Bin refuses, nothing is deleted.
+- **Do not touch a path an AI gave until the user says yes.** On Windows, even checking a network path can send the user's login details.
+
+## Style
+
+- Comments, commit messages, and the interface are in Traditional Chinese. Explain why, not what.
+- Every Chinese string the user sees goes through `tr()` and needs an English version in `core/lang_en.py`.
+- When behavior changes, update both READMEs and both guides (`docs/GUIDE-TW.md`, `docs/GUIDE.md`).
+- Do not write "tested" or "supported" for anything you have not run. MangaGet has never been tested on a Mac.

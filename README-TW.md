@@ -17,6 +17,12 @@
 
 [使用說明](docs/GUIDE-TW.md)　·　[更新了什麼](https://github.com/ohpargsohp/MangaGet/releases)　·　[English](README.md)
 
+**想叫 AI 幫你裝？** 把這句話貼給 Claude Code、Codex 這類會下指令的 AI：
+
+```
+照 https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/llms.txt 的說明，幫我安裝 MangaGet，並接到你身上。
+```
+
 ---
 
 ## 用起來像這樣
@@ -263,6 +269,7 @@ python main.py
 | :--- | :--- |
 | 加一個新網站（簡單的不用寫程式） | [使用說明：新增網站](docs/GUIDE-TW.md#新增網站要懂一點網頁) |
 | 了解內部怎麼運作 | [開發文件](docs/DEVELOPMENT-TW.md) |
+| 請 AI 幫你改 | [AGENTS.md](AGENTS.md)，很多 AI 會自己先讀 |
 | 給 AI 多加一個工具（MCP） | [開發文件：讓 AI 使用](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) |
 | 跑測試（用假網站，不會連到真的） | `python -m tests` |
 | 打包成免安裝版 | 先 `pip install pyinstaller`，再執行 `build.bat`，成品在 `dist\MangaGet\` |

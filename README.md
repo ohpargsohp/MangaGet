@@ -19,6 +19,12 @@ Tell Claude or Antigravity "get the chapters I'm missing", the way you'd say it 
 
 [User Guide](docs/GUIDE.md)　·　[What's New](https://github.com/ohpargsohp/MangaGet/releases)　·　[繁體中文](README-TW.md)
 
+**Want an AI to install it?** Paste this to one that can run commands, such as Claude Code or Codex:
+
+```
+Follow https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/llms.txt to install MangaGet for me and connect it to yourself.
+```
+
 ---
 
 ## What It's Like
@@ -266,6 +272,7 @@ These commands are for Windows. For Linux and Mac, see the [User Guide](docs/GUI
 | :--- | :--- |
 | Add a site (simple ones need no code) | [User Guide: Adding a Site](docs/GUIDE.md#adding-a-site) |
 | See how it works inside | [Developer Guide](docs/DEVELOPMENT-TW.md) (Traditional Chinese) |
+| Let an AI change it | [AGENTS.md](AGENTS.md). Many AI tools read it on their own |
 | Give AI another tool (MCP) | [Developer Guide: MCP](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) (Traditional Chinese) |
 | Run the tests (they use a fake site, never a real one) | `python -m tests` |
 | Build the app yourself | Run `pip install pyinstaller`, then `build.bat`. The result is in `dist\MangaGet\` |
