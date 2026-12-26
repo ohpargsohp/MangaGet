@@ -16,8 +16,10 @@ The reasons behind these rules, and a map of every file, are in `docs/DEVELOPMEN
 python -m tests                                   # everything; uses fake local sites, never the real ones
 python -m tests test_ai test_engine               # only some files
 python -m unittest tests.test_ai.DeskTest -v      # one class
+python -m ruff check core/ai_desk.py              # only the file you changed
 ```
 
+- Run `pip install ruff` once. Without it, `python -m tests` skips the code check and still passes.
 - On Linux without a screen, put `QT_QPA_PLATFORM=offscreen` in front.
 - `python smoke_test.py <URL>` contacts a real site. Use it only after changing a parser, and only a few times.
 - `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.

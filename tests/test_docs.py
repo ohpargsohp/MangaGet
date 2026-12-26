@@ -1,4 +1,4 @@
-"""給 AI 看的兩份說明（AGENTS.md、llms.txt）：裡面提到的檔案、指令、連結都要是真的。改版後忘了改，這裡會擋。"""
+"""給 AI 看的 AGENTS.md、llms.txt，和 SECURITY.md：裡面提到的檔案、指令、連結都要是真的。改版後忘了改，這裡會擋。"""
 
 import re
 import shlex
@@ -9,7 +9,7 @@ from core import ai_desk, ai_tools, cli
 from core.i18n import use
 
 REPO = "https://github.com/ohpargsohp/MangaGet"
-DOCS = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("AGENTS.md", "llms.txt")}
+DOCS = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("AGENTS.md", "llms.txt", "SECURITY.md")}
 RAW = "https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/llms.txt"
 
 
@@ -27,7 +27,7 @@ class AiDocsTest(unittest.TestCase):
 
     def test_links_are_real(self):
         for name, text in DOCS.items():
-            for path, at in re.findall(re.escape(REPO) + r"/blob/main/([\w./-]+)(?:#([\w-]+))?", text):
+            for path, at in re.findall(r"(?:" + re.escape(REPO) + r"/blob/main/|\]\()(?!http)([\w./-]+)(?:#([\w-]+))?", text):
                 self.assertTrue((ROOT / path).is_file(), f"{name}：{path}")
                 if at:
                     self.assertIn(at, anchors((ROOT / path).read_text(encoding="utf-8")), f"{name}：{path}#{at}")
@@ -41,6 +41,8 @@ class AiDocsTest(unittest.TestCase):
         for module in re.findall(r"(?m)^python -m tests (\w.*?)\s+#", DOCS["AGENTS.md"]):
             for one in module.split():
                 self.assertTrue((ROOT / "tests" / f"{one}.py").is_file(), one)
+        for path in re.findall(r"(?m)^python -m ruff check (\S+)", DOCS["AGENTS.md"]):
+            self.assertTrue((ROOT / path).is_file(), path)
         cls = re.search(r"unittest tests\.test_ai\.(\w+)", DOCS["AGENTS.md"])[1]
         self.assertIn(f"class {cls}(", (ROOT / "tests/test_ai.py").read_text(encoding="utf-8"))
 
