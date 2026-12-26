@@ -217,8 +217,8 @@ All four were tested with real downloads in December 2026. If a site changes its
 **Can I read manga inside the app?**<br>
 Not yet. Manga is saved as ordinary images, so click **Open folder** and use any image viewer you like.
 
-**Does it work on a phone or a Mac?**<br>
-No. It needs a 64-bit PC with Windows 10 or later.
+**Does it work on Linux, a Mac, or a phone?**<br>
+The ready-to-run download is for Windows only (64-bit, Windows 10 or later).<br>On Linux and Mac you can run it from the source code with a few commands. [Here's how](docs/GUIDE.md#using-it-on-linux-or-mac). Linux was tested on Ubuntu 24.04. **It hasn't been tested on a Mac yet.**<br>It doesn't run on phones.
 
 **How do I update?**<br>
 When there's a new version, an **Update** button appears on the left. One click downloads it, installs it, and opens MangaGet again. Your shelf and settings stay, and if anything goes wrong your old version comes back.<br>
@@ -257,6 +257,8 @@ cd MangaGet
 pip install -r requirements.txt
 python main.py
 ```
+
+These commands are for Windows. For Linux and Mac, see the [User Guide](docs/GUIDE.md#using-it-on-linux-or-mac).
 
 | To do this | Go here |
 | :--- | :--- |

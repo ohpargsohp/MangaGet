@@ -288,6 +288,42 @@ certutil -hashfile MangaGet-v38-windows-x64.zip SHA256
 
 兩串一樣，就是 GitHub 上的那個檔案，沒有被改過。用**一鍵更新**的話不用自己來，MangaGet 會先核對，不一樣就不更新。
 
+## 在 Linux 或 Mac 上用
+
+沒有現成的安裝檔，要用原始碼跑。Linux 在 Ubuntu 24.04 上測過；**Mac 還沒有實際測過**，遇到問題歡迎到 [Issues](https://github.com/ohpargsohp/MangaGet/issues) 說一聲。
+
+**1. 先準備**
+
+需要 Python 3.10 以上和 Git 2.29 以上。Ubuntu、Debian 再裝這幾樣：
+
+```
+sudo apt install git python3-venv libxcb-cursor0 fonts-noto-cjk
+```
+
+**2. 抓下來，裝好**（只要做一次）
+
+```
+git clone https://github.com/ohpargsohp/MangaGet.git
+cd MangaGet
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+**3. 打開**
+
+```
+.venv/bin/python main.py
+```
+
+接上 AI 一樣是到 **AI** 頁按**接上**。打指令的話，把 `mangaget-cli` 換成 `.venv/bin/python cli.py`，例如 `.venv/bin/python cli.py shelf --show new`。
+
+跟 Windows 版不一樣的地方：
+
+- **沒有一鍵更新**：關掉 MangaGet，在這個資料夾裡執行 `git pull`，再執行一次 `.venv/bin/pip install -r requirements.txt`。書架和設定都會留著。
+- **資料也在這個資料夾裡**：書架、設定，還有預設的下載位置 `Comic/`。**刪掉資料夾之前，先把漫畫搬出來。**
+- **資料夾不要搬家**：搬了要刪掉 `.venv` 重裝一次，AI 也要重新接上。
+- **視窗打不開**：看終端機寫了什麼。提到 `libxcb-cursor0` 的，就是少裝了第 1 步的那一個。
+
 ## 資料存在哪裡
 
 | 資料 | 存在哪裡 |

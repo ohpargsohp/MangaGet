@@ -20,7 +20,7 @@ def spawn(exe: Path, *args: str, cwd: Path | None = None, leave_job: bool = Fals
     more = dict(cwd=str(cwd or exe.parent), env=env, close_fds=True,
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if sys.platform != "win32":
-        return subprocess.Popen([str(exe), *args], **more)
+        return subprocess.Popen([str(exe), *args], **more, start_new_session=True)     # 自成一組，才不會被一起結束
     import ctypes
     kernel, now = ctypes.windll.kernel32, ctypes.create_unicode_buffer(32768)
     flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS

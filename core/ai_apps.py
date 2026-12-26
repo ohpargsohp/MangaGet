@@ -67,6 +67,7 @@ def _claude(home: Path, env) -> Path | None:
         dirs += [*Path(local).glob("Claude-Data/claude_*"), *Path(local).glob("Packages/Claude_*/LocalCache/Roaming/Claude")]
     dirs += [Path(roaming) / "Claude"] if roaming else []
     dirs += [home / "Library/Application Support/Claude"] if sys.platform == "darwin" else []
+    dirs += [Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "Claude"] if sys.platform.startswith("linux") else []
     dirs = [d for d in dirs if d.is_dir() and not any(d.glob(".user-data-left*"))]
     found = [d / name for d in dirs if (d / name).is_file()]
     return max(found, key=lambda f: f.stat().st_mtime) if found else dirs[0] / name if dirs else None

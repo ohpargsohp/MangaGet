@@ -124,6 +124,8 @@ def install_qt_message_handler() -> None:
                 log.warning("[Qt] %s", message)
             else:
                 log.debug("[Qt] %s", message)
+            if "platform plugin" in message and sys.stderr is not None:
+                print(message, file=sys.stderr, flush=True)     # 視窗打不開（Linux 少裝元件）：只寫進日誌的話，從終端機開的人什麼都看不到
         except Exception:  # noqa: BLE001
             pass  # message handler 內絕不能丟例外
 

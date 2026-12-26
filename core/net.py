@@ -23,6 +23,8 @@ AGAIN = 10.0            # 斷線時，隔幾秒看一次回來了沒
 
 _lock = threading.Lock()
 _last = (0.0, True)     # 什麼時候問的、有沒有
+_count = threading.Lock()       # 只管下面這個數字。不能用 _lock：問網路時會佔住它好幾秒，按停止會跟著等
+_waiting = 0                    # 有幾個在等網路回來
 down = threading.Event()        # 正在等網路回來，畫面和 AI 用來說明
 
 
@@ -65,12 +67,21 @@ def online() -> bool:
 
 
 def wait_back(cancel: threading.Event, most: float = float("inf")) -> bool:
-    """等網路回來。cancel 設定了、或等超過 most 秒，回 False。"""
-    down.set()
-    end = time.monotonic() + most
-    while (left := end - time.monotonic()) > 0:
-        if cancel.wait(min(AGAIN, left)):
-            return False
-        if online():
-            return True
-    return False
+    """等網路回來。cancel 設定了、或等超過 most 秒，回 False。不等了也要說一聲：沒有人在等，就不再說「網路斷了」。"""
+    global _waiting
+    with _count:
+        _waiting += 1
+        down.set()
+    try:
+        end = time.monotonic() + most
+        while (left := end - time.monotonic()) > 0:
+            if cancel.wait(min(AGAIN, left)):
+                return False
+            if online():
+                return True
+        return False
+    finally:
+        with _count:
+            _waiting -= 1
+            if not _waiting:
+                down.clear()

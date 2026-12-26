@@ -199,6 +199,18 @@ class ProcessTest(VerifyCase):
         self.assertEqual(started[0].wait(10), 0)
 
 
+@unittest.skipIf(sys.platform == "win32", "Windows 的做法不一樣，見 core/spawn.py")
+class SpawnTest(Case):
+    def test_lives_on_when_the_caller_group_is_killed(self):
+        """AI 程式關掉時，會把它叫起來的整組一起結束；無頭版不能跟著不見。"""
+        code = ("import sys; from pathlib import Path; from core.spawn import spawn; "
+                "print(spawn(Path(sys.executable), '-c', 'import time; time.sleep(30)', leave_job=True).pid)")
+        got = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, start_new_session=True, timeout=30)
+        pid = int(got.stdout)
+        self.addCleanup(os.kill, pid, 9)
+        self.assertEqual(os.getpgid(pid), pid)
+
+
 class CliTest(Case):
     def run_cli(self, *argv, answers):
         asked = []

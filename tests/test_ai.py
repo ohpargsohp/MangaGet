@@ -458,6 +458,13 @@ class AppsTest(Case):
         ai_apps.connect(self.app("claude"), self.CMD)
         self.assertEqual(ai_apps.state(self.app("claude"), self.CMD), "here")
 
+    def test_claude_on_linux(self):
+        for env, place in (({}, ".config/Claude"), ({"XDG_CONFIG_HOME": str(self.dir / "x")}, "x/Claude")):
+            (self.dir / place).mkdir(parents=True)
+            with mock.patch("core.ai_apps.sys.platform", "linux"):
+                self.assertEqual(next(a for a in ai_apps.find(self.dir, env) if a.key == "claude").file,
+                                 self.dir / place / "claude_desktop_config.json")
+
     def test_json(self):
         for text in ('{\n    "mcpServers": {\n        "別的": {\n            "command": "npx",\n            "env": {"K": "密"}\n        }\n    },\n    "big": 12345678901234567890\n}\n',
                      '{"mcpServers": {}}', "", "{}", '\ufeff{\r\n  "x": 1\r\n}'):

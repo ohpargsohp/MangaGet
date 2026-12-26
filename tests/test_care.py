@@ -146,6 +146,30 @@ class NetTest(unittest.TestCase):
             threading.Timer(0.05, stop.set).start()
             self.assertFalse(net.wait_back(stop))
 
+    def test_sign_comes_down_when_nobody_waits(self):
+        """真的遇過：斷網時按停止，或等到放棄，之後網路好了還一直說「網路斷了」。"""
+        def wait(stop, most=float("inf")):
+            t = threading.Thread(target=net.wait_back, args=(stop, most))
+            t.start()
+            return t
+        with mock.patch("core.net.AGAIN", 0.02), mock.patch("core.net.online", return_value=False):
+            self.assertFalse(net.wait_back(threading.Event(), most=0.1))
+            self.assertFalse(net.down.is_set(), "等到放棄")
+            one, two = threading.Event(), threading.Event()
+            a, b = wait(one), wait(two)
+            self.assertTrue(net.down.wait(5))
+            end = time.monotonic() + 5
+            while net._waiting < 2 and time.monotonic() < end:
+                time.sleep(0.01)
+            one.set()
+            a.join(5)
+            self.assertTrue(net.down.is_set(), "還有一個在等")
+            with net._lock:                         # 別人正在問網路，要好幾秒
+                two.set()
+                b.join(5)
+                self.assertFalse(b.is_alive(), "按停止不能跟著等")
+            self.assertFalse(net.down.is_set(), "都不等了")
+
 
 class Offline:
     """假裝網路斷了：網站回 503，也連不到外面；back() 之後都恢復。"""

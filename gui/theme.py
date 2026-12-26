@@ -70,7 +70,7 @@ def apply(app, mode: str) -> None:
 
 
 _QSS = """
-QWidget { font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "Segoe UI", sans-serif;
+QWidget { font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Segoe UI", sans-serif;
           font-size: 14px; color: %(ink)s; }
 QMainWindow, QDialog, #page { background: %(page)s; }
 QLabel { background: transparent; }

@@ -17,6 +17,9 @@ intros.json*
 .lock
 .ai.json*
 ai_log.json*
+ai_waiting.json*
+cbz.json*
+.headless
 updates.json*
 _installed.json
 cache/

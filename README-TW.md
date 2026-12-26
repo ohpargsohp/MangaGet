@@ -215,8 +215,8 @@ AI 再聰明，工具不好用也沒用。這些是 MangaGet 本來就有的本�
 **可以直接在裡面看漫畫嗎？**<br>
 目前還不行。漫畫存成一般的圖片，按**開啟資料夾**，用你習慣的看圖程式看就好。
 
-**手機或 Mac 能用嗎？**<br>
-不行，只有 Windows 10 以上的 64 位元電腦可以用。
+**Mac、Linux 或手機能用嗎？**<br>
+下載就能用的版本只有 Windows 的（10 以上、64 位元）。<br>Linux 和 Mac 可以用原始碼跑，要會打幾行指令，[照這裡做](docs/GUIDE-TW.md#在-linux-或-mac-上用)。Linux 在 Ubuntu 24.04 上測過；**Mac 還沒有實際測過**。<br>手機不行。
 
 **怎麼更新？**<br>
 有新版時左邊會出現**更新**按鈕，按一下就會下載、換成新版再打開，書架和設定都會留著。換不成會自動退回舊版。<br>v28 以前沒有這個按鈕，要先關掉 MangaGet，把新版的檔案蓋過去一次。
@@ -254,6 +254,8 @@ cd MangaGet
 pip install -r requirements.txt
 python main.py
 ```
+
+這是 Windows 的打法。Linux 和 Mac 看[使用說明](docs/GUIDE-TW.md#在-linux-或-mac-上用)。
 
 | 想做的事 | 看這裡 |
 | :--- | :--- |

@@ -288,6 +288,42 @@ certutil -hashfile MangaGet-v38-windows-x64.zip SHA256
 
 If the two match, you have the same file that is on GitHub, unchanged. **One-click updates** do this for you, and MangaGet won't update if they don't match.
 
+## Using It on Linux or Mac
+
+There is no ready-made download, so you run it from the source code. Linux was tested on Ubuntu 24.04. **It hasn't been tested on a Mac yet**, so if something goes wrong, please [open an issue](https://github.com/ohpargsohp/MangaGet/issues).
+
+**1. Get ready**
+
+You need Python 3.10 or later and Git 2.29 or later. On Ubuntu and Debian, install these too:
+
+```
+sudo apt install git python3-venv libxcb-cursor0 fonts-noto-cjk
+```
+
+**2. Download and set it up** (once)
+
+```
+git clone https://github.com/ohpargsohp/MangaGet.git
+cd MangaGet
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+**3. Open it**
+
+```
+.venv/bin/python main.py
+```
+
+To connect an AI app, click **Connect** on the **AI** page as usual. For commands, use `.venv/bin/python cli.py` in place of `mangaget-cli`, such as `.venv/bin/python cli.py shelf --show new`.
+
+What's different from Windows:
+
+- **No one-click updates**: Close MangaGet, run `git pull` in this folder, then run `.venv/bin/pip install -r requirements.txt` again. Your shelf and settings stay.
+- **Your data is in this folder too**: That includes your shelf, your settings, and `Comic/`, where downloads go by default. **Move your manga out before you delete the folder.**
+- **Keep the folder where it is**: If you move it, delete `.venv`, set it up again, and reconnect your AI apps.
+- **If the window doesn't open**: Read the message in the terminal. If it mentions `libxcb-cursor0`, that package from step 1 is missing.
+
 ## Where Your Data Is
 
 | Data | Where It Stays |
