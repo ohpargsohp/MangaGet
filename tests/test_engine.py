@@ -1,5 +1,7 @@
 """引擎、無頭版、交接、指令版、整批重掃（v33）。用本機假網站，不開畫面。"""
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -257,6 +259,22 @@ class CliTest(Case):
         with self.assertRaises(SystemExit) as bad, mock.patch("sys.stderr"):
             self.run_cli("nope", answers={})
         self.assertEqual(bad.exception.code, cli.USAGE)
+
+    def test_switched_off(self):
+        """開關沒開：給人看的是中文，要 JSON 的就要是 JSON，而且只有英文字母，不會變亂碼。"""
+        self.addCleanup(lambda: __import__("core.i18n", fromlist=["use"]).use("zh"))
+        for ai in ({}, {"on": False}, {"on": "true"}):
+            window = mock.Mock(read_settings=lambda ai=ai: {"language": "zh", "ai": ai})
+            for more in ([], ["--json"]):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    self.assertEqual(cli.main(self.dir, ["shelf", *more], window), cli.FAILED)
+                if more:
+                    self.assertIn("turned off", json.loads(out.getvalue())["error"])
+                    self.assertTrue(out.getvalue().isascii() and not err.getvalue())
+                else:
+                    self.assertIn("還不能用指令", err.getvalue())
+            window.ask.assert_not_called()
 
     def test_wait(self):
         busy, end = {"downloads": [{"task": 7, "state": "running"}]}, {"downloads": [{"task": 7, "state": "incomplete"}], "finished": []}

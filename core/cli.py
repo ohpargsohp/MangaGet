@@ -41,6 +41,8 @@ HELP = {"list_shelf": "看書架", "get_manga": "看一部漫畫：網站有幾�
 FIRST = {"list_shelf": ("text",)}               # 不是必填、但打在後面就好的
 WAITS = {"download", "download_new", "use_other_site", "check_new", "verify_chapters", "rescan_sources", "convert_cbz"}
 LOOK_EVERY = 2.0
+SWITCHED_OFF = ("Commands are turned off. Ask the user to open MangaGet, go to the AI page, and turn on the switch at the top. AI apps and "
+                "commands share it. Only the user can turn it on: do not edit MangaGet's files.")
 WHO = "mangaget-cli"
 
 
@@ -150,9 +152,6 @@ def main(base: Path, argv: list[str] | None = None, window: Window | None = None
     a = vars(parser().parse_args(argv))
     tool, plain, wait = a.pop("tool"), not a.pop("_json"), a.pop("_wait", False)
     args = {k: v for k, v in a.items() if v is not None}
-    if (window.read_settings().get("ai") or {}).get("on") is not True:
-        print(tr("還不能用指令：先打開 MangaGet，到「AI」頁打開上面的開關。AI 和指令用的是同一個開關。"), file=sys.stderr)
-        return FAILED
     ask = Ask(window)
 
     def show(got: dict) -> None:
@@ -160,6 +159,12 @@ def main(base: Path, argv: list[str] | None = None, window: Window | None = None
             got.pop(REMIND_KEY, None)
         # 接給別的程式時一律用 ASCII，就不會有編碼問題
         print(_text(got) if plain else json.dumps(got, ensure_ascii=not sys.stdout.isatty()))
+    if (window.read_settings().get("ai") or {}).get("on") is not True:
+        if plain:
+            print(tr("還不能用指令：先打開 MangaGet，到「AI」頁打開上面的開關。AI 和指令用的是同一個開關。"), file=sys.stderr)
+        else:                                   # 要 JSON 的就給 JSON：中文走 stderr，AI 讀到會變亂碼
+            show({"error": SWITCHED_OFF})
+        return FAILED
     try:
         if tool == "download_new" and wait:     # 排程用的：先問有沒有新話，再抓
             started = ask("check_new", **({"ids": args["ids"]} if "ids" in args else {}))
