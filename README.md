@@ -314,7 +314,6 @@ python main.py
 - **CBZ book details**: The `ComicInfo.xml` format, which originated with ComicRack
 - **MCP**: Implemented from the public [Model Context Protocol](https://modelcontextprotocol.io/) specification and checked with the official [Python SDK](https://github.com/modelcontextprotocol/python-sdk)
 - **SOCKS5 connections**: Uses [PySocks](https://github.com/Anorov/PySocks) (BSD-3-Clause)
-- **Proxy import**: Reads the Clash configuration format, with an original parser
 - **What AI Security is compared with**: [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/), [CIS MCP Server Benchmark](https://www.cisecurity.org/benchmark/ai-benchmarks), and [CoSAI MCP Security](https://www.coalitionforsecureai.org/wp-content/uploads/2026/09/model-context-protocol-security-v2.0.pdf). Tool descriptions are scanned with [Cisco MCP Scanner](https://github.com/cisco-ai-defense/mcp-scanner)
 - **Simplified/Traditional tables**: Based on [OpenCC](https://github.com/BYVoid/OpenCC) (Apache License 2.0)
 - **License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses

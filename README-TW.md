@@ -312,7 +312,6 @@ python main.py
 - **CBZ 書籍資訊**：採用源自 ComicRack 的 `ComicInfo.xml` 格式
 - **MCP**：依 [Model Context Protocol](https://modelcontextprotocol.io/) 公開規格自行實作，並以官方 [Python SDK](https://github.com/modelcontextprotocol/python-sdk) 驗證
 - **SOCKS5 連線**：使用 [PySocks](https://github.com/Anorov/PySocks)（BSD-3-Clause）
-- **代理匯入**：可讀取 Clash 的設定檔格式，解析程式自行撰寫
 - **AI 安全說明的對照依據**：[OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)、[CIS MCP Server Benchmark](https://www.cisecurity.org/benchmark/ai-benchmarks)、[CoSAI MCP Security](https://www.coalitionforsecureai.org/wp-content/uploads/2026/09/model-context-protocol-security-v2.0.pdf)；工具說明以 [Cisco MCP Scanner](https://github.com/cisco-ai-defense/mcp-scanner) 掃描
 - **簡繁對照表**：整理自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache License 2.0）
 - **授權**：以 [MIT License](LICENSE) 釋出。隨附的第三方套件（包括 PySide6 / Qt）依其各自的授權
