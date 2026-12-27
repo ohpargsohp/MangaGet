@@ -22,7 +22,7 @@ from bs4 import BeautifulSoup
 
 from core.aes import decrypt_cbc
 from core.hanzi import fold
-from core.http_gateway import HttpGateway
+from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
@@ -117,11 +117,11 @@ def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     r = gw.get(f"{home}/api/kb/web/searchcl/comics?offset=0&platform=2&limit=12&q={quote(text)}&q_type=",
                overrides=cfg.http, referer=f"{home}/search", description=tr("拷貝漫畫 {what}", what=tr("搜尋")))
     if r.status_code != 200:
-        raise OSError(f"HTTP {r.status_code}")
+        raise SiteSays(f"HTTP {r.status_code}")
     try:
         return parse_search(r.json(), text, home)
     except (ValueError, KeyError, TypeError):
-        raise OSError(tr("看不懂搜尋頁，網站可能改版了")) from None
+        raise SiteSays(tr("看不懂搜尋頁，網站可能改版了")) from None
 
 
 def parse_search(data: dict, text: str, home: str) -> list[SearchHit]:

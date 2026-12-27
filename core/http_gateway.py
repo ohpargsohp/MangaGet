@@ -59,6 +59,10 @@ class Cancelled(Exception):
     """使用者按了停止或關閉程式，不要再重試。"""
 
 
+class SiteSays(OSError):
+    """網站這次沒有好好回答，內容是我們自己寫的一句話，可以給使用者和 AI 看。plugin 用這個，不要直接用 OSError。"""
+
+
 class SiteBusy(Exception):
     """網站要求等很久（超過 MAX_HOLD），這次先不下載了。"""
 

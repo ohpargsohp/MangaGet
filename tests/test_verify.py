@@ -1,5 +1,6 @@
 """核對頁數，和 AI 的換網站、CBZ、刪檔案、改設定、管理網站。用本機假網站，不開畫面。"""
 
+import json
 import os
 import threading
 import unittest
@@ -9,6 +10,7 @@ from tests.helper import JPG, Case
 from tests.test_manage import ManageCase
 from core import chapter_store as cs
 from core import mcp
+from core.ai_tools import TOOLS
 from core.shelf import record_id
 from core.verify import VerifyBook, judge
 
@@ -329,6 +331,24 @@ class ManageTest(VerifyCase):
         for bad in ("相對", "\\\\server\\share", "//server/share", str(self.dir / ".." / "x")):
             self.assertIn("error", self.ask("change_settings", download_folder=bad), bad)
         self.assertIn('has no "ai"', self.ask("change_settings", ai={"allow": {}})["error"], "權限不是 AI 能改的")
+
+    def test_only_the_user_confirms_the_age(self):
+        """「自動確認年齡」只有使用者在視窗裡能開。AI 和指令都沒有路。"""
+        w = self.w
+        self.do("settings", "sites")
+        for args in ({"adult_sites": ["manhuagui"]}, {"site_speed": {"site": "fake", "_adult": True}}):
+            self.assertIn("has no", self.ask("change_settings", **args)["error"])
+        for field in ("_adult", "adult"):
+            self.assertIn("has no", self.ask("manage_sites", action="edit", site="fake", fields={field: "true"})["error"])
+        self.assertNotIn("adult", json.dumps(TOOLS))
+        w._set_adult("fake", True)
+        self.assertEqual((w.registry.sites["fake"]._adult, w._settings["adult_sites"]), (True, ["fake"]))
+        w.registry.load()
+        self.assertTrue(w.registry.sites["fake"]._adult, "重新載入網站也要記得")
+        w.registry.save(w.registry.sites["fake"])
+        self.assertNotIn("adult", (self.dir / "sites" / "fake.yaml").read_text("utf-8"), "網站設定檔會分享給別人，不能寫進去")
+        w._set_adult("fake", False)
+        self.assertEqual((w.registry.sites["fake"]._adult, w._settings["adult_sites"]), (False, []))
 
     def test_failed_setting_changes_nothing(self):
         self.do("settings")

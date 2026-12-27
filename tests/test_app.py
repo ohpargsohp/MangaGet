@@ -106,7 +106,9 @@ class UpgradeTest(SeedCase):
         (self.base / "sites" / "dm5.yaml").write_text("name: 我改的\nurl_patterns: ['x']\n", encoding="utf-8")
         (self.base / "sites" / "8comic.yaml").unlink()
         self.new_version()                      # 從 v27 直接跳到以後改過 plugin 的版本
-        r = self.sites()
+        old = main._fingerprint(self.base / "plugins" / "dm5.py")        # 那時候的 dm5.py，指紋在表裡
+        with mock.patch.dict(main._OLD_BUILTIN, {"dm5.py": {old}}):
+            r = self.sites()
         self.assertEqual(r.sites["dm5"].name, "我改的")
         self.assertNotIn("8comic", r.sites)
         self.assertTrue(self.same("plugins", "dm5.py"))

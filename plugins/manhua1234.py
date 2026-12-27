@@ -22,7 +22,7 @@ from urllib.parse import quote, urljoin
 from bs4 import BeautifulSoup
 
 from core.hanzi import fold
-from core.http_gateway import HttpGateway
+from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
@@ -91,7 +91,7 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     html = _fetch(gw, cfg, f"{_home(cfg)}/search/{quote(text, safe='')}", tr("搜尋"))
     if not html:
-        raise OSError(tr("網站沒有給搜尋結果"))
+        raise SiteSays(tr("網站沒有給搜尋結果"))
     return parse_search(html, text, _home(cfg))
 
 
@@ -100,7 +100,7 @@ def parse_search(html: str, text: str, home: str) -> list[SearchHit]:
     soup = BeautifulSoup(html, "html.parser")
     count = re.search(r"共\s*(\d+)\s*个结果", soup.get_text(" "))
     if not count:
-        raise OSError(tr("看不懂搜尋頁，網站可能改版了"))
+        raise SiteSays(tr("看不懂搜尋頁，網站可能改版了"))
     hits = []
     for card in soup.select(".comic-card")[:int(count.group(1))]:
         a, name = card.select_one("a.comic-card__link[href]"), card.select_one(".comic-card__title")

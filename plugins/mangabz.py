@@ -15,7 +15,7 @@ from urllib.parse import quote, quote_plus, urljoin
 
 from bs4 import BeautifulSoup
 
-from core.http_gateway import Cancelled, HttpGateway, SiteBusy
+from core.http_gateway import Cancelled, HttpGateway, SiteBusy, SiteSays
 from core.i18n import tr
 from core.packed import unpack
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
@@ -80,7 +80,7 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     html = _fetch(gw, cfg, SEARCH.format(text=quote(text)), tr("搜尋"))
     if not html:
-        raise OSError(tr("網站沒有給搜尋結果"))
+        raise SiteSays(tr("網站沒有給搜尋結果"))
     return parse_search(html)
 
 
@@ -98,7 +98,7 @@ def parse_search(html: str) -> list[SearchHit]:
                               urljoin(HOME, img["src"]) if img and img.get("src") else "",
                               tr("最新 {title}", title=name) if name else ""))
     if not hits and "mh-list" not in html:
-        raise OSError(tr("看不懂搜尋頁，網站可能改版了"))
+        raise SiteSays(tr("看不懂搜尋頁，網站可能改版了"))
     return hits
 
 

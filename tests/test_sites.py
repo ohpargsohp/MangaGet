@@ -46,6 +46,12 @@ def encrypt_cbc(data: bytes, key: bytes, iv: bytes) -> bytes:
     return out
 
 
+# 用 lz-string 1.5.0 壓的：第2话、第1话，和一本单行本
+HIDDEN = ("DwCwLAfMDOAOCGA7ChVZULvRwD0clU+KAEwEsA3AAgGMAbeaaAXgCJKR5YAXAUwCcBaasWgcm5YoWat23foOF8ADEygBXalEFR45EDy4AzZpkoB7ALbFKmAOyYATADoQHM"
+          "9VEdiHal2aAabztoynZY8HiawOHaugZGphZWtgCMTi5u5B5ePky+iYEQiSFhxHhqeCSkUAQwCMgogDIRgDTmWDjIWFXlVLT0kmycvAJCImISLL0yA/KJysClEcXAUXqGTM"
+          "bmljaYAJwpru6e3n4KiYDuysqkhVjhmLOY5RBAA=")
+
+
 class AesTest(unittest.TestCase):
     def test_official_example(self):
         """NIST SP 800-38A 的範例（CBC-AES128，前兩段）。"""
@@ -252,6 +258,20 @@ class ManhuaguiTest(unittest.TestCase):
         self.assertEqual((r.why, r.excuse()), ("", "讀不到章節"), "別的原因不能亂說是年齡")
         r = manhuagui.list_chapters(FakeWeb(**{"/comic/": self.group("单话", [("第1话", 1)]) + gate}), self.CFG, self.PAGE)
         self.assertEqual((len(r.chapters), r.why), (1, ""), "有章節就照常")
+
+    def test_age_is_confirmed_only_when_the_user_turned_it_on(self):
+        """「自動確認年齡」：清單藏在頁面裡。沒打開就不解開；打開之後全自動，也不多讀一頁。"""
+        page = f'<div class="book-title"><h1>甲</h1></div><input type="hidden" id="__VIEWSTATE" value="{HIDDEN}"><a id="checkAdult">x</a>'
+        cfg = SiteConfig.from_dict("manhuagui", {"name": "漫畫櫃", "base_url": self.CFG.base_url, "image_plugin": "manhuagui", "_adult": True, "url_patterns": ["manhuagui"]})
+        self.assertFalse(cfg._adult, "寫在網站的設定檔裡不算")
+        self.assertEqual(manhuagui.list_chapters(FakeWeb(**{"/comic/": page}), cfg, self.PAGE).why, AGE)
+        cfg._adult = True
+        gw = FakeWeb(**{"/comic/": page})
+        r = manhuagui.list_chapters(gw, cfg, self.PAGE)
+        self.assertEqual(([c.title for c in r.chapters], r.why, r.comic_title), (["第2话", "第1话", "单行本 第01卷"], "", "甲"))
+        self.assertEqual((r.chapters[0].url, len(gw.asked)), (self.PAGE + "2.html", 1))
+        r = manhuagui.list_chapters(FakeWeb(**{"/comic/": page.replace(HIDDEN, "AAAA")}), cfg, self.PAGE)
+        self.assertEqual((r.chapters, r.why, "reason" in r.debug), ([], "", True), "網站改了做法：不能說是年齡，他已經打開了")
 
     def test_images(self):
         got = manhuagui.resolve(FakeWeb(**{"/7/4.html": self.chapter()}), self.CFG, self.PAGE + "4.html")

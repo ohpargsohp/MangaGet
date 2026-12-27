@@ -126,6 +126,8 @@ class Engine(ProxyWatch):
     def _open_engine(self) -> None:
         base_dir = self.base_dir
         self.registry = SiteRegistry(base_dir / "sites", logger=self._log)
+        if isinstance(adult := self._settings.get("adult_sites"), list):
+            self.registry.set_adult(map(str, adult))
         self.registry.load()
         if isinstance(order := self._settings.get("site_order"), list):
             self.registry.order = [str(k) for k in order]
@@ -283,6 +285,17 @@ class Engine(ProxyWatch):
             self._log(tr("[警告] 儲存設定失敗: {reason}", reason=exc))
         self._log(tr("{site}：已開啟" if on else "{site}：已關閉", site=key))
         self._site_switched()
+
+    def _set_adult(self, key: str, on: bool) -> None:
+        """
+        「自動確認年齡」：使用者說自己滿 18 歲了，之後這個網站問的時候都照這樣回答。只有他能在視窗裡改，
+        沒有 AI 工具或指令，也不可以加：滿不滿 18 歲，只有本人能說。
+        """
+        self.registry.set_adult(self.registry.adult | {key} if on else self.registry.adult - {key})
+        self._settings["adult_sites"] = sorted(self.registry.adult)
+        self._save_settings()
+        self.sources.forget()               # 記著的「這個網站沒有」，可能只是那時候看不到
+        self._log(tr("{site}：已開啟自動確認年齡" if on else "{site}：已關閉自動確認年齡", site=key))
 
     def _set_total(self, n: int) -> None:
         self.dl.set_total(n)

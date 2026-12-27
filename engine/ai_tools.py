@@ -17,7 +17,7 @@ from dataclasses import replace
 
 from core import chapter_store, net, safe_json
 from core.ai_desk import AiDesk, rules, stricter
-from core.ai_port import AiPort, ToolError
+from core.ai_port import AiPort, ToolError, for_ai
 from core.ai_tools import ASK_WAIT, SHELF_MAX
 from core.cbz import natural
 from core.chapter_store import safe_name
@@ -337,7 +337,7 @@ class AiTools:
                     try:
                         hits[key] = job.result()
                     except Exception as exc:  # noqa: BLE001  一個網站失敗不影響其他的
-                        failed[sites[key].name] = str(exc)[:200]
+                        failed[sites[key].name] = for_ai(exc)[:200]
         # 規定要隔很久的網站，剛讀過一頁的話要等。別的網站已經找到了就先回答，不要讓使用者乾等；都沒找到才等它
         late = {k: w for k in sites if (w := gates[k].page_wait()) > SHORT_WAIT and not self._ai_known(("search", text, k))}
         ask_these([k for k in sites if k not in late])
@@ -561,7 +561,7 @@ class AiTools:
             return stop
         found = check(self.ai.ui(self._health_facts))
         return {"problems": sum(f.level != "ok" for f in found), "checks": [_filled({
-            "check": f.what, "level": f.level, "detail": tr(f.text, **f.args), "advice": tr(f.fix, **f.fix_args)}) for f in found]}
+            "check": f.what, "level": f.level, "detail": tr(f.text, **f.args | f.for_ai), "advice": tr(f.fix, **f.fix_args)}) for f in found]}
 
     # ---------- 任務 ----------
     def _ai_tasks(self, args: dict, who: str) -> dict:
@@ -646,7 +646,7 @@ class AiTools:
                     lists[rec["url"]] = result.chapters
                 recs.append(rec)
             except Exception as exc:  # noqa: BLE001  一部失敗不影響其他的
-                failed[rid[:200]] = str(exc)[:200]
+                failed[rid[:200]] = for_ai(exc)[:200]
 
         def go() -> dict:
             here = {record_id(r) for r in self.shelf.all()}

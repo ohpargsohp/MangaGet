@@ -26,7 +26,7 @@ from urllib.parse import quote, urljoin
 from bs4 import BeautifulSoup
 
 from core.hanzi import fold
-from core.http_gateway import HttpGateway
+from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
@@ -115,7 +115,7 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     html = _fetch(gw, cfg, f"{_home(cfg)}/s/{quote(text, safe='')}?page=1", tr("搜尋"))
     if not html:
-        raise OSError(tr("網站沒有給搜尋結果"))
+        raise SiteSays(tr("網站沒有給搜尋結果"))
     return parse_search(html, text, _home(cfg))
 
 
@@ -123,7 +123,7 @@ def parse_search(html: str, text: str, home: str) -> list[SearchHit]:
     """結果會混進不相干的；名稱裡有這幾個字的才算真的符合。"""
     soup = BeautifulSoup(html, "html.parser")
     if not soup.select_one(".cardlist"):
-        raise OSError(tr("看不懂搜尋頁，網站可能改版了"))
+        raise SiteSays(tr("看不懂搜尋頁，網站可能改版了"))
     if re.search(r"總數[：:]\s*0(?!\d)", soup.get_text()):          # 沒有結果時，下面放的是推薦的漫畫
         return []
     hits = []

@@ -41,6 +41,7 @@ class Finding:
     args: dict = field(default_factory=dict)
     fix: str = ""
     fix_args: dict = field(default_factory=dict)
+    for_ai: dict = field(default_factory=dict)      # 給 AI 看時要換掉的 args：錯誤的原文只給使用者看
 
 
 @dataclass
@@ -69,7 +70,8 @@ def check(facts: Facts) -> list[Finding]:
         try:
             out += _network(facts) if look is None else look(facts)
         except Exception as exc:  # noqa: BLE001  健檢自己不能壞掉
-            out.append(Finding(name, "warn", "這一項沒辦法檢查：{reason}", {"reason": f"{type(exc).__name__}: {exc}"[:200]}))
+            out.append(Finding(name, "warn", "這一項沒辦法檢查：{reason}", {"reason": f"{type(exc).__name__}: {exc}"[:200]},
+                               for_ai={"reason": type(exc).__name__}))
     return out
 
 
@@ -286,5 +288,5 @@ def _errors(f: Facts) -> list[Finding]:
     if found:
         return [Finding("errors", "warn", "最近一天有 {n} 個程式錯誤，最後一個在 {time}：{what}",
                         {"n": len(found), "time": found[-1].group(1)[5:16], "what": found[-1].group(2)[:160]},
-                        "一直出現的話，把 {file} 附上來回報", {"file": log})]
+                        "一直出現的話，把 {file} 附上來回報", {"file": log}, for_ai={"what": "(see mangaget.log)"})]
     return [Finding("errors", "ok", "最近一天沒有程式錯誤")]

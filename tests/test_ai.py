@@ -3,6 +3,7 @@
 import http.client
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -25,7 +26,7 @@ from core import ai_args
 from core.ai_tools import NAMES, REMIND, REMIND_KEY, TOOLS
 from core.chapters import holes, spans
 from core.download_manager import TaskState
-from core.http_gateway import HttpPolicy
+from core.http_gateway import HttpPolicy, SiteSays
 from core.parser_engine import AGE, Chapter, ParseResult, SearchHit
 from core.search import rank
 from core.site_registry import SiteConfig
@@ -181,7 +182,7 @@ class TalkTest(Case):
         bad = json.loads(json.dumps(NEW).replace("2026-07-28", "2099-01-01"))
         for message, code in ((b"{", -32700), (b"[]", -32600), ({"id": 1}, -32600), ({"id": 1, "method": "nope"}, -32601),
                               ({"id": 1, "method": "tools/list", "params": bad}, -32022),
-                              ({"id": 1, "method": "tools/call", "params": {"name": "get_status", "arguments": [1]}}, -32602)):
+                              *(({"id": 1, "method": "tools/call", "params": {"name": "get_status", "arguments": a}}, -32602) for a in ([1], [], "", 0, False))):
             self.assertEqual(self.say(message)["error"]["code"], code, message)
         self.assertIsNone(self.say({"jsonrpc": "2.0", "id": 9, "result": {}}), "對方的回答不用回")
         for args, words in (({"text": "壞"}, "no good"), ({"text": "當"}, "(RuntimeError)")):
@@ -303,7 +304,8 @@ class ArgsTest(unittest.TestCase):
     def test_right_and_wrong(self):
         for name, args in (("get_status", {}), ("download", {"id": "a", "chapters": ["missing"]}), ("manage_sites", {
                 "action": "edit", "site": "x", "fields": {"page_interval": 0.5, "url_patterns": ["a"]}}), ("get_status", {"tasks": [1], "wait": 45}),
-                ("change_settings", {"site_speed": {"site": "x", "rest_seconds": 5}})):
+                ("change_settings", {"site_speed": {"site": "x", "rest_seconds": 5}}),
+                ("change_settings", ai_args.given({"theme": None, "site_speed": {"site": "x", "rest_seconds": None}}))):
             self.assertEqual(ai_args.wrong(name, args), "", name)
         for name, args, word in (
                 ("download", {"id": "a"}, "needs chapters"), ("download", {"id": "a", "chapters": "3"}, "a list"),
@@ -578,10 +580,11 @@ class DeskTest(Case):
         self.assertEqual(stricter(loose, loose), loose)
 
     def test_failing(self):
-        for bad in (ToolError("正在下載"), OSError("硬碟滿了")):
+        for bad, told in ((ToolError("正在下載"), "正在下載"), (OSError(28, "No space left", "D:\\漫畫"), "OSError: No space left")):
             with self.assertRaises(ToolError) as e:
                 self.act(bad=bad)
-            self.assertIn(str(bad), str(e.exception))
+            self.assertEqual(str(e.exception), told)
+            self.assertIn(str(bad), self.desk.rows()[0]["error"])
         self.ai = {"allow": {"download": "ask"}}
         r = self.desk.requests[self.act(bad=OSError("壞了"))["request"]]
         self.desk.decide(r, True)
@@ -852,11 +855,11 @@ class ToolTest(_Window):
         with mock.patch("engine.ai_tools.can_search", return_value=True), mock.patch("engine.ai_tools.ask_site", return_value=hits) as ask:
             r = self.ask(w, "search_manga", text=" 龍珠 ")["result"]
             self.assertEqual([(m["title"], m.get("on_shelf", False)) for m in r["results"]], [("龙珠", True), ("龙珠超", False)])
-            ask.side_effect = OSError("斷線")
+            ask.side_effect = SiteSays("斷線")
             self.assertEqual(self.ask(w, "search_manga", text="龍珠")["result"], r, "剛搜尋過的不用再問")
             w._ai_read.clear()
             r = self.ask(w, "search_manga", text="龍珠")["result"]
-            self.assertEqual((r["found"], r["sites_that_failed"]), (0, {"假站": "斷線"}))
+            self.assertEqual((r["found"], r["sites_that_failed"]), (0, {"假站": "SiteSays: 斷線"}))
         self.assertIn("error", self.ask(w, "search_manga", text="  "))
 
     def test_search_does_not_wait_for_slow_sites(self):
@@ -1096,7 +1099,7 @@ class GuardTest(ToolTest):
         self.ask(w, "get_manga", id="沒有這部")
         w.ai._answer({"tool": "run\ncommand", "who": "x"})
         with mock.patch.dict(w.ai.tools, {"get_status": mock.Mock(side_effect=OSError("http://me:secret@10.0.0.1"))}):
-            self.assertEqual(self.ask(w, "get_status"), {"error": "Something went wrong in MangaGet (OSError). The details are in mangaget.log."})
+            self.assertEqual(self.ask(w, "get_status"), {"error": "Something went wrong in MangaGet (OSError). The user can see more in mangaget.log."})
         with mock.patch.dict(w.ai.tools, {"get_status": mock.Mock(side_effect=requests.HTTPError("HTTP 404"))}):
             self.assertEqual(self.ask(w, "get_status"), {"error": "HTTPError: HTTP 404"}, "網站的問題要讓 AI 知道")
         log = "\n".join(said)
@@ -1160,6 +1163,49 @@ class GuardTest(ToolTest):
             out.truncate()
             self.assertIsNone(server.line(json.dumps({"jsonrpc": "2.0", "id": bad, "method": "tools/list"}).encode()))
             self.assertEqual(json.loads(out.getvalue())["error"]["code"], mcp.BAD_REQUEST, bad)
+
+    def test_raw_errors_never_reach_ai(self):
+        """意外的錯誤，每一條路都只告訴 AI 種類；使用者在 AI 頁和日誌看得到完整的。"""
+        w, said = self.on(), []
+        w.ai.log = w.desk._log = said.append
+        self.shelf(w, 1, "漫1")
+        path = "D:\\\\私人\\\\漫1"
+        odd, busy = RuntimeError(path), PermissionError(13, "Permission denied", path)
+
+        def told(got, *words):
+            text = json.dumps(got, ensure_ascii=False)
+            self.assertNotIn("私人", text)
+            for word in words:
+                self.assertIn(word, text)
+        for level in ("do", "ask"):
+            w._set_level("shelf", level)
+            for exc, word in ((odd, "RuntimeError"), (busy, "PermissionError: Permission denied")):
+                with mock.patch.object(w.shelf, "remove", side_effect=exc):
+                    got = self.ask(w, "edit_shelf", action="remove", ids=["漫1"])
+                    if level == "ask":
+                        r = w.desk.waiting()[0]
+                        w.desk.decide(r, True)
+                        got = self.ask(w, "check_request", request=r.number)
+                told(got, word)
+                self.assertIn("私人", w.desk.rows()[0]["error"], "使用者要看得到完整的原因")
+        self.assertIn("私人", "\n".join(said))
+        w._set_level("shelf", "do")
+        with mock.patch("engine.ai_tools.ask_site", side_effect=odd), mock.patch("engine.ai_tools.can_search", return_value=True):
+            told(self.ask(w, "search_manga", text="漫畫"), "RuntimeError")
+        with mock.patch("engine.ai_manage.same_title", side_effect=odd), mock.patch("engine.ai_manage.can_search", return_value=True), \
+                mock.patch.object(w.registry, "resolve", return_value=None):
+            told(self.ask(w, "find_other_sites", id="漫1"), "RuntimeError")
+        with mock.patch.object(w, "_ai_open", side_effect=odd):
+            told(self.ask(w, "edit_shelf", action="add", ids=[f"{self.site.url}/m/2"]), "RuntimeError")
+        (self.dir / "mangaget.log").write_text(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [ERROR] x: {path}\n", encoding="utf-8")
+        with mock.patch("core.health._cbz", side_effect=odd), mock.patch("core.health._network", return_value=[]):
+            told(self.ask(w, "check_health"), "RuntimeError", "see mangaget.log")
+
+    def test_no_other_way_out(self):
+        """給 AI 的錯誤只有 for_ai 一個出口。又有人自己寫 str(exc) 的話，這裡會失敗。"""
+        for name in ("engine/ai_tools.py", "engine/ai_manage.py"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertEqual([x.strip() for x in text.splitlines() if re.search(r"str\(exc\)|\{exc[}!:]|repr\(exc", x)], [], name)
 
     def test_log_says_which_app(self):
         """哪個 AI 程式、哪一版、講哪一版 MCP：每次連線記一行，換了才再記。"""

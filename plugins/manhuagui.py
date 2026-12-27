@@ -8,7 +8,8 @@ plugins/manhuagui.py — 漫畫櫃（manhuagui.com，網頁是簡體，圖裡的
 三件事要注意：
   1. 網站規定讀網頁要隔 10 秒（yaml 的 page_interval），抓太快會被封 IP，所以圖片也抓慢一點（yaml 的 speed）
   2. 圖片清單是打包過的 JS，字典那一段又用 LZString 壓縮過（core/lzstring.py）
-  3. 限制級的漫畫，網站要先確認滿 18 歲才給清單（頁面上有 checkAdult）。不繞過，直接說原因
+  3. 限制級的漫畫，要先確認滿 18 歲才顯示清單（頁面上有 checkAdult）。清單就在 __VIEWSTATE 裡，用 LZString 壓縮；
+     使用者在「網站」頁打開「自動確認年齡」才解開，沒打開就說原因
 2026-12 在實站驗證。
 """
 
@@ -21,7 +22,7 @@ from urllib.parse import quote, urljoin
 from bs4 import BeautifulSoup
 
 from core.hanzi import fold, simplified
-from core.http_gateway import HttpGateway
+from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
 from core.lzstring import decompress
 from core.packed import unpack
@@ -29,11 +30,13 @@ from core.parser_engine import AGE, About, Chapter, ImageList, ParseResult, Sear
 from core.site_registry import SiteConfig
 
 SIMPLIFIED = True
+AGE_GATE = True             # 有的漫畫要先確認年齡，見 has_age_gate()
 BOTH_SCRIPTS = True         # 繁體在 search() 裡就轉好了，不用問兩次
 
 HOME = "https://www.manhuagui.com"
 IMAGES = "https://eu1.hamreus.com"
 _GATE = re.compile(r"\bid=.(?:checkAdult|__VIEWSTATE)\b")
+_HIDDEN = re.compile(r"\bid=.__VIEWSTATE.[^>]*\bvalue=.([A-Za-z0-9+/=]+)")
 _PATH = re.compile(r"/comic/(\d+)(?:/(\d+)\.html)?")
 _PACKED = re.compile(r"(\}\('.*',\d+,\d+,)'([A-Za-z0-9+/=]+)'\[[^\]]*\]\('\\x7c'\)", re.DOTALL)
 
@@ -66,7 +69,16 @@ def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     html = _fetch(gw, cfg, page, tr("漫畫頁"))
     title, chapters = parse_comic(html, page)
     debug = {"source_url": page, "body_len": len(html)}
-    return ParseResult(title, chapters, debug, _about(html, page), AGE if not chapters and _GATE.search(html) else "")
+    why = ""
+    if not chapters and _GATE.search(html):
+        if cfg._adult:
+            try:
+                chapters = parse_comic(decompress((_HIDDEN.search(html) or [""] * 2)[1]), page)[1]
+            except (ValueError, IndexError) as exc:
+                debug["reason"] = f"{type(exc).__name__}: {exc}"
+        else:
+            why = AGE
+    return ParseResult(title, chapters, debug, _about(html, page), why)
 
 
 def parse_comic(html: str, page: str) -> tuple[str, list[Chapter]]:
@@ -106,7 +118,7 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     html = _fetch(gw, cfg, f"{_home(cfg)}/s/{quote(simplified(text), safe='')}.html", tr("搜尋"))
     if not html:
-        raise OSError(tr("網站沒有給搜尋結果"))
+        raise SiteSays(tr("網站沒有給搜尋結果"))
     return parse_search(html, text, _home(cfg))
 
 
@@ -114,7 +126,7 @@ def parse_search(html: str, text: str, home: str) -> list[SearchHit]:
     """名稱或別名裡有這幾個字的才算真的符合。"""
     soup = BeautifulSoup(html, "html.parser")
     if not soup.select_one(".book-result"):
-        raise OSError(tr("看不懂搜尋頁，網站可能改版了"))
+        raise SiteSays(tr("看不懂搜尋頁，網站可能改版了"))
     hits = []
     for box in soup.select(".book-result li"):
         a = box.select_one(".book-detail dt > a[href]")

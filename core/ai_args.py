@@ -23,7 +23,7 @@ SOME = 5            # 最多說幾個，不然亂給一百個就回一大篇
 
 
 def given(args: dict) -> dict:
-    return {k: v for k, v in args.items() if v is not None}
+    return {k: given(v) if isinstance(v, dict) else v for k, v in args.items() if v is not None}
 
 
 def plain(text, most: int = 40) -> str:

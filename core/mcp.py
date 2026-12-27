@@ -263,7 +263,7 @@ class Server:
         elif method == "tools/list":
             reply({"tools": TOOLS}, keep=True)
         elif method == "tools/call":
-            args = params.get("arguments") or {}
+            args = {} if params.get("arguments") is None else params["arguments"]       # [] 和 "" 不是沒給，是給錯
             if not isinstance(args, dict):
                 return self._fail(rid, BAD_PARAMS, "arguments must be an object")
             if not isinstance(params.get("name"), str):

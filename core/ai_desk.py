@@ -28,7 +28,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from .ai_port import ToolError, tag
+from .ai_port import ToolError, for_ai, tag
 from . import safe_json
 from .i18n import tr
 from .json_store import JsonListStore
@@ -98,7 +98,8 @@ class Request:
     run: Callable[[], tuple[dict, Callable[[], None] | None]]       # 回傳（給 AI 的結果, 復原）
     number: int = 0
     state: str = "waiting"      # waiting / done / refused / expired / failed
-    result: dict = field(default_factory=dict)
+    result: dict = field(default_factory=dict)      # 給 AI 的
+    why: str = ""               # 沒做成的完整原因，只給使用者看
     since: float = field(default_factory=time.monotonic)
     at: float = field(default_factory=time.time)
     row: dict | None = None
@@ -328,7 +329,7 @@ class AiDesk(QObject):
             r.result = {"error": str(exc)}
             return self._over(r, "failed")
         except Exception as exc:  # noqa: BLE001  一件做不成，不能讓整個視窗停下來
-            r.result = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+            r.result, r.why = {"error": for_ai(exc)}, f"{type(exc).__name__}: {exc}"[:300]
             return self._over(r, "failed")
         if undo is not None:
             self._undo[id(r.row)] = undo
@@ -336,7 +337,7 @@ class AiDesk(QObject):
 
     def _over(self, r: Request, state: str) -> None:
         r.state, r.here, r.key = state, False, ""
-        why = one_line(str(r.result.get("error", ""))) if state == "failed" else ""
+        why = one_line(r.why or str(r.result.get("error", ""))) if state == "failed" else ""
         if r.row is not None:
             r.row.update({"state": state, **({"by": r.by} if r.by else {}), **({"error": why} if why else {})})
         names = tr("、").join(r.lines[:KEEP_LINES]) + ("…" if len(r.lines) > KEEP_LINES else "")

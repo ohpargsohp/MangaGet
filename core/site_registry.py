@@ -45,6 +45,7 @@ class SiteConfig:
     image_plugin: str | None = None        # plugins/ 下的模組名，None 表示用通用 <img> 抽取
     image_selector: str = "img"            # 通用模式的圖片 selector
 
+    _adult: bool = False                   # 使用者開了「自動確認年齡」。不寫在設定檔裡，見 SiteRegistry.set_adult
     _compiled: list[re.Pattern] = field(default_factory=list, repr=False)
 
     def matches(self, url: str) -> bool:
@@ -82,6 +83,7 @@ class SiteRegistry:
         self.sites_dir = Path(sites_dir)
         self.log = logger or (lambda m: None)
         self.sites: dict[str, SiteConfig] = {}
+        self.adult: set[str] = set()                    # 哪些網站開了「自動確認年齡」
 
     def load(self) -> None:
         self.sites.clear()
@@ -93,11 +95,17 @@ class SiteRegistry:
             try:
                 data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
                 cfg = SiteConfig.from_dict(path.stem, data)
+                cfg._adult = cfg.key in self.adult
                 self.sites[cfg.key] = cfg
                 self.log(tr("載入站台設定: {key} ({name}) enabled={enabled}",
                             key=cfg.key, name=cfg.name, enabled=cfg.enabled))
             except Exception as exc:  # noqa: BLE001
                 self.log(tr("[警告] 站台設定 {file} 載入失敗: {reason}", file=path.name, reason=exc))
+
+    def set_adult(self, keys) -> None:
+        self.adult = set(keys)
+        for cfg in self.sites.values():
+            cfg._adult = cfg.key in self.adult
 
     def resolve(self, url: str) -> SiteConfig | None:
         """URL → 站台設定。回傳第一個 enabled 且 pattern 命中的站台。"""
@@ -121,7 +129,7 @@ class SiteRegistry:
 
     def save(self, cfg: SiteConfig) -> None:
         """把一個站台設定寫回檔案（供 GUI 的新增/編輯使用）。"""
-        exclude = {"key", "_compiled"}
+        exclude = {"key", "_compiled", "_adult"}
         data = {
             k: v for k, v in cfg.__dict__.items()
             if k not in exclude and v not in (None, [], {}, "")

@@ -77,14 +77,14 @@ class ParseResult:
         return tr(WHY[self.why][0]) if self.why else tr("讀不到章節")
 
     def excuse_ai(self) -> str:
-        return WHY[self.why][1] if self.why else "MangaGet could not read a chapter list from this page. The site may have changed, or lists none."
+        return WHY[self.why][1].format(switch=tr("自動確認年齡")) if self.why else "MangaGet could not read a chapter list from this page. The site may have changed, or lists none."
 
 
 AGE = "age"
-WHY = {AGE: ("網站把這部列為限制漫畫，要先在網站上確認滿 18 歲才看得到章節，MangaGet 讀不到。可以改找別的網站",
+WHY = {AGE: ("網站把這部列為限制漫畫，要先確認滿 18 歲。到「網站」頁點這個網站，打開「自動確認年齡」就讀得到",
              "This site marks the manga as restricted and shows its chapters only after the visitor confirms on the site that they are 18 or "
-             "older. MangaGet does not get past that, so it cannot read or download this manga from here. Nothing is broken, and trying "
-             "again will not help. Tell the user the reason, and offer to look on other sites with find_other_sites or search_manga.")}
+             "older. Nothing is broken. If the user is an adult, they can turn on \"{switch}\" for "
+             "this site on the Sites page in MangaGet, then try again. AI cannot turn it on. Or look on other sites with find_other_sites.")}
 
 
 @dataclass
@@ -177,6 +177,14 @@ def can_search(cfg: SiteConfig) -> bool:
 def knows_both_scripts(cfg: SiteConfig) -> bool:
     """網站自己認得簡體和繁體（plugin 宣告 BOTH_SCRIPTS = True），問一種寫法就夠。"""
     return bool(getattr(_load_plugin(cfg.image_plugin), "BOTH_SCRIPTS", False))
+
+
+def has_age_gate(cfg: SiteConfig) -> bool:
+    """這個網站有的漫畫要先確認年齡，而且 plugin 會處理（宣告 AGE_GATE = True）。"""
+    try:
+        return bool(cfg.image_plugin) and bool(getattr(_load_plugin(cfg.image_plugin), "AGE_GATE", False))
+    except Exception:  # noqa: BLE001  plugin 壞掉時，網站頁還是要打得開
+        return False
 
 
 def is_simplified(cfg: SiteConfig) -> bool:

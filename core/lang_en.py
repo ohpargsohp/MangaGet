@@ -610,7 +610,11 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "漫畫1234: {what} HTTP {code} {url}": "Manhua1234: {what} HTTP {code} {url}",
     "漫畫1234: 共解析出 {n} 張圖片": ("Manhua1234: found {n} image", "Manhua1234: found {n} images"),
     "這一話要會員或付費才能看，MangaGet 不抓": "this chapter needs a membership or payment, so MangaGet doesn't download it",
-    "網站把這部列為限制漫畫，要先在網站上確認滿 18 歲才看得到章節，MangaGet 讀不到。可以改找別的網站": "This site restricts this manga: chapters appear only after you confirm on the site that you are 18 or older, so MangaGet can't read them. Try another site",
+    "網站把這部列為限制漫畫，要先確認滿 18 歲。到「網站」頁點這個網站，打開「自動確認年齡」就讀得到": "This site restricts this manga until you confirm that you are 18 or older. On the Sites page, click this site and turn on \"Confirm age automatically\" to read it",
+    "自動確認年齡": "Confirm age automatically",
+    "{site}：已開啟自動確認年齡": "{site}: automatic age confirmation is on",
+    "{site}：已關閉自動確認年齡": "{site}: automatic age confirmation is off",
+    "這個網站的限制級漫畫，要先說自己滿 18 歲才看得到章節。你滿 18 歲的話就打開，之後會自動確認，不會再問。AI 不能改這個開關。": "This site shows the chapters of restricted manga only to visitors who say they are 18 or older. If you are, turn this on: MangaGet then confirms it each time without asking. AI can't change this switch.",
     "頁面裡沒有圖片清單": "no image list on the page",
     "資料解不開，網站可能改版了": "couldn't decode the data. The site may have changed",
 

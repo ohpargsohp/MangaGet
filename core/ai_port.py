@@ -27,13 +27,13 @@ from PySide6.QtCore import QObject, Qt, Signal
 
 from .ai_args import given, plain, wrong
 from .ai_tools import REMIND, REMIND_KEY, SITE_WORDS
-from .http_gateway import SiteBusy
+from .http_gateway import SiteBusy, SiteSays
 from .i18n import tr
 from .mcp import BIGGEST, PORT_FILE
 from .proxy import ProxyTrouble
 
 UI_WAIT = 20.0              # 等主執行緒最多幾秒
-FOR_AI = (requests.RequestException, ProxyTrouble, SiteBusy)       # 工具出了意外時，原文可以告訴 AI 的
+FOR_AI = (requests.RequestException, ProxyTrouble, SiteBusy, SiteSays, re.error)       # 原文可以告訴 AI 的，見 for_ai
 KNOCK = 600.0               # 通關碼不對的，幾秒內合成一筆，不然一直敲會洗掉日誌
 
 
@@ -53,6 +53,20 @@ def tag(ref: str) -> str:
 
 class ToolError(Exception):
     """做不到，內容是要告訴 AI 的話（寫英文）。"""
+
+
+def for_ai(exc: Exception) -> str:
+    """
+    出錯時告訴 AI 的話。AI 看得到的錯誤一律走這裡，不要自己用 str(exc)：意外的錯誤裡可能有路徑或別的東西。
+    給使用者看的（AI 頁、日誌）另外寫完整的。網站和代理的錯誤可以說原文：位址在 Route.safe 就換掉了。
+    """
+    if isinstance(exc, ToolError):
+        return str(exc)
+    if isinstance(exc, FOR_AI):
+        return f"{type(exc).__name__}: {exc}"[:500]
+    if isinstance(exc, OSError) and exc.strerror:       # 「權限不足」這種，不含是哪個檔案
+        return f"{type(exc).__name__}: {exc.strerror}"
+    return f"Something went wrong in MangaGet ({type(exc).__name__}). The user can see more in mangaget.log."
 
 
 @dataclass
@@ -204,9 +218,7 @@ class AiPort(QObject):
         except Exception as exc:  # noqa: BLE001  網站連不上之類的
             at = traceback.extract_tb(exc.__traceback__)[-1]
             self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=f"{type(exc).__name__} ({Path(at.filename).name}:{at.lineno})") + tag(call.ref))
-            if isinstance(exc, FOR_AI):             # 這幾種的原文不會有代理的位址，見 Route.safe；告訴 AI，它才知道是網站的問題
-                return {"error": f"{type(exc).__name__}: {exc}"[:500]}
-            return {"error": f"Something went wrong in MangaGet ({type(exc).__name__}). The details are in mangaget.log."}
+            return {"error": for_ai(exc)}
         finally:
             self._local.call = None
             with self._count:

@@ -25,7 +25,7 @@ from urllib.parse import quote, quote_plus, urljoin
 
 from bs4 import BeautifulSoup
 
-from core.http_gateway import Cancelled, HttpGateway, SiteBusy
+from core.http_gateway import Cancelled, HttpGateway, SiteBusy, SiteSays
 from core.i18n import tr
 from core.packed import unpack
 from core.parser_engine import About, ImageList, SearchHit, pick_cover, pick_intro
@@ -107,7 +107,7 @@ def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
         gw.log(tr("DM5: 沒有「{text}」的搜尋頁", text=text))
         return []
     if resp.status_code != 200:
-        raise OSError(f"HTTP {resp.status_code}")
+        raise SiteSays(f"HTTP {resp.status_code}")
     return parse_search(resp.text)
 
 
@@ -130,7 +130,7 @@ def parse_search(html: str) -> list[SearchHit]:
         hits.append(SearchHit(a.get("title") or a.get_text(strip=True), urljoin(HOME, a["href"]),
                               urljoin(HOME, cover) if cover else "", tr("最新 {title}", title=name) if name else ""))
     if not hits and "mh-list" not in html:
-        raise OSError(tr("看不懂搜尋頁，網站可能改版了"))
+        raise SiteSays(tr("看不懂搜尋頁，網站可能改版了"))
     return hits
 
 

@@ -16,7 +16,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 
 from core import chapter_store
-from core.ai_port import ToolError
+from core.ai_port import ToolError, for_ai
 from core.ai_tools import SITE_TEXT
 from core.by_name import same_title
 from core.cbz import Files, look_all, place
@@ -169,7 +169,7 @@ class AiManage:
                 try:
                     found += job.result()
                 except Exception as exc:  # noqa: BLE001  一個網站失敗不影響其他的
-                    failed[cfg.name] = str(exc)[:200]
+                    failed[cfg.name] = for_ai(exc)[:200]
         out = {"id": record_id(rec), "title": rec["title"], "site_now": own.name if own else rec.get("site", ""),
                "simplified_chinese_now": bool(own and is_simplified(own)), "found": found}
         if failed:
@@ -640,7 +640,7 @@ class AiManage:
         try:
             Path(path).mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            raise ToolError(f"Cannot use this folder: {exc}") from None
+            raise ToolError(f"Cannot use this folder: {for_ai(exc)}") from None
 
     # ---------- 網站 ----------
     def _ai_site_fields(self, key: str, fields: dict, old: SiteConfig | None) -> SiteConfig:
@@ -672,7 +672,7 @@ class AiManage:
         try:
             cfg = SiteConfig.from_dict(key, data)
         except re.error as exc:
-            raise ToolError(f"A pattern is not a valid regular expression: {exc}") from None
+            raise ToolError(f"A pattern is not a valid regular expression: {for_ai(exc)}") from None
         others = [c for c in self.registry.sites.values() if c.key != key and c.base_url]
         if cfg.matches("https://nothing.invalid/a/1") or any(cfg.matches(c.base_url + p) for c in others for p in ("/", "/a/1")):
             raise ToolError("url_patterns are too broad: they also match other sites. Include the site's domain.")

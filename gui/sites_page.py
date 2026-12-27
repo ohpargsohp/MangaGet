@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMessageBox, QPushBut
 
 from core.download_manager import MAX_CHECKS, MAX_COMICS, MAX_IMAGE_WORKERS, MAX_LOOKUP_WORKERS, MAX_REST, MAX_TOTAL
 from core.i18n import tr
-from core.parser_engine import has_parallel_lookup
+from core.parser_engine import has_age_gate, has_parallel_lookup
 from core.planner import ENOUGH
 from core.proxy import GITHUB, NONE, SAME, SYSTEM
 from core.site_registry import SiteConfig, site_domain
@@ -271,6 +271,9 @@ class SitesPage(ProxiesTab):
         outer, self.site_detail = self.site_detail, QVBoxLayout(body)
         self.site_detail.setContentsMargins(0, 0, 0, 0)
         self.site_detail.setSpacing(14)
+        if has_age_gate(cfg):
+            self._line(self._card(), "自動確認年齡", Toggle(cfg._adult, lambda on: self._set_adult(key, on)), note(
+                "這個網站的限制級漫畫，要先說自己滿 18 歲才看得到章節。你滿 18 歲的話就打開，之後會自動確認，不會再問。AI 不能改這個開關。"))
         self._speed_card(cfg)
         self._proxy_card(key)
         self.site_detail = outer

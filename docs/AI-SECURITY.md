@@ -4,7 +4,7 @@
 
 MangaGet lets AI apps search, download, and manage your manga through MCP. This page lists what keeps them in check, what doesn't, and how to verify both on your own computer.
 
-> **This is a self-check, not a certificate.** It was written by the project itself for v55 (2026-12-27). No outside party has reviewed MangaGet.
+> **This is a self-check, not a certificate.** It was written by the project itself for v57 (2026-12-27). No outside party has reviewed MangaGet.
 
 ## In Short
 
@@ -31,7 +31,7 @@ Code: `core/ai_port.py`, `engine/ai_tools.py`
 
 ### Permissions
 
-Code: `core/ai_desk.py`, `engine/ai_tools.py`
+Code: `core/ai_desk.py`, `engine/ai_tools.py`, `plugins/manhuagui.py`
 
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
@@ -40,6 +40,7 @@ Code: `core/ai_desk.py`, `engine/ai_tools.py`
 | B3 | Risky actions are allowed from the start | Change site, Delete files, Change settings, and Manage sites start as Ask me | `test_delete` |
 | B4 | Something loosens permissions in the settings file | Uses the stricter ones and asks if it was you | `test_changed_outside` |
 | B5 | Something turns AI access on in the settings file | Stays off until you confirm | `test_switched_on_outside` |
+| B6 | AI says "I am 18 or older" for you | Automatic age confirmation starts off. Only you can turn it on, in the window. No AI tool or command for it exists | `test_age_is_confirmed_only_when_the_user_turned_it_on`, `test_only_the_user_confirms_the_age` |
 | – | AI changes its own permissions | No tool or command for it exists | `test_settings`, `test_every_tool_has_a_command` |
 
 ### Too Much, Too Often
@@ -98,7 +99,7 @@ Code: `engine/ai_manage.py`, `core/updater.py`, `core/http_gateway.py`, `core/ai
 | G1 | AI reads your proxy address or password | It sees only whether a site uses a proxy | `test_ai_only_sees_whether` |
 | G2 | A damaged or swapped download is installed as an update | Not installed unless its SHA-256 matches the one on GitHub | `test_nothing_is_left_when_it_fails` |
 | G3 | A broken proxy's address shows up in an error message | Replaced with a sentence without the address before it is logged or given to AI | `test_errors_never_show_the_address` |
-| G4 | Something fails inside MangaGet, and the raw error goes to AI | AI is told only what kind of error it was | `test_what_was_not_done_is_logged_too` |
+| G4 | Something fails inside MangaGet, and the raw error goes to AI | AI is told only what kind of error it was, and the full reason is kept for you. Every tool uses the same exit | `test_raw_errors_never_reach_ai`, `test_no_other_way_out` |
 
 ### What Happened
 
@@ -191,12 +192,12 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v55 on Windows 10 with Python 3.14.3, 2026-12-27:
+v57 on Windows 10 with Python 3.14.3, 2026-12-27:
 
 | Check | Result |
 | :--- | :--- |
 | Tests | 47 groups, all passed |
-| Safeguards removed | 37 removed, 37 caught |
+| Safeguards removed | 38 removed, 38 caught |
 | Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v54; the descriptions haven't changed since). It did catch a poisoned tool added as a control |
 
 ## Compared With the OWASP MCP Top 10
@@ -206,7 +207,7 @@ The [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/) lists common r
 | Risk | Status | Why |
 | :--- | :--- | :--- |
 | MCP01 Token mismanagement and secret exposure | Partly | A new token each time, and passwords are never shown (A3, G1, G3). Programs under your account can read the token. On Linux and Mac, proxy passwords are saved as plain text |
-| MCP02 Privilege escalation via scope creep | Addressed | Permissions are per kind of action, and only you can loosen them (B1–B5) |
+| MCP02 Privilege escalation via scope creep | Addressed | Permissions are per kind of action, and only you can loosen them (B1–B6) |
 | MCP03 Tool poisoning | Partly | The tools are built in and never loaded from the internet. MangaGet has no say over other MCP servers your AI uses |
 | MCP04 Supply chain attacks and dependency tampering | Partly | Fixed package versions and checked updates (G2). No paid signature or signed proof of origin |
 | MCP05 Command injection and execution | Addressed | No tool runs commands, AI can't add plugins, and wrong arguments are refused (F2–F4, I1–I2) |

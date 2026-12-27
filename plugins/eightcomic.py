@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from core.http_gateway import HttpGateway
+from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
 from core.minijs import Interpreter, JsError, js_unescape
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
@@ -99,7 +99,7 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     html = _fetch(gw, cfg, SEARCH.format(text=quote(text)), tr("搜尋"))
     if not html:
-        raise OSError(tr("網站沒有給搜尋結果"))
+        raise SiteSays(tr("網站沒有給搜尋結果"))
     return parse_search(html)
 
 
@@ -117,7 +117,7 @@ def parse_search(html: str) -> list[SearchHit]:
         info = " ".join(t for s in (".cu-range", ".cu-end") if (e := card.select_one(s)) and (t := e.get_text(strip=True)))
         hits.append(SearchHit(name, urljoin(HOME, card["href"]), urljoin(HOME, cover) if cover else "", info, sure=True))
     if not hits and not soup.select_one(".comic-search-results"):
-        raise OSError(tr("看不懂搜尋頁，網站可能改版了"))
+        raise SiteSays(tr("看不懂搜尋頁，網站可能改版了"))
     return hits
 
 

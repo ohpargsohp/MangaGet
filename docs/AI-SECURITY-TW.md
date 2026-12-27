@@ -4,7 +4,7 @@
 
 MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這一頁寫清楚：有哪些防護、哪些擋不住，還有怎麼在自己的電腦上驗證。
 
-> **這是專案自己做的檢查，不是認證。** 依 v55 撰寫（2026-12-27），沒有第三方檢查過。
+> **這是專案自己做的檢查，不是認證。** 依 v57 撰寫（2026-12-27），沒有第三方檢查過。
 
 ## 先看重點
 
@@ -31,7 +31,7 @@ MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這�
 
 ### 權限
 
-程式：`core/ai_desk.py`、`engine/ai_tools.py`
+程式：`core/ai_desk.py`、`engine/ai_tools.py`、`plugins/manhuagui.py`
 
 | 編號 | 可能出的事 | MangaGet 怎麼做 | 測試 |
 | :--- | :--- | :--- | :--- |
@@ -40,6 +40,7 @@ MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這�
 | B3 | 危險的事一開始就能做 | 換網站、刪除檔案、改設定、管理網站預設都是先問我 | `test_delete` |
 | B4 | 有人直接改設定檔，把權限放寬 | 先照比較嚴的來，再問是不是你改的 | `test_changed_outside` |
 | B5 | 有人直接改設定檔，打開 AI 功能 | 你確認之前不會打開 | `test_switched_on_outside` |
+| B6 | AI 替你說「我滿 18 歲」 | 「自動確認年齡」預設關閉，只有你能在視窗裡打開，沒有 AI 工具或指令 | `test_age_is_confirmed_only_when_the_user_turned_it_on`、`test_only_the_user_confirms_the_age` |
 | – | AI 改自己的權限 | 沒有這種工具，也沒有這種指令 | `test_settings`、`test_every_tool_has_a_command` |
 
 ### 做太多、一直問
@@ -98,7 +99,7 @@ MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這�
 | G1 | AI 看到代理的位址或密碼 | 只看得到這個網站有沒有用代理 | `test_ai_only_sees_whether` |
 | G2 | 壞掉或被換過的檔案，被當成更新裝進來 | SHA-256 跟 GitHub 上的不一樣就不裝 | `test_nothing_is_left_when_it_fails` |
 | G3 | 代理壞掉時，錯誤訊息把它的位址帶出來 | 換成一句不含位址的話，才寫進日誌、告訴 AI | `test_errors_never_show_the_address` |
-| G4 | 程式出了意外，原始的錯誤內容送到 AI | 只告訴 AI 是哪一種錯誤 | `test_what_was_not_done_is_logged_too` |
+| G4 | 程式出了意外，原始的錯誤內容送到 AI | 只告訴 AI 是哪一種錯誤，完整的原因留給你看。所有工具都走同一個出口 | `test_raw_errors_never_reach_ai`、`test_no_other_way_out` |
 
 ### 做過什麼查得到
 
@@ -189,12 +190,12 @@ mcp-scanner --analyzers yara static --tools tools.json
 
 ### 最近一次的結果
 
-v55，Windows 10、Python 3.14.3，2026-12-27：
+v57，Windows 10、Python 3.14.3，2026-12-27：
 
 | 檢查 | 結果 |
 | :--- | :--- |
 | 測試 | 47 組，全部通過 |
-| 拿掉防護 | 拿掉 37 道，37 道都抓到 |
+| 拿掉防護 | 拿掉 38 道，38 道都抓到 |
 | 掃描工具說明 | 22 個工具都沒有問題（Cisco MCP Scanner 4.8.9，在 Linux 上掃 v54，之後說明沒有改過）。另外放一個有毒的假工具，它抓得到 |
 
 ## 對照 OWASP MCP Top 10
@@ -204,7 +205,7 @@ v55，Windows 10、Python 3.14.3，2026-12-27：
 | 風險 | 狀況 | 為什麼 |
 | :--- | :--- | :--- |
 | MCP01 通關碼管理不當、密碼外洩 | 部分 | 通關碼每次都換，密碼不會給 AI 看（A3、G1、G3）。但用你的帳號跑的程式讀得到通關碼；Linux 和 Mac 上，代理的密碼沒有加密 |
-| MCP02 權限越開越大 | 有處理 | 權限照操作的種類分開，只有你能放寬（B1～B5） |
+| MCP02 權限越開越大 | 有處理 | 權限照操作的種類分開，只有你能放寬（B1～B6） |
 | MCP03 工具被下毒 | 部分 | 工具都內建在程式裡，不從網路載入。但你的 AI 另外接的 MCP，MangaGet 管不到 |
 | MCP04 供應鏈攻擊、套件被竄改 | 部分 | 套件固定版本，更新會核對（G2）。沒有付費簽章，也沒有簽過名的來源證明 |
 | MCP05 被騙去執行指令 | 有處理 | 沒有工具能執行指令，AI 也不能加外掛，參數不對就不做（F2～F4、I1～I2） |
