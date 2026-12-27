@@ -21,6 +21,8 @@ typing_extensions 4.15.0 - PSF-2.0
 PyYAML 6.0.3 - MIT
 PySocks 1.7.1 - BSD-3-Clause
 OpenCC 1.4.2 (character tables in core/hanzi_data.py, trimmed and edited) - Apache-2.0
+keiyoushi/extensions-source (decode() in plugins/goda.py, rewritten in Python from its Kotlin code) - Apache-2.0,
+  same license text as OpenCC\LICENSE
 pyinstaller 6.21.0 - GPLv2-or-later with a special exception which allows to use PyInstaller to build
 
 PySide6 / Qt for Python is used under the LGPLv3. Its libraries are included
