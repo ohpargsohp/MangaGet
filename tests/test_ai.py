@@ -613,6 +613,7 @@ class ToolTest(_Window):
         self.assertFalse((self.dir / ".ai.json").exists(), "預設是關的")
         w._set_ai(True)
         door = json.loads((self.dir / ".ai.json").read_text("ascii"))
+        self.assertEqual(w.ai._http.server_address[0], "127.0.0.1", "別台電腦連不到")
         for key in ("", "Bearer ", "Bearer x", f"bearer {door['token']}"):
             con = http.client.HTTPConnection("127.0.0.1", door["port"], timeout=5)
             con.request("POST", "/", '{"tool": "get_status"}', {"Authorization": key})

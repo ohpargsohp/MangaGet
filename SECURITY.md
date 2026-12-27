@@ -14,6 +14,10 @@ Only the maintainer sees the report. MangaGet is made by one person, so a reply 
 
 **中文也可以**：發現漏洞請不要發公開的 Issue，到[這裡](https://github.com/ohpargsohp/MangaGet/security/advisories/new)私下告訴作者，寫下版本、怎麼做、發生什麼事就好。
 
+## How AI is kept in check
+
+[AI Security](docs/AI-SECURITY.md) ([繁體中文](docs/AI-SECURITY-TW.md)) lists each safeguard with the test that proves it, what MangaGet can't stop, and how to check both yourself.
+
 ## What counts
 
 - An AI app or a website gets past the permissions on the **AI** page

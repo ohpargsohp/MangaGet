@@ -1,4 +1,5 @@
-"""給 AI 看的 AGENTS.md、llms.txt，和 SECURITY.md：裡面提到的檔案、指令、連結都要是真的。改版後忘了改，這裡會擋。"""
+"""給 AI 看的 AGENTS.md、llms.txt，和 SECURITY.md：裡面提到的檔案、指令、連結都要是真的。改版後忘了改，這裡會擋。
+docs/AI-SECURITY 的對照表也是：編號、測試、程式，都要跟 tools/guard_check.py 對得上。"""
 
 import re
 import shlex
@@ -10,6 +11,7 @@ from core.hanzi import simplified
 from core.i18n import use
 from core.lang_cn import SIMPLIFIED
 from tests.test_i18n import TAIWAN
+from tools import guard_check
 
 REPO = "https://github.com/ohpargsohp/MangaGet"
 DOCS = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("AGENTS.md", "llms.txt", "SECURITY.md")}
@@ -81,6 +83,31 @@ class AiDocsTest(unittest.TestCase):
                 self.assertEqual([w for w in TAIWAN if w in line.replace("文档", "")], [], f"{name}：{line}")
             for label in re.findall(r"(?:点|到)\*\*([^*]+)\*\*", texts[name]):
                 self.assertTrue(label in shown or label == "回收站" or re.search("→| N ", label), f"{name}：畫面上沒有「{label}」")
+
+    def test_security_pages(self):
+        """拿來給別人看的證據，不能是舊的：提到的測試要真的有，防護的原文要真的還在。"""
+        tests = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "tests").glob("test_*.py"))
+        for g in guard_check.GUARDS:
+            self.assertEqual((ROOT / g.file).read_text(encoding="utf-8").count(g.old), 1, f"{g.id}：防護改過了，tools/guard_check.py 也要改")
+            self.assertNotEqual(g.old, g.new, g.id)
+            self.assertIn(f"class {g.test.split('.')[2]}(", tests, g.id)
+        for name in ("docs/AI-SECURITY.md", "docs/AI-SECURITY-TW.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"(?m)^\| ([A-G]\d) \|", text), [g.id for g in guard_check.GUARDS], name)
+            for test in re.findall(r"`(test_\w+)`", text):
+                self.assertIn(f"def {test}(", tests, name)
+            for path in re.findall(r"`([\w-]+/[\w./-]+)`", text):
+                self.assertTrue((ROOT / path).is_file(), f"{name}：{path}")
+            for path, at in re.findall(r"\]\((?!http)([\w./-]*)(?:#([^)]+))?\)", text):
+                to = (ROOT / "docs" / path).resolve() if path else ROOT / name
+                self.assertTrue(to.is_file(), f"{name}：{path}")
+                if at:
+                    self.assertIn(at, anchors(to.read_text(encoding="utf-8")), f"{name}#{at}")
+            for module in re.search(r"(?m)^python -m tests (.+)$", text)[1].split():
+                self.assertTrue((ROOT / "tests" / f"{module}.py").is_file(), module)
+            self.assertIn(f"{len(ai_tools.TOOLS)} ", text, "工具數改了")
+            self.assertIn("九種" if name.endswith("TW.md") else "nine permissions", text)
+        self.assertEqual(len(ai_desk.PERMITS), 9, "權限數改了，上面兩份也要改")
 
     def test_readme_points_to_it(self):
         for name in ("README.md", "README-TW.md", "README-CN.md"):

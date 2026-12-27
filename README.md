@@ -123,7 +123,7 @@ To use it, click **Rescan sources** on the **Shelf**, then **Balanced**, then **
 - **Text from websites**: Titles and introductions are marked as data, not instructions, when they are handed to an AI. They can't pose as MangaGet in the window that asks for permission, either.
 - **Log and undo**: The log shows which AI did what and when, with **Undo** where possible. Deleted files only go to the Recycle Bin.
 
-This covers only what goes through MangaGet. An AI that can control your whole computer isn't bound by it. See [SECURITY.md](SECURITY.md).
+This covers only what goes through MangaGet. An AI that can control your whole computer isn't bound by it. [AI Security](docs/AI-SECURITY.md) lists every safeguard with its test, what can't be stopped, and how to check it yourself.
 
 <details>
 <summary><b>The 22 tools an AI gets</b></summary>

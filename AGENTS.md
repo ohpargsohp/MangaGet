@@ -24,6 +24,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - `python smoke_test.py <URL>` contacts a real site. Use it only after changing a parser, and only a few times.
 - `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.
 - Every bug fix needs a test that fails without the fix.
+- If you change an AI safeguard, run `python tools/guard_check.py` and update `docs/AI-SECURITY.md` and `docs/AI-SECURITY-TW.md`.
 
 ## Where things go
 
