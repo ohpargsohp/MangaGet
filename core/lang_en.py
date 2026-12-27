@@ -423,7 +423,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "腳本沒有產生圖片清單": "the script didn't produce an image list",
     "算出來的圖片不屬於第 {chapter} 話": "the images don't belong to chapter {chapter}",
 
-    # ---------- 日誌：Mangabz、拷貝漫畫、漫畫櫃、GoDa ----------
+    # ---------- 日誌：Mangabz、拷貝漫畫、漫畫櫃、GoDa、漫畫1234 ----------
     "Mangabz: 章節頁讀不到總頁數或簽章，網站可能改版了":
         "Mangabz: no page count or signature on the chapter page. The site may have changed",
     "Mangabz: 圖片編號對不上，這一話先不下載": "Mangabz: the image numbers don't match, so this chapter is skipped",
@@ -439,6 +439,10 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "漫畫櫃: 共解析出 {n} 張圖片": ("Manhuagui: found {n} image", "Manhuagui: found {n} images"),
     "GoDa: 圖片清單讀不出來：{reason}": "GoDa: couldn't read the image list: {reason}",
     "GoDa: 共解析出 {n} 張圖片": ("GoDa: found {n} image", "GoDa: found {n} images"),
+    "漫畫1234 {what}": "Manhua1234 {what}",
+    "漫畫1234: {what} HTTP {code} {url}": "Manhua1234: {what} HTTP {code} {url}",
+    "漫畫1234: 共解析出 {n} 張圖片": ("Manhua1234: found {n} image", "Manhua1234: found {n} images"),
+    "這一話要會員或付費才能看，MangaGet 不抓": "this chapter needs a membership or payment, so MangaGet doesn't download it",
     "網站沒有直接公開這部的章節": "the site doesn't list this manga's chapters openly",
     "頁面裡沒有圖片清單": "no image list on the page",
     "資料解不開，網站可能改版了": "couldn't decode the data. The site may have changed",

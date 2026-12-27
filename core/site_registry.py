@@ -73,7 +73,7 @@ def site_domain(cfg: SiteConfig) -> str:
     return m.group(1) + m.group(2) if m else first
 
 
-DEFAULT_ORDER = ["dm5", "8comic", "mangabz", "copymanga", "manhuagui", "goda"]      # 還沒自己排過時，先用哪個網站
+DEFAULT_ORDER = ["dm5", "8comic", "mangabz", "copymanga", "manhuagui", "manhua1234", "goda"]      # 還沒自己排過時，先用哪個網站
 
 
 class SiteRegistry:
@@ -107,8 +107,8 @@ class SiteRegistry:
         return None
 
     def all_sites(self) -> list[SiteConfig]:
-        """照使用者排的順序。"""
-        rank = {k: i for i, k in enumerate(self.order)}
+        """照使用者排的順序；之後才多出來的網站接在後面，照預設的先後。"""
+        rank = {k: i for i, k in enumerate(dict.fromkeys([*self.order, *DEFAULT_ORDER]))}
         return sorted(self.sites.values(), key=lambda c: rank.get(c.key, len(rank)))
 
     def move(self, key: str, delta: int) -> None:

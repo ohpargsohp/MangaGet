@@ -1,4 +1,4 @@
-"""Mangabz、拷貝漫畫、漫畫櫃、GoDa，和漫畫說明。網頁內容是照實站的結構縮短的，不連真的網站。"""
+"""Mangabz、拷貝漫畫、漫畫櫃、GoDa、漫畫1234，和漫畫說明。網頁內容是照實站的結構縮短的，不連真的網站。"""
 
 import base64
 import json
@@ -21,7 +21,7 @@ from core.lzstring import decompress
 from core.parser_engine import About, pick_intro
 from core.site_registry import SiteConfig, SiteRegistry
 from gui.intro import IntroDialog, tip
-from plugins import copymanga, dm5, goda, mangabz, manhuagui
+from plugins import copymanga, dm5, goda, mangabz, manhua1234, manhuagui
 
 del SearchCase
 
@@ -359,6 +359,63 @@ class GodaTest(unittest.TestCase):
         self.assertEqual(goda.comic_of(gw, self.CFG, "https://m.g-mh.org/manga/bleach-a/7-1#7/92"), self.PAGE)
         for other in (self.PAGE, "https://a.com/manga/x/1", "https://www.dm5.com/m1/"):
             self.assertEqual(goda.comic_of(gw, self.CFG, other), "")
+        self.assertEqual(gw.asked, [], "不用連網")
+
+
+class Manhua1234Test(unittest.TestCase):
+    CFG = SiteRegistry(ROOT / "sites")
+    CFG.load()
+    CFG = CFG.sites["manhua1234"]
+    PAGE = "https://m.wmh1234.com/comic/7.html"
+    CHAPTER = "https://m.wmh1234.com/comic/7/92.html"
+    JUMP = '<script>location.replace("https://reader.x.cc/r/abc");</script>'
+
+    @staticmethod
+    def reader(vip='data-chapter-vip="0"', cion='data-chapter-cion="0"') -> str:
+        return f"""<div data-mint-reader {vip} {cion}><img src="/a.svg"><img class="reader-image" src="/w.svg" data-src="https://i/1.webp?st=a&amp;e=9">
+            <img class="reader-image" src="/w.svg" data-src="https://i/2.webp?st=b&amp;e=9"></div>"""
+
+    def test_comic(self):
+        page = """<h2 id="mintWorkTitle">死神</h2><img id="mintWorkCover" src="https://c/7.webp?st=1"><section id="mintIntroPanel"><h2>作品简介</h2><div>黑崎一护</div></section>
+            <div class="mint-chapter-grid"><a href="/app">下载APP看</a><a href="/comic/7/92.html">第2话 (AI翻译)</a><a href="/comic/7/91.html">第1话</a></div>"""
+        gw = FakeWeb(**{"/comic/7.html": page})
+        r = manhua1234.list_chapters(gw, self.CFG, self.CHAPTER)
+        self.assertEqual((r.comic_title, [(c.title, c.url) for c in r.chapters], r.about), (
+            "死神", [("第2话 (AI翻译)", self.CHAPTER), ("第1话", self.CHAPTER.replace("92", "91"))], About("黑崎一护", "https://c/7.webp?st=1")))
+        self.assertEqual([u for u, *_ in gw.asked], [self.PAGE], "只讀一頁")
+
+    def test_images_follow_the_jump(self):
+        gw = FakeWeb(**{"/92.html": self.JUMP, "reader.x.cc": self.reader()})
+        got = manhua1234.resolve(gw, self.CFG, self.CHAPTER)
+        self.assertEqual((list(got), got.expected), (["https://i/1.webp?st=a&e=9", "https://i/2.webp?st=b&e=9"], 2))
+        self.assertEqual([k for _, k, _ in gw.asked], ["page", "part"])
+
+    def test_paid_chapters_are_left_alone(self):
+        for marks in ({"vip": 'data-chapter-vip="1"'}, {"cion": 'data-chapter-cion="20"'}, {"vip": ""}, {"cion": 'data-chapter-cion=""'}):
+            with self.assertRaises(PermissionError, msg=marks):
+                manhua1234.resolve(FakeWeb(**{"/92.html": self.JUMP, "reader.x.cc": self.reader(**marks)}), self.CFG, self.CHAPTER)
+
+    def test_changed_page_gives_nothing_instead_of_garbage(self):
+        for page in ("", "<html>改版了</html>", self.JUMP):
+            got = manhua1234.resolve(FakeWeb(**{"/92.html": page}), self.CFG, self.CHAPTER)
+            self.assertEqual((list(got), got.expected), ([], None), page)
+
+    def test_search_leaves_out_the_recommendations(self):
+        card = """<article class="comic-card"><a class="comic-card__link" href="/comic/%d.html"><img data-src="https://c/%d.webp"></a>
+            <h3 class="comic-card__title">%s</h3><span class="comic-card__chapter">第9话</span></article>"""
+        page = "<p>共 1 个结果</p>" + card % (7, 7, "死神") + "<h2>推荐漫画</h2>" + card % (8, 8, "死神来了")
+        self.assertEqual([(h.title, h.url, h.cover, h.sure) for h in manhua1234.parse_search(page, "死神", "https://h")],
+                         [("死神", "https://h/comic/7.html", "https://c/7.webp", True)])
+        self.assertEqual(manhua1234.parse_search(page.replace("共 1", "共 0"), "死神", "https://h"), [])
+        with self.assertRaises(OSError):
+            manhua1234.parse_search("<html>改版了</html>", "x", "https://h")
+
+    def test_settings(self):
+        self.assertIsNone(self.CFG.page_interval, "網站沒有規定，不要說是它規定的")
+        gw = FakeWeb()
+        self.assertEqual(manhua1234.comic_of(gw, self.CFG, self.CHAPTER), self.PAGE)
+        for other in (self.PAGE, "https://a.com/comic/7/92.html", "https://www.manhuagui.com/comic/7/92.html"):
+            self.assertEqual(manhua1234.comic_of(gw, self.CFG, other), "")
         self.assertEqual(gw.asked, [], "不用連網")
 
 

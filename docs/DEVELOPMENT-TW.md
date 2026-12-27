@@ -83,7 +83,7 @@ Linux 上沒有螢幕的話，前面加 `QT_QPA_PLATFORM=offscreen`。不需要�
 | `tests/test_bulk.py` | 掃描一個網站、幫不知道網站的找、抓全部新話 |
 | `tests/test_sources.py` | 兩個網站時怎麼選、同時抓、重掃來源、排隊中的跟著換、改名升級 |
 | `tests/test_planner.py` | 分流、估時間、各抓各的、總共幾部 |
-| `tests/test_sites.py` | Mangabz、拷貝漫畫、漫畫櫃、GoDa、每頁間隔、漫畫說明 |
+| `tests/test_sites.py` | Mangabz、拷貝漫畫、漫畫櫃、GoDa、漫畫1234、每頁間隔、漫畫說明 |
 | `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
 | `tests/test_docs.py` | 給 AI 看的 `AGENTS.md`、`llms.txt`，裡面提到的檔案、指令、連結是不是真的 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
@@ -526,9 +526,18 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 - 章節網址後面的 `#漫畫編號/話的編號` 是我們加的，抓圖時少讀一頁。比對是不是同一話只看路徑，不受影響。
 - `robots.txt` 只禁 `/admin/`，沒有規定間隔。yaml 用 `speed` 把速度調低，不要寫 `page_interval`：那是給「網站有規定」用的，畫面會說是網站的規定。
 
+## 漫畫1234（v46 起）
+
+- 漫畫頁一頁就有全部。章節頁只有一行 `location.replace(…)`，跳到另一個網域的閱讀頁，整話圖片的網址都在那裡；第二頁用 `kind="part"`。
+- **要會員或金幣的話不抓**：閱讀頁的 `data-chapter-vip`、`data-chapter-cion` 都是 `0` 才抓。網站自己的 JS（`mint.js`）也是看這兩個，少一個或看不懂就當成要付費。丟 `PermissionError`，原因會顯示在任務上。不要因為頁面裡剛好有圖片網址就抓。
+- 簡體版和繁體版是分開的兩部，繁體的常常很舊，所以兩種寫法都問，再由 `choose()` 挑新的。
+- 搜尋頁後面有一排「推薦漫畫」，長得跟結果一樣；只取「共 N 个结果」的前 N 個。
+- 圖片和封面網址有期限（`e`）和簽章（`st`），不要存起來重用。
+
 ## 沒有加入的網站
 
 - **漫畫狗（dogemanga.com）**：`robots.txt` 禁止讀 `/p/`。圖片本身（`/images/pages/`）沒有禁，但網址只寫在 `/p/` 裡，漫畫頁上只有縮圖。
+- **瓜子漫畫、頂漫畫、wmanhua、HanabiManga**：`robots.txt` 禁止讀搜尋頁。
 - **再漫畫（zaimanhua.com）**：`robots.txt` 禁止讀 `/api/`，沒有登入也看不到圖。
 
 ## 選網站與重掃來源（v25 起）
@@ -565,7 +574,7 @@ GitHub 會把舊的專案網址轉到新的，v24 的新版提醒才會繼續有
 
 | 什麼時候 | 從哪裡來 | 多連幾次網站 |
 |----------|----------|--------------|
-| 打開漫畫，章節清單就在漫畫頁上（8comic、Mangabz、拷貝漫畫、漫畫櫃） | `ParseResult.about` | 0 |
+| 打開漫畫，章節清單就在漫畫頁上（8comic、Mangabz、拷貝漫畫、漫畫櫃、漫畫1234） | `ParseResult.about` | 0 |
 | 第一次抓封面 | `CoverStore.intro` | 0 |
 | 書架上還缺的 | `IntroFinder`，一部一部來 | 1 |
 | 不知道是哪個網站的 | `IntroFinder` 用名稱去各站找，完全一樣才採用 | 看幾站找得到 |

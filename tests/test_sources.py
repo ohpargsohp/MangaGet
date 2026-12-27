@@ -49,17 +49,19 @@ class ChooseTest(unittest.TestCase):
 
 class OrderTest(Case):
     def test_order_and_move(self):
-        for key in ("8comic", "copymanga", "dm5", "goda", "mangabz", "manhuagui", "mine"):
+        for key in ("8comic", "copymanga", "dm5", "goda", "mangabz", "manhua1234", "manhuagui", "mine"):
             (self.dir / f"{key}.yaml").write_text(f"name: {key}\n", encoding="utf-8")
         r = SiteRegistry(self.dir)
         r.load()
         keys = lambda: [c.key for c in r.all_sites()]      # noqa: E731
-        self.assertEqual(keys(), ["dm5", "8comic", "mangabz", "copymanga", "manhuagui", "goda", "mine"], "自己加的網站排最後")
+        self.assertEqual(keys(), ["dm5", "8comic", "mangabz", "copymanga", "manhuagui", "manhua1234", "goda", "mine"], "自己加的網站排最後")
         r.move("mine", -1)
         r.move("dm5", -1)
-        self.assertEqual(keys(), ["dm5", "8comic", "mangabz", "copymanga", "manhuagui", "mine", "goda"])
+        self.assertEqual(keys(), ["dm5", "8comic", "mangabz", "copymanga", "manhuagui", "manhua1234", "mine", "goda"])
         r.load()
-        self.assertEqual(keys()[5], "mine", "重新載入設定檔不會忘記順序")
+        self.assertEqual(keys()[6], "mine", "重新載入設定檔不會忘記順序")
+        r.order = ["mangabz", "dm5"]               # 以前排過，那時還沒有後來的網站
+        self.assertEqual(keys(), ["mangabz", "dm5", "8comic", "copymanga", "manhuagui", "manhua1234", "goda", "mine"], "新網站接在後面，照預設的先後")
 
     def test_dm5_and_mangabz_pages_are_different(self):
         self.assertFalse(cs._same_page("https://www.dm5.com/m194959/", "https://mangabz.com/m194959/"))
