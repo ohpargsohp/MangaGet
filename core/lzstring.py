@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+MAX_IN, MAX_OUT = 2_000_000, 5_000_000      # 真的清單只有幾萬字；壓縮過的東西可以做得很小、解開很大
 _A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 
 def decompress(text: str) -> str:
-    """內容不對就丟 ValueError。"""
+    """內容不對、或大得離譜，就丟 ValueError。"""
+    if len(text) > MAX_IN:
+        raise ValueError("too long")
     try:
         bits = [_A.index(c) >> i & 1 for c in text.rstrip("=") for i in range(5, -1, -1)]
     except ValueError:
@@ -22,6 +25,7 @@ def decompress(text: str) -> str:
 
     # 編號 0、1 是「後面接一個新的字」（8 或 16 位元），2 是結束，3 以後查字典
     words, out, last = ["", "", ""], [], ""
+    size = 0
     width, room = 2, 1                  # 編號現在用幾個位元、再加幾個詞就要多一個位元
 
     def add(word: str) -> None:
@@ -38,6 +42,9 @@ def decompress(text: str) -> str:
         if code > len(words) or (code == len(words) and not last):
             raise ValueError("bad code")
         word = words[code] if code < len(words) else last + last[0]
+        size += len(word)
+        if size > MAX_OUT:
+            raise ValueError("too long")
         out.append(word)
         if last:
             add(last + word[0])

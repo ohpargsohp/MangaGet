@@ -25,7 +25,8 @@ from core.hanzi import fold, simplified
 from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
 from core.lzstring import decompress
-from core.packed import unpack
+from core.packed import restore, split
+from core.page import clean_name, home_of, read_page
 from core.parser_engine import AGE, About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
@@ -36,37 +37,21 @@ BOTH_SCRIPTS = True         # 繁體在 search() 裡就轉好了，不用問兩�
 HOME = "https://www.manhuagui.com"
 IMAGES = "https://eu1.hamreus.com"
 _GATE = re.compile(r"\bid=.(?:checkAdult|__VIEWSTATE)\b")
-_HIDDEN = re.compile(r"\bid=.__VIEWSTATE.[^>]*\bvalue=.([A-Za-z0-9+/=]+)")
+_HIDDEN = re.compile(r"\bid=.__VIEWSTATE.[^>]{0,200}\bvalue=.([A-Za-z0-9+/=]+)")
 _PATH = re.compile(r"/comic/(\d+)(?:/(\d+)\.html)?")
-_PACKED = re.compile(r"(\}\('.*',\d+,\d+,)'([A-Za-z0-9+/=]+)'\[[^\]]*\]\('\\x7c'\)", re.DOTALL)
-
-
-def _home(cfg: SiteConfig) -> str:
-    return (cfg.base_url or HOME).rstrip("/")
+_TAIL = re.compile(r"',(\d{1,9}),(\d{1,9}),'([A-Za-z0-9+/=]+)'\[[^\]]{0,100}\]\('\\x7c'\)")      # 比 core.packed 的多壓縮一層
 
 
 def _comic_page(cfg: SiteConfig, url: str) -> str:
     """手機版、繁體版的網址都換成一般的。"""
     m = _PATH.search(url)
-    return f"{_home(cfg)}/comic/{m.group(1)}/" if m else url
-
-
-def _fetch(gw: HttpGateway, cfg: SiteConfig, url: str, what: str) -> str:
-    resp = gw.get(url, overrides=cfg.http, referer=_home(cfg) + "/", description=tr("漫畫櫃 {what}", what=what))
-    if resp.status_code != 200:
-        gw.log(tr("漫畫櫃: {what} HTTP {code} {url}", what=what, code=resp.status_code, url=url))
-        return ""
-    return resp.content.decode("utf-8", errors="replace")
-
-
-def _clean(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', "_", text)).strip()
+    return f"{home_of(cfg, HOME)}/comic/{m.group(1)}/" if m else url
 
 
 # ---------- 漫畫頁 ----------
 def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     page = _comic_page(cfg, url)
-    html = _fetch(gw, cfg, page, tr("漫畫頁"))
+    html = read_page(gw, cfg, page, tr("漫畫頁"), HOME)
     title, chapters = parse_comic(html, page)
     debug = {"source_url": page, "body_len": len(html)}
     why = ""
@@ -95,13 +80,13 @@ def parse_comic(html: str, page: str) -> tuple[str, list[Chapter]]:
         for part in reversed(box.select("ul")):
             for a in part.select("li a[href]"):
                 name = a.get("title") or a.get_text(strip=True)
-                (first if main else rest).append(Chapter(_clean(name if main else f"{group} {name}"), urljoin(page, a["href"])))
-    return _clean(head.get_text()) if head else "", first + rest
+                (first if main else rest).append(Chapter(clean_name(name if main else f"{group} {name}"), urljoin(page, a["href"])))
+    return clean_name(head.get_text()) if head else "", first + rest
 
 
 def about(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
     page = _comic_page(cfg, comic_url)
-    return _about(_fetch(gw, cfg, page, tr("漫畫頁")), page)
+    return _about(read_page(gw, cfg, page, tr("漫畫頁"), HOME), page)
 
 
 def _about(html: str, page: str) -> About:
@@ -116,10 +101,10 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 
 # ---------- 搜尋 ----------
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
-    html = _fetch(gw, cfg, f"{_home(cfg)}/s/{quote(simplified(text), safe='')}.html", tr("搜尋"))
+    html = read_page(gw, cfg, f"{home_of(cfg, HOME)}/s/{quote(simplified(text), safe='')}.html", tr("搜尋"), HOME)
     if not html:
         raise SiteSays(tr("網站沒有給搜尋結果"))
-    return parse_search(html, text, _home(cfg))
+    return parse_search(html, text, home_of(cfg, HOME))
 
 
 def parse_search(html: str, text: str, home: str) -> list[SearchHit]:
@@ -143,7 +128,7 @@ def parse_search(html: str, text: str, home: str) -> list[SearchHit]:
 
 # ---------- 圖片網址 ----------
 def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
-    html = _fetch(gw, cfg, chapter_url, tr("章節頁"))
+    html = read_page(gw, cfg, chapter_url, tr("章節頁"), HOME)
     if not html:
         return ImageList()
     try:
@@ -157,13 +142,13 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
 
 def image_urls(html: str) -> list[str]:
     """SMH.imgData({files, path, sl:{e, m}})：資料夾＋檔名，後面帶網站給的期限和簽章。"""
-    m = _PACKED.search(html)
-    if not m:
+    if not (cut := split(html, _TAIL)):
         raise ValueError(tr("頁面裡沒有圖片清單"))
-    js = unpack(f"{m.group(1)}'{decompress(m.group(2))}'.split('|')")
-    body = re.search(r"\((\{.*\})\)", js, re.DOTALL)
-    if not body:
+    payload, radix, count, words = cut
+    js = restore(payload, radix, count, decompress(words).split("|"))
+    start, end = js.find("({"), js.rfind("})")
+    if not 0 <= start < end:
         raise ValueError(tr("頁面裡沒有圖片清單"))
-    data = json.loads(body.group(1))
+    data = json.loads(js[start + 1:end + 1])
     tail = f"?e={data['sl']['e']}&m={data['sl']['m']}"
     return [IMAGES + quote(data["path"] + name, safe="/()!*'~,;:@&=+$") + tail for name in data["files"]]

@@ -273,7 +273,7 @@ class SitesPage(ProxiesTab):
         self.site_detail.setSpacing(14)
         if has_age_gate(cfg):
             self._line(self._card(), "自動確認年齡", Toggle(cfg._adult, lambda on: self._set_adult(key, on)), note(
-                "這個網站的限制級漫畫，要先說自己滿 18 歲才看得到章節。你滿 18 歲的話就打開，之後會自動確認，不會再問。AI 不能改這個開關。"))
+                "這個網站的限制級漫畫，要先說自己滿 18 歲才能看。你滿 18 歲的話就打開，之後會自動確認，不會再問。AI 不能改這個開關。"))
         self._speed_card(cfg)
         self._proxy_card(key)
         self.site_detail = outer

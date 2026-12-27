@@ -24,8 +24,9 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 from .chapters import typos
-from .http_gateway import HttpGateway
+from .http_gateway import HttpGateway, SiteSays
 from .i18n import tr
+from .outside import points_inside
 from .site_registry import SiteConfig
 
 # 外部 plugins 目錄（由 main.py 於啟動時設定為 exe 旁邊的 plugins/）。
@@ -101,6 +102,13 @@ WHY = {AGE: ("網站把這部列為限制漫畫，要先確認滿 18 歲。到�
              "this site on the Sites page in MangaGet, then try again. AI cannot turn it on. Or look on other sites with find_other_sites.")}
 
 
+class NeedsAge(SiteSays):
+    """抓圖時才發現要先確認年齡。plugin 的 resolve() 丟這個，整個任務會停下來說原因，不會一話一話試。"""
+
+    def __init__(self):
+        super().__init__(tr(WHY[AGE][0]))
+
+
 @dataclass
 class SearchHit:
     """搜尋到的一部漫畫，由 plugin 的 search() 產生。"""
@@ -138,6 +146,15 @@ def _apply_transform(url: str, transform: dict | None) -> str:
 
 
 def parse_chapter_list(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
+    got = _chapter_list(gw, cfg, url)
+    bad = {c.url for c in got.chapters if points_inside(c.url, url, look_up=False)}     # 清單裡夾著指向使用者區網的網址
+    if bad:
+        gw.log(tr("{site}: 有 {n} 話的網址指向你自己的電腦或區域網路，不要", site=cfg.name, n=len(bad)))
+        got.chapters = [c for c in got.chapters if c.url not in bad]
+    return got
+
+
+def _chapter_list(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     # 若 plugin 提供 list_chapters（複雜站台的章節清單自行處理），優先使用
     if cfg.image_plugin:
         plugin = _load_plugin(cfg.image_plugin)

@@ -18,6 +18,7 @@ from bs4 import BeautifulSoup
 from core.http_gateway import Cancelled, HttpGateway, SiteBusy, SiteSays
 from core.i18n import tr
 from core.packed import unpack
+from core.page import array_of, clean_name, page_count, read_page
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
@@ -27,19 +28,11 @@ HOME = "https://mangabz.com/"
 SEARCH = HOME + "search?title={text}"
 
 
-def _fetch(gw: HttpGateway, cfg: SiteConfig, url: str, what: str) -> str:
-    resp = gw.get(url, overrides=cfg.http, referer=HOME, description=f"Mangabz {what}")
-    if resp.status_code != 200:
-        gw.log(f"Mangabz: {what} HTTP {resp.status_code} {url}")
-        return ""
-    return resp.content.decode("utf-8", errors="replace")
-
-
 # ---------- 漫畫頁 ----------
 def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     if re.search(r"/m\d+", url):                    # 貼的是某一話的網址：先找回漫畫頁
         url = comic_of(gw, cfg, url) or url
-    html = _fetch(gw, cfg, url, tr("漫畫頁"))
+    html = read_page(gw, cfg, url, tr("漫畫頁"), HOME)
     title, chapters = parse_comic(html)
     return ParseResult(title, chapters, {"source_url": url, "body_len": len(html)}, _about(html, url))
 
@@ -51,17 +44,13 @@ def parse_comic(html: str) -> tuple[str, list[Chapter]]:
     for a in soup.select("#chapterlistload a.detail-list-form-item[href]"):
         for pages in a.select("span"):              # 「（20P）」
             pages.extract()
-        if name := _clean(a.get_text()):
+        if name := clean_name(a.get_text()):
             chapters.append(Chapter(name, urljoin(HOME, a["href"])))
-    return _clean(head.get_text()) if head else "", chapters
-
-
-def _clean(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', "_", text)).strip()
+    return clean_name(head.get_text()) if head else "", chapters
 
 
 def about(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
-    return _about(_fetch(gw, cfg, comic_url, tr("漫畫頁")), comic_url)
+    return _about(read_page(gw, cfg, comic_url, tr("漫畫頁"), HOME), comic_url)
 
 
 def _about(html: str, page: str) -> About:
@@ -72,13 +61,13 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
     """章節頁最上面有回到漫畫頁的連結（要讀一頁）。"""
     if not re.search(r"mangabz\.com/m\d+", chapter_url):
         return ""
-    m = re.search(r'class="top-title"[^>]*>\s*<a href="(/\d+bz/)"', _fetch(gw, cfg, chapter_url, tr("章節頁")))
+    m = re.search(r'class="top-title"[^>]{0,200}>\s{0,200}<a href="(/\d+bz/)"', read_page(gw, cfg, chapter_url, tr("章節頁"), HOME))
     return urljoin(HOME, m.group(1)) if m else ""
 
 
 # ---------- 搜尋 ----------
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
-    html = _fetch(gw, cfg, SEARCH.format(text=quote(text)), tr("搜尋"))
+    html = read_page(gw, cfg, SEARCH.format(text=quote(text)), tr("搜尋"), HOME)
     if not html:
         raise SiteSays(tr("網站沒有給搜尋結果"))
     return parse_search(html)
@@ -110,9 +99,9 @@ def _var(html: str, name: str) -> str:
 
 def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str, have=frozenset()) -> list[str]:
     """have：硬碟上已有的頁碼，可以不查。"""
-    html = _fetch(gw, cfg, chapter_url, tr("章節頁"))
+    html = read_page(gw, cfg, chapter_url, tr("章節頁"), HOME)
     cid, mid, sign, dt = (_var(html, f"MANGABZ_{n}") for n in ("CID", "MID", "VIEWSIGN", "VIEWSIGN_DT"))
-    total = int(_var(html, "MANGABZ_IMAGE_COUNT") or 0)
+    total = page_count(_var(html, "MANGABZ_IMAGE_COUNT"))
     if not (total and cid and sign and dt):
         gw.log(tr("Mangabz: 章節頁讀不到總頁數或簽章，網站可能改版了"))
         return ImageList()
@@ -158,9 +147,9 @@ def image_urls(packed: str) -> list[str]:
     """pix（資料夾）＋ pvalue（檔名）＋ cid、key 組出圖片網址。"""
     js = unpack(packed)
     pix = re.search(r"\bpix\s*=\s*[\"']([^\"']+)", js)
-    names = re.search(r"\bpvalue\s*=\s*\[([^\]]*)\]", js)
+    names = array_of(js, "pvalue")
     if not pix or not names:
         return []
     cid, key = re.search(r"\bcid\s*=\s*(\w+)", js), re.search(r"\bkey\s*=\s*[\"']([^\"']*)", js)
     tail = f"?cid={cid.group(1) if cid else ''}&key={key.group(1) if key else ''}"
-    return [pix.group(1) + n + tail for n in re.findall(r"[\"']([^\"']+)[\"']", names.group(1))]
+    return [pix.group(1) + n + tail for n in re.findall(r"[\"']([^\"']+)[\"']", names)]

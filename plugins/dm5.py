@@ -10,6 +10,9 @@ plugins/dm5.py — DM5 圖片位址解析（第 3 層，命令式）
 手機版沒寫總頁數，所以任務的第一話、張數突然少很多的話、以及檔名不是從 1 開始的話
 （網站把一話拆成上下兩半時，下半的檔名會接著編），會多讀一次一般版章節頁核對；對不上就整個任務改用後面兩種，寧可多問也不能把半話當成整話。
 
+限制級的漫畫，網頁最上面會有一條「法定年齡已超過 18 歲」的警告（id="checkAdult"），按下去就是設 isAdult 這個 cookie。
+內容其實一樣都在，但我們照它的意思：使用者打開「自動確認年齡」才抓，沒打開就說原因。
+
 手機版與 chapterfun 的回應都是 Dean-Edwards packer 打包的 JS，由 core.packed 還原。
 第 3 層是反爬主戰場，這段邏輯脆弱且會隨站台改版失效——
 這正是我們保留 plugin 機制、不強行塞進 YAML 的原因。
@@ -28,11 +31,13 @@ from bs4 import BeautifulSoup
 from core.http_gateway import Cancelled, HttpGateway, SiteBusy, SiteSays
 from core.i18n import tr
 from core.packed import unpack
-from core.parser_engine import About, ImageList, SearchHit, pick_cover, pick_intro
+from core.page import array_of, page_count, scripts
+from core.parser_engine import About, ImageList, NeedsAge, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
 
 PARALLEL_LOOKUP = True      # 查圖片網址支援同時進行（設定頁會出現對應選項）
+AGE_GATE = True             # 有的漫畫要先確認年齡，見 has_age_gate()
 SIMPLIFIED = True           # 文字是簡體：照名稱找說明時，先問繁體的網站
 
 HOME = "https://www.dm5.com/"
@@ -41,6 +46,13 @@ MOBILE = "https://m.dm5.com/m{cid}/"
 MOBILE_UA = ("Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
              "Chrome/126.0.0.0 Mobile Safari/537.36")
 MOBILE_MISSES = 2           # 手機版連續幾話拿不到，這個任務就不再試，免得每話都白問一次
+
+_GATE = re.compile(r"\bid=.checkAdult\b")
+
+
+def _cookies(cfg: SiteConfig) -> dict:
+    """使用者在「網站」頁打開「自動確認年齡」，才跟網站說滿 18 歲。跟在網頁上按那個連結是同一回事。"""
+    return {"isAdult": "1"} if cfg._adult else {}
 
 
 def _extract_var(html: str, name: str) -> str | None:
@@ -66,23 +78,19 @@ def _extract_var(html: str, name: str) -> str | None:
 
 def _fetch_chapter_page(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
     resp = gw.get(chapter_url, overrides=cfg.http, referer=chapter_url,
-                  description=tr("DM5 章節頁"), cookies={"isAdult": "1"})
+                  description=tr("DM5 章節頁"), cookies=_cookies(cfg))
     return resp.text if resp.status_code == 200 else ""
 
 
 def _page_total(html: str) -> int | None:
     """章節頁自己宣告的總頁數（DM5_IMAGE_COUNT）；讀不到回 None。"""
-    try:
-        n = int(_extract_var(html, "DM5_IMAGE_COUNT") or "")
-    except ValueError:
-        return None
-    return n if n > 0 else None
+    return page_count(_extract_var(html, "DM5_IMAGE_COUNT")) or None
 
 
 def about(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
     """漫畫主頁上的封面和內容簡介。"""
     page = comic_url.replace(".com/rss-", ".com/manhua-")
-    resp = gw.get(page, overrides=cfg.http, description=tr("DM5 漫畫頁"), cookies={"isAdult": "1"})
+    resp = gw.get(page, overrides=cfg.http, description=tr("DM5 漫畫頁"), cookies=_cookies(cfg))
     if resp.status_code != 200:
         return About()
     return About(pick_intro(resp.text, (".banner_detail_form .info .content",)),
@@ -93,7 +101,7 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
     """章節頁最上面有回到漫畫主頁的連結（要讀一頁）。"""
     if not re.search(r"dm5\.com/m\d+", chapter_url):
         return ""
-    resp = gw.get(chapter_url, overrides=cfg.http, referer=HOME, description=tr("章節頁"), cookies={"isAdult": "1"})
+    resp = gw.get(chapter_url, overrides=cfg.http, referer=HOME, description=tr("章節頁"), cookies=_cookies(cfg))
     if resp.status_code != 200:
         return ""
     a = BeautifulSoup(resp.text, "html.parser").select_one('.right-arrow a[href^="/manhua-"], .view-header-2 a[href^="/manhua-"]')
@@ -102,7 +110,7 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     page = SEARCH.format(text=quote(text))
-    resp = gw.get(page, overrides=cfg.http, referer=HOME, description=tr("搜尋"), cookies={"isAdult": "1"})
+    resp = gw.get(page, overrides=cfg.http, referer=HOME, description=tr("搜尋"), cookies=_cookies(cfg))
     if resp.status_code == 404:                 # 有些名稱（例如「東京食屍鬼」）它直接說沒有這一頁，不是網站壞掉
         gw.log(tr("DM5: 沒有「{text}」的搜尋頁", text=text))
         return []
@@ -144,6 +152,8 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str, have=frozenset()
         return _found(gw, mobile)
 
     html = _fetch_chapter_page(gw, cfg, chapter_url)
+    if not cfg._adult and _GATE.search(html):       # 每個任務的第一話都會走到這裡，手機版的網頁不會說
+        raise NeedsAge
     total = _page_total(html)
     if mobile and total == len(mobile):
         gw.dm5_usual = total
@@ -198,7 +208,7 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str, have=frozenset()
         fun_url = f"{base}/chapterfun.ashx?{params}"
         try:
             r = g.get(fun_url, overrides=cfg.http, referer=chapter_url,
-                      description=f"DM5 chapterfun p{page}", cookies={"isAdult": "1"})
+                      description=f"DM5 chapterfun p{page}", cookies=_cookies(cfg))
         except (Cancelled, SiteBusy):
             raise
         except Exception as exc:  # noqa: BLE001  一頁查不到不拖垮其他頁
@@ -258,7 +268,7 @@ def _from_mobile(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str
     url = MOBILE.format(cid=m.group(1))
     try:
         r = gw.get(url, overrides={**cfg.http, "user_agent": MOBILE_UA}, referer=url,
-                   description=tr("DM5 手機版"), cookies={"isAdult": "1"})
+                   description=tr("DM5 手機版"), cookies=_cookies(cfg))
         urls = _mobile_images(r.text, m.group(1)) if r.status_code == 200 else []
     except (Cancelled, SiteBusy):
         raise
@@ -276,11 +286,10 @@ def _mobile_images(html: str, cid: str) -> list[str]:
     var newImgs=['https://…/<漫畫>/<話>/<頁碼>_xxxx.jpg?cid=…&key=…', …]，外面再包一層 packer。
     每張都要屬於這一話，而且檔名開頭的編號一張接一張，才採用。
     """
-    for script in re.findall(r"<script[^>]*>([\s\S]*?)</script>", html):
+    for script in scripts(html):
         if "newImgs" not in script:
             continue
-        found = re.search(r"newImgs\s*=\s*\[([^\]]*)\]", unpack(script))
-        urls = re.findall(r"""['"](https?://[^'"]+)['"]""", found.group(1)) if found else []
+        urls = re.findall(r"""['"](https?://[^'"]+)['"]""", array_of(unpack(script), "newImgs"))
         first = _page_no(urls[0]) if urls else None
         if first and all(f"/{cid}/" in u and _page_no(u) == i for i, u in enumerate(urls, first)):
             return urls
@@ -368,23 +377,22 @@ def _extract_image_urls(unpacked_js: str) -> list[str]:
     urls: list[str] = []
 
     pix_m = re.search(r'''var\s+pix\s*=\s*["']([^"']+)["']''', unpacked_js)
-    pvalue_m = re.search(r'var\s+pvalue\s*=\s*\[([^\]]*)\]', unpacked_js)
+    names = array_of(unpacked_js, "pvalue")
 
-    if pix_m and pvalue_m:
+    if pix_m and names:
         pix = pix_m.group(1)
         cid_m = re.search(r'var\s+cid\s*=\s*([^;]+);', unpacked_js)
         key_m = re.search(r'''var\s+key\s*=\s*["']([^"']*)["']''', unpacked_js)
         cid = cid_m.group(1).strip() if cid_m else ""
         key = key_m.group(1) if key_m else ""
         query = f"?cid={cid}&key={key}" if (cid or key) else ""
-        for a, b in re.findall(r"'([^']+)'|\"([^\"]+)\"", pvalue_m.group(1)):
+        for a, b in re.findall(r"'([^']+)'|\"([^\"]+)\"", names):
             name = a or b
             urls.append(pix + name + query)
         return urls
 
     # 退路 1：舊格式 var d=['完整http網址', ...]
-    arr = re.search(r"=\s*\[([^\]]*)\]", unpacked_js)
-    scope = arr.group(1) if arr else unpacked_js
+    scope = array_of(unpacked_js) or unpacked_js
     for a, b in re.findall(r"'([^']+)'|\"([^\"]+)\"", scope):
         u = a or b
         if u.startswith("http"):

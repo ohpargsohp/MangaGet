@@ -13,7 +13,7 @@ from PySide6.QtCore import QThread
 
 from .http_gateway import WAIT_QUIETLY, Cancelled, HttpGateway, HttpPolicy
 from .i18n import tr
-from .parser_engine import SearchHit, can_search
+from .parser_engine import NeedsAge, SearchHit, can_search
 from .search import alikeness, ask_site
 
 PAUSE = 1.5                 # 兩部之間休息幾秒
@@ -54,7 +54,7 @@ class SiteAsker(QThread):
             self._gws[mine] = HttpGateway(self.policy, logger=self.log, cancel=self.cancel, gate=gate)
         try:
             out = how(self._gws[mine])
-        except Cancelled:
+        except (Cancelled, NeedsAge):       # 要確認年齡的只有那一部，不能算網站沒回應
             raise
         except Exception as exc:  # noqa: BLE001  一部問不到不影響別的
             self._fails[cfg.key] = self._fails.get(cfg.key, 0) + 1

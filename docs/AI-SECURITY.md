@@ -31,7 +31,7 @@ Code: `core/ai_port.py`, `engine/ai_tools.py`
 
 ### Permissions
 
-Code: `core/ai_desk.py`, `engine/ai_tools.py`, `plugins/manhuagui.py`
+Code: `core/ai_desk.py`, `engine/ai_tools.py`, `plugins/manhuagui.py`, `plugins/dm5.py`
 
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
@@ -41,6 +41,7 @@ Code: `core/ai_desk.py`, `engine/ai_tools.py`, `plugins/manhuagui.py`
 | B4 | Something loosens permissions in the settings file | Uses the stricter ones and asks if it was you | `test_changed_outside` |
 | B5 | Something turns AI access on in the settings file | Stays off until you confirm | `test_switched_on_outside` |
 | B6 | AI says "I am 18 or older" for you | Automatic age confirmation starts off. Only you can turn it on, in the window. No AI tool or command for it exists | `test_age_is_confirmed_only_when_the_user_turned_it_on`, `test_only_the_user_confirms_the_age` |
+| B7 | Restricted manga on DM5 is downloaded when nobody has said they are 18 or older | Stops at the site's warning and says why, until you turn on automatic age confirmation | `test_age_is_confirmed_only_when_the_user_turned_it_on` |
 | – | AI changes its own permissions | No tool or command for it exists | `test_settings`, `test_every_tool_has_a_command` |
 
 ### Too Much, Too Often
@@ -80,7 +81,7 @@ Code: `core/ai_desk.py`, `core/ai_port.py`, `engine/ai_tools.py`
 
 ### Files and Sites
 
-Code: `core/trash.py`, `engine/ai_manage.py`
+Code: `core/trash.py`, `engine/ai_manage.py`, `core/http_gateway.py`, `core/outside.py`, `core/page.py`
 
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
@@ -88,6 +89,9 @@ Code: `core/trash.py`, `engine/ai_manage.py`
 | F2 | AI gives a network path, and Windows sends your login details to it | Refused from the text alone, without touching the path | `test_settings` |
 | F3 | Downloads are pointed at a system folder | Refused | `test_folders` |
 | F4 | AI adds a site that takes over other sites' addresses | Patterns that match other sites are refused | `test_sites` |
+| F5 | A site gives your router or this computer as an image address, and MangaGet opens it | Images and redirects can't point to your computer or local network. A site you added that is already on your network still works | `test_images_cannot_point_to_the_users_network` |
+| F6 | A site sends a huge page that uses up memory | At most 20 MB for a page and 100 MB for an image. Beyond that it stops and says why | `test_pages_have_a_limit`, `test_images_have_a_limit` |
+| – | A page is written to make the program hang | Pages are scanned only once, and packed or compressed content has a limit | `test_nothing_gets_stuck`, `test_small_text_that_grows_huge` |
 | – | AI deletes files for good | Recycle Bin or nothing | `test_delete` |
 
 ### Secrets and Updates
@@ -192,12 +196,12 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v57 on Windows 10 with Python 3.14.3, 2026-12-27:
+v61 on Windows 10 with Python 3.14.3, 2026-12-27:
 
 | Check | Result |
 | :--- | :--- |
-| Tests | 47 groups, all passed |
-| Safeguards removed | 38 removed, 38 caught |
+| Tests | 115 groups, all passed |
+| Safeguards removed | 41 removed, 41 caught |
 | Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v54; the descriptions haven't changed since). It did catch a poisoned tool added as a control |
 
 ## Compared With the OWASP MCP Top 10
@@ -207,7 +211,7 @@ The [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/) lists common r
 | Risk | Status | Why |
 | :--- | :--- | :--- |
 | MCP01 Token mismanagement and secret exposure | Partly | A new token each time, and passwords are never shown (A3, G1, G3). Programs under your account can read the token. On Linux and Mac, proxy passwords are saved as plain text |
-| MCP02 Privilege escalation via scope creep | Addressed | Permissions are per kind of action, and only you can loosen them (B1–B6) |
+| MCP02 Privilege escalation via scope creep | Addressed | Permissions are per kind of action, and only you can loosen them (B1–B7) |
 | MCP03 Tool poisoning | Partly | The tools are built in and never loaded from the internet. MangaGet has no say over other MCP servers your AI uses |
 | MCP04 Supply chain attacks and dependency tampering | Partly | Fixed package versions and checked updates (G2). No paid signature or signed proof of origin |
 | MCP05 Command injection and execution | Addressed | No tool runs commands, AI can't add plugins, and wrong arguments are refused (F2–F4, I1–I2) |

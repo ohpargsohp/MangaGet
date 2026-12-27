@@ -21,28 +21,18 @@ from bs4 import BeautifulSoup
 from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
 from core.minijs import Interpreter, JsError, js_unescape
+from core.page import between, clean_name, read_page, scripts
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
 HOME = "https://www.8comic.com/"
 SEARCH = HOME + "search/?key={text}"
 READER = "https://articles.onemoreplace.tw/online/new-{comic}.html?ch={chapter}"
+OLD = "big5hkscs"           # 現在是 UTF-8，舊頁可能是 Big5；伺服器不一定標明
 
 _CVIEW = re.compile(r"cview\(\s*['\"](\d+)-([0-9]+[a-z]?)\.html['\"]")
 _RENDER = re.compile(r"\$\(\s*['\"]#comics-pics['\"]\s*\)\s*\.html\(\s*([\w$]+)\s*\)")
 _AZ = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-
-
-def _fetch(gw: HttpGateway, cfg: SiteConfig, url: str, what: str) -> str:
-    """抓頁面並正確解碼（伺服器不一定標明編碼；現為 UTF-8，舊頁可能是 Big5）。"""
-    resp = gw.get(url, overrides=cfg.http, referer=HOME, description=f"8comic {what}")
-    if resp.status_code != 200:
-        gw.log(f"8comic: {what} HTTP {resp.status_code} {url}")
-        return ""
-    try:
-        return resp.content.decode("utf-8")
-    except UnicodeDecodeError:
-        return resp.content.decode("big5hkscs", errors="replace")
 
 
 def _comic_page(url: str) -> str:
@@ -54,7 +44,7 @@ def _comic_page(url: str) -> str:
 # ---------- 章節清單與封面 ----------
 def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     page = _comic_page(url)
-    html = _fetch(gw, cfg, page, tr("漫畫頁"))
+    html = read_page(gw, cfg, page, tr("漫畫頁"), HOME, old=OLD)
     title, chapters = parse_comic(html)
     return ParseResult(title, chapters, {"source_url": page, "body_len": len(html)}, _about(html, page))
 
@@ -64,26 +54,22 @@ def parse_comic(html: str) -> tuple[str, list[Chapter]]:
     for s in soup("script"):
         s.decompose()
     head = soup.select_one(".item_content_box .h2")
-    title = _clean(head.get_text()) if head else ""
+    title = clean_name(head.get_text()) if head else ""
     chapters, seen = [], set()
     for a in soup.select("#chapters a[onclick], .comic_chapters a[onclick]"):
         m = _CVIEW.search(a["onclick"])
         if not m or m.group(2) in seen:
             continue
         seen.add(m.group(2))
-        name = _clean(a.get_text()) or f"{m.group(2)}話"
+        name = clean_name(a.get_text()) or f"{m.group(2)}話"
         chapters.append(Chapter(name, READER.format(comic=m.group(1), chapter=m.group(2))))
     chapters.reverse()              # 網站是舊到新；和其他站一致，改成最新的在前面
     return title, chapters
 
 
-def _clean(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', "_", text)).strip()
-
-
 def about(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
     page = _comic_page(comic_url)
-    return _about(_fetch(gw, cfg, page, tr("漫畫頁")), page)
+    return _about(read_page(gw, cfg, page, tr("漫畫頁"), HOME, old=OLD), page)
 
 
 def _about(html: str, page: str) -> About:
@@ -97,7 +83,7 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 
 # ---------- 搜尋 ----------
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
-    html = _fetch(gw, cfg, SEARCH.format(text=quote(text)), tr("搜尋"))
+    html = read_page(gw, cfg, SEARCH.format(text=quote(text)), tr("搜尋"), HOME, old=OLD)
     if not html:
         raise SiteSays(tr("網站沒有給搜尋結果"))
     return parse_search(html)
@@ -123,7 +109,7 @@ def parse_search(html: str) -> list[SearchHit]:
 
 # ---------- 圖片網址 ----------
 def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
-    html = _fetch(gw, cfg, chapter_url, tr("閱讀頁"))
+    html = read_page(gw, cfg, chapter_url, tr("閱讀頁"), HOME, old=OLD)
     if not html:
         return ImageList()
     chapter = parse_qs(urlsplit(chapter_url).query).get("ch", ["1"])[0]
@@ -131,9 +117,9 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
         urls = decode_images(html, chapter, chapter_url)
     except JsError as exc:
         gw.log(tr("8comic: 圖片網址解不出來，網站可能改版了：{reason}", reason=exc))
-        head = re.search(r"<title>([\s\S]*?)</title>", html)
+        head = between(html, "<title>", "</title>").strip()
         gw.log(tr("8comic: 頁面標題「{title}」，長度 {size}",
-                  title=head.group(1).strip()[:80] if head else tr("無"), size=len(html)))
+                  title=head[:80] or tr("無"), size=len(html)))
         return ImageList()
     gw.log(tr("8comic: 共解析出 {n} 張圖片", n=len(urls)))
     return ImageList(urls, expected=len(urls))
@@ -141,13 +127,11 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
 
 def decode_images(html: str, chapter: str, page_url: str) -> list[str]:
     """閱讀頁 HTML → 圖片網址。任何一步對不上都丟 JsError，不回傳可疑的結果。"""
-    script = render = None
-    for m in re.finditer(r"<script[^>]*>([\s\S]*?)</script>", html):
-        render = _RENDER.search(m.group(1))
-        if render:
-            script = m.group(1)
+    script, render = "", None
+    for script in scripts(html):
+        if render := _RENDER.search(script):
             break
-    if script is None:
+    if render is None:
         raise JsError(tr("頁面裡沒有圖片腳本"))
     start = script.find("var ch=")
     source = script[max(0, start):render.start()]    # 只執行到組出圖片 HTML 為止

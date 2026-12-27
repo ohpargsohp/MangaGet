@@ -29,6 +29,7 @@ from bs4 import BeautifulSoup
 from core.hanzi import fold
 from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
+from core.page import ask, clean_name, home_of, read_page
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
@@ -44,46 +45,24 @@ _SHUFFLED = "_-9876543210abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _NORMAL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
 
-def _home(cfg: SiteConfig) -> str:
-    return (cfg.base_url or HOME).rstrip("/")
-
-
 def _comic_page(cfg: SiteConfig, url: str) -> str:
     m = _PATH.search(url)
-    return f"{_home(cfg)}/manga/{m.group(1)}" if m else url
-
-
-def _get(gw: HttpGateway, cfg: SiteConfig, url: str, what: str, kind: str = "page"):
-    """拿不到就回 None，原因寫進日誌。"""
-    resp = gw.get(url, overrides=cfg.http, referer=_home(cfg) + "/", description=f"GoDa {what}", kind=kind)
-    if resp.status_code != 200:
-        gw.log(f"GoDa: {what} HTTP {resp.status_code} {url}")
-        return None
-    return resp
-
-
-def _fetch(gw: HttpGateway, cfg: SiteConfig, url: str, what: str) -> str:
-    resp = _get(gw, cfg, url, what)
-    return resp.content.decode("utf-8", errors="replace") if resp is not None else ""
-
-
-def _clean(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', "_", unescape(text))).strip()
+    return f"{home_of(cfg, HOME)}/manga/{m.group(1)}" if m else url
 
 
 # ---------- 漫畫頁 ----------
 def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     page = _comic_page(cfg, url)
-    html = _fetch(gw, cfg, page, tr("漫畫頁"))
+    html = read_page(gw, cfg, page, tr("漫畫頁"), HOME)
     soup = BeautifulSoup(html, "html.parser")
     head, box, last = soup.select_one("main h1") or soup.select_one("h1"), soup.select_one("[data-mid]"), soup.select_one("#chaplistlast[data-cid]")
-    title = _clean("".join(head.find_all(string=True, recursive=False))) if head else ""        # 旁邊的「連載中」不要
+    title = clean_name(unescape("".join(head.find_all(string=True, recursive=False)))) if head else ""        # 旁邊的「連載中」不要
     debug = {"source_url": page, "body_len": len(html)}
     chapters: list[Chapter] = []
     if box is not None:
-        ask = f"{API}/manga/get?mid={quote(box['data-mid'])}&mode=all" + (f"&last={quote(last['data-cid'])}" if last else "")
+        listed = f"{API}/manga/get?mid={quote(box['data-mid'])}&mode=all" + (f"&last={quote(last['data-cid'])}" if last else "")
         try:
-            if (resp := _get(gw, cfg, ask, tr("章節清單"), "part")) is not None:
+            if (resp := ask(gw, cfg, listed, tr("章節清單"), HOME, "part")) is not None:
                 chapters = parse_chapters(resp.json()["data"], page)
         except (ValueError, KeyError, TypeError) as exc:
             debug["reason"] = f"{type(exc).__name__}: {exc}"
@@ -92,13 +71,13 @@ def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
 
 def parse_chapters(data: dict, page: str) -> list[Chapter]:
     """網站是舊到新，改成最新的在前面。"""
-    return [Chapter(_clean(c["attributes"]["title"]), f"{page}/{c['attributes']['slug']}#{data['id']}/{c['id']}")
+    return [Chapter(clean_name(unescape(c["attributes"]["title"])), f"{page}/{c['attributes']['slug']}#{data['id']}/{c['id']}")
             for c in reversed(data["chapters"])]
 
 
 def about(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
     page = _comic_page(cfg, comic_url)
-    return _about(_fetch(gw, cfg, page, tr("漫畫頁")), page)
+    return _about(read_page(gw, cfg, page, tr("漫畫頁"), HOME), page)
 
 
 def _about(html: str, page: str) -> About:
@@ -114,10 +93,10 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 
 # ---------- 搜尋 ----------
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
-    html = _fetch(gw, cfg, f"{_home(cfg)}/s/{quote(text, safe='')}?page=1", tr("搜尋"))
+    html = read_page(gw, cfg, f"{home_of(cfg, HOME)}/s/{quote(text, safe='')}?page=1", tr("搜尋"), HOME)
     if not html:
         raise SiteSays(tr("網站沒有給搜尋結果"))
-    return parse_search(html, text, _home(cfg))
+    return parse_search(html, text, home_of(cfg, HOME))
 
 
 def parse_search(html: str, text: str, home: str) -> list[SearchHit]:
@@ -142,12 +121,13 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
     m = _PATH.search(chapter_url)
     mid, cid = m.group(3, 4) if m else (None, None)
     if not cid:                                     # 自己貼的章節網址，後面沒有編號
-        html = _fetch(gw, cfg, chapter_url, tr("章節頁"))
+        html = read_page(gw, cfg, chapter_url, tr("章節頁"), HOME)
         box = BeautifulSoup(html, "html.parser").select_one("#chapterContent[data-ms][data-cs]")
         if box is None:
             return ImageList()
         mid, cid = box["data-ms"], box["data-cs"]
-    if (resp := _get(gw, cfg, f"{API}/chapter/getinfo?m={quote(mid)}&c={quote(cid)}", tr("章節頁"), "page" if m and m.group(4) else "part")) is None:
+    resp = ask(gw, cfg, f"{API}/chapter/getinfo?m={quote(mid)}&c={quote(cid)}", tr("章節頁"), HOME, "page" if m and m.group(4) else "part")
+    if resp is None:
         return ImageList()
     try:
         urls = image_urls(resp.json()["data"]["info"]["images"])

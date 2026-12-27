@@ -20,15 +20,17 @@ from urllib.parse import quote, urlsplit
 
 from bs4 import BeautifulSoup
 
-from core.aes import decrypt_cbc
+from core.aes import decrypt_cbc, opens
 from core.hanzi import fold
 from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
+from core.page import clean_name, home_of, read_page
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
 BOTH_SCRIPTS = True         # 搜尋時簡體繁體問一次就好
 
+TRIES = 200                 # 最多試幾把鑰匙。平常頁面上只有幾個長得像的
 _PATH = re.compile(r"/comic/([\w-]+)(?:/chapter/([\w-]+))?")
 _KEY = re.compile(r"=\s*['\"]([^'\"\s]{16})['\"]")
 
@@ -36,7 +38,7 @@ _KEY = re.compile(r"=\s*['\"]([^'\"\s]{16})['\"]")
 def _home(cfg: SiteConfig, url: str = "") -> str:
     """現在的網址以設定檔為準；設定檔沒寫就照原本的。"""
     parts = urlsplit(url)
-    return (cfg.base_url or f"{parts.scheme}://{parts.netloc}").rstrip("/")
+    return home_of(cfg, f"{parts.scheme}://{parts.netloc}")
 
 
 def _comic_page(cfg: SiteConfig, url: str) -> str:
@@ -44,19 +46,13 @@ def _comic_page(cfg: SiteConfig, url: str) -> str:
     return f"{_home(cfg, url)}/comic/{m.group(1)}" if m else url
 
 
-def _fetch(gw: HttpGateway, cfg: SiteConfig, url: str, what: str) -> str:
-    resp = gw.get(url, overrides=cfg.http, referer=_home(cfg, url) + "/", description=tr("拷貝漫畫 {what}", what=what))
-    if resp.status_code != 200:
-        gw.log(tr("拷貝漫畫: {what} HTTP {code} {url}", what=what, code=resp.status_code, url=url))
-        return ""
-    return resp.content.decode("utf-8", errors="replace")
-
-
 def unlock(secret: str, html: str):
     """前 16 個字是起始值，後面是資料。鑰匙在頁面上；都打不開就丟 ValueError。"""
-    for key in dict.fromkeys(_KEY.findall(html)):
+    for key in list(dict.fromkeys(_KEY.findall(html)))[:TRIES]:
         try:
-            return json.loads(decrypt_cbc(bytes.fromhex(secret[16:]), key.encode(), secret[:16].encode()))
+            data, start = bytes.fromhex(secret[16:]), secret[:16].encode()
+            if opens(data, key.encode(), start) in b"{[":       # 先看開頭像不像 JSON；整份解開很慢，不能每個都試
+                return json.loads(decrypt_cbc(data, key.encode(), start))
         except ValueError:          # JSON、UTF-8、填充、長度不對都是 ValueError
             continue
     raise ValueError(tr("資料解不開，網站可能改版了"))
@@ -65,16 +61,16 @@ def unlock(secret: str, html: str):
 # ---------- 漫畫頁 ----------
 def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     page = _comic_page(cfg, url)
-    html = _fetch(gw, cfg, page, tr("漫畫頁"))
+    html = read_page(gw, cfg, page, tr("漫畫頁"), _home(cfg, page))
     debug = {"source_url": page, "body_len": len(html)}
     if not html:
         return ParseResult("", [], debug)
     soup = BeautifulSoup(html, "html.parser")
     head, mark = soup.select_one(".comicParticulars-title-right h6"), soup.select_one("#dnt[value]")
-    title = _clean(head.get("title") or head.get_text()) if head else ""
+    title = clean_name(head.get("title") or head.get_text()) if head else ""
     home, name = page.split("/comic/")
     r = gw.get(f"{home}/comicdetail/{name}/chapters", overrides=cfg.http, referer=page, kind="part",
-               extra_headers={"dnts": mark["value"]} if mark else None, description=tr("拷貝漫畫 {what}", what=tr("章節清單")))
+               extra_headers={"dnts": mark["value"]} if mark else None, description=" ".join((cfg.name, tr("章節清單"))))
     chapters: list[Chapter] = []
     try:
         chapters = parse_chapters(unlock(r.json()["results"], html), page)
@@ -88,17 +84,13 @@ def parse_chapters(data: dict, page: str) -> list[Chapter]:
     out = []
     for key, group in data["groups"].items():
         prefix = "" if key == "default" else f"{group.get('name') or key} "
-        out += [Chapter(_clean(prefix + c["name"]), f"{page}/chapter/{c['id']}") for c in reversed(group["chapters"])]
+        out += [Chapter(clean_name(prefix + c["name"]), f"{page}/chapter/{c['id']}") for c in reversed(group["chapters"])]
     return out
-
-
-def _clean(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', "_", text)).strip()
 
 
 def about(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
     page = _comic_page(cfg, comic_url)
-    return _about(_fetch(gw, cfg, page, tr("漫畫頁")), page)
+    return _about(read_page(gw, cfg, page, tr("漫畫頁"), _home(cfg, page)), page)
 
 
 def _about(html: str, page: str) -> About:
@@ -115,7 +107,7 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
     home = _home(cfg)
     r = gw.get(f"{home}/api/kb/web/searchcl/comics?offset=0&platform=2&limit=12&q={quote(text)}&q_type=",
-               overrides=cfg.http, referer=f"{home}/search", description=tr("拷貝漫畫 {what}", what=tr("搜尋")))
+               overrides=cfg.http, referer=f"{home}/search", description=" ".join((cfg.name, tr("搜尋"))))
     if r.status_code != 200:
         raise SiteSays(f"HTTP {r.status_code}")
     try:
@@ -134,7 +126,7 @@ def parse_search(data: dict, text: str, home: str) -> list[SearchHit]:
 def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
     m = _PATH.search(chapter_url)
     page = _home(cfg, chapter_url) + m.group(0) if m else chapter_url
-    html = _fetch(gw, cfg, page, tr("章節頁"))
+    html = read_page(gw, cfg, page, tr("章節頁"), _home(cfg, page))
     if not html:
         return ImageList()
     try:

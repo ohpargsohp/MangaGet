@@ -39,6 +39,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - **One way to do each thing.** Buttons, AI tools, and commands call the same method. Never write a second version for AI.
 - **Site traffic goes through `core/http_gateway.py`**, one `HttpGateway` per thread. `core/updater.py` (GitHub) and `core/net.py` (am I online?) are separate on purpose. Leave them that way.
 - **No browser and no Node.js.** Pages are read in plain Python. `core/minijs.py` handles the little JavaScript there is.
+- **Web pages may be hostile.** Use the helpers in `core/page.py`, and scan a page only once: a regex such as `<script>([\s\S]*?)</script>` hangs on a page with openings and no endings. Cap anything that is unpacked. Size limits and the ban on addresses inside the user's network live in `core/http_gateway.py`. Don't bypass them.
 - **Only the user changes AI permissions, and only in the window.** No tool or command may allow, approve, or loosen anything.
 - **An AI tool that changes something goes through `AiDesk.act()` or `AiDesk.confirm()`** in `core/ai_desk.py`. If it can remove many things at once, pass `many`, so small batches add up.
 - **Deleting files, managing sites, and changing folders are confirmed in MangaGet's own window**, never inside the AI app.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import random
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +24,7 @@ import requests
 
 from .i18n import tr
 from .image_check import HEAD, TAIL, looks_cut_off, looks_like_image
+from .outside import points_inside
 from .proxy import FOLLOW, Route
 
 T = TypeVar("T")
@@ -63,11 +65,17 @@ class SiteSays(OSError):
     """網站這次沒有好好回答，內容是我們自己寫的一句話，可以給使用者和 AI 看。plugin 用這個，不要直接用 OSError。"""
 
 
+class Refused(SiteSays):
+    """是我們自己不要的（太大、指向使用者的區網），再試也一樣。"""
+
+
 class SiteBusy(Exception):
     """網站要求等很久（超過 MAX_HOLD），這次先不下載了。"""
 
 
 WAIT_QUIETLY = 5.0      # 使用者正等著看結果時，網站要求暫停這麼多秒以內就默默等，更久就直接說
+PAGE_LIMIT = 20 * 1024 * 1024       # 一個網頁最多讀這麼多。平常是幾十 KB；網站亂給的話，不能把記憶體吃光
+IMAGE_LIMIT = 100 * 1024 * 1024     # 一張圖最多這麼大。平常幾百 KB
 MAX_HOLD = 300.0        # 網站要求等超過這麼多秒，就不在原地等，直接停下任務告訴使用者
 
 
@@ -182,6 +190,46 @@ def retry_after(resp) -> float | None:
         return None
 
 
+def _fits(size: int, limit: int) -> None:
+    if size > limit:
+        raise Refused(tr("圖片太大，不抓了（上限 {n} MB）" if limit == IMAGE_LIMIT else "網頁太大，不讀了（上限 {n} MB）", n=limit >> 20))
+
+
+def _promised(resp: requests.Response) -> int:
+    """網站說有多大；沒說是 0。"""
+    said = resp.headers.get("Content-Length", "")
+    return int(said) if re.fullmatch(r"[0-9]{1,18}", said) else 0
+
+
+def _read(resp: requests.Response, limit: int) -> None:
+    """把內容讀進記憶體，超過 limit 就停。讀完 resp.content、resp.text、resp.json() 都照常能用。"""
+    parts, size = [], 0
+    try:
+        _fits(_promised(resp), limit)
+        for part in resp.iter_content(65536):
+            size += len(part)
+            _fits(size, limit)
+            parts.append(part)
+    except Refused:
+        resp.close()
+        raise
+    resp._content = b"".join(parts)
+
+
+class _Adapter(requests.adapters.HTTPAdapter):
+    """真的要連出去的那一刻。轉址的每一站都會經過這裡，所以查網址指向哪裡放在這裡才擋得住。"""
+    home = ""               # 這次的網址是從哪一頁來的
+
+    def send(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
+        direct = not requests.utils.select_proxy(request.url, proxies)
+        if host := points_inside(request.url, self.home, look_up=direct):
+            raise Refused(tr("網站給的網址指向你自己的電腦或區域網路，不連過去：{host}", host=host))
+        resp = super().send(request, stream, timeout, verify, cert, proxies)
+        if resp.is_redirect:                # requests 會先把這一站的內容讀完才走下一站
+            _read(resp, PAGE_LIMIT)
+        return resp
+
+
 class HttpGateway:
     """所有 HTTP 請求的統一出口。持有一個 requests.Session 以復用連線。"""
 
@@ -210,13 +258,15 @@ class HttpGateway:
         self.lookup_limit = 99      # slow_down 之後的上限；下載管理器每話套用設定時會遵守
         self._helpers: list["HttpGateway"] = []
         self._retries = 0
+        self._new_session()
+
+    def _new_session(self) -> None:
         self.session = requests.Session()
         # 限制連線池大小：大量連續下載時，避免 urllib3 連線池無限累積佔用記憶體。
         # pool_maxsize 控制每個 host 保留的連線數；block=False 讓多出的連線用完即棄。
-        adapter = requests.adapters.HTTPAdapter(
-            pool_connections=8, pool_maxsize=8, max_retries=0, pool_block=False)
-        self.session.mount("http://", adapter)
-        self.session.mount("https://", adapter)
+        self._adapter = _Adapter(pool_connections=8, pool_maxsize=8, max_retries=0, pool_block=False)
+        self.session.mount("http://", self._adapter)
+        self.session.mount("https://", self._adapter)
 
     def map(self, fn: Callable[["HttpGateway", object], T], items) -> list[T]:
         """
@@ -262,11 +312,7 @@ class HttpGateway:
             self.session.close()
         except Exception:  # noqa: BLE001
             pass
-        self.session = requests.Session()
-        adapter = requests.adapters.HTTPAdapter(
-            pool_connections=8, pool_maxsize=8, max_retries=0, pool_block=False)
-        self.session.mount("http://", adapter)
-        self.session.mount("https://", adapter)
+        self._new_session()
 
     def _headers(self, policy: HttpPolicy, referer: str | None) -> dict:
         headers = {
@@ -298,14 +344,17 @@ class HttpGateway:
             if extra_headers:
                 headers.update(extra_headers)
             with self._slot(kind):
+                self._adapter.home = referer or ("" if kind == "image" else url)
                 resp = self.session.get(
                     url,
                     headers=headers,
                     cookies=cookies or {},
                     timeout=policy.timeout,
                     allow_redirects=True,
+                    stream=True,            # 一邊讀一邊算大小
                     **self.route().args(),
                 )
+                _read(resp, IMAGE_LIMIT if kind == "image" else PAGE_LIMIT)
             self.route().heard(resp)
             if resp.status_code in self.RETRYABLE_STATUS:
                 raise requests.HTTPError(tr("HTTP {code}（暫時性，可重試）", code=resp.status_code), response=resp)
@@ -338,6 +387,7 @@ class HttpGateway:
         def _do() -> int:
             nonlocal suspect
             headers = self._headers(policy, referer)
+            self._adapter.home = referer or ""
             # stream=True：不立即載入 body；配合 with 及時關閉，避免 session 累積
             with self._slot("image"), self.session.get(
                 url, headers=headers, cookies=cookies or {},
@@ -350,6 +400,7 @@ class HttpGateway:
                     if resp.status_code == 403 and self.gate:
                         self.gate.refuse()
                     return resp.status_code
+                _fits(_promised(resp), IMAGE_LIMIT)
                 tmp = _Path(str(dest_path) + ".part")
                 size, head, tail, digest = 0, b"", b"", hashlib.sha1()
                 with open(tmp, "wb") as f:
@@ -361,8 +412,13 @@ class HttpGateway:
                                 head = (head + chunk)[:HEAD]
                             tail = (tail + chunk)[-TAIL:]
                             size += len(chunk)
+                            if size > IMAGE_LIMIT:
+                                break
                             digest.update(chunk)
                             f.write(chunk)
+                if size > IMAGE_LIMIT:
+                    tmp.unlink(missing_ok=True)
+                _fits(size, IMAGE_LIMIT)
                 # 收到的不是完整圖片就當作失敗（丟例外 → 走重試），不讓壞檔佔住檔名
                 want = resp.headers.get("Content-Length", "")
                 sized = want.isdigit() and not resp.headers.get("Content-Encoding")
@@ -394,6 +450,11 @@ class HttpGateway:
             try:
                 return op()
             except (Cancelled, SiteBusy):
+                raise
+            except Refused as exc:
+                self.log(f"{desc}: {exc}")
+                if self.gate:
+                    self.gate.trouble()
                 raise
             except Exception as exc:  # noqa: BLE001 — 重試層需捕捉所有網路例外
                 trouble = route.blame(exc)

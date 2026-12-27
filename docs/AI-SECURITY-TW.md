@@ -31,7 +31,7 @@ MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這�
 
 ### 權限
 
-程式：`core/ai_desk.py`、`engine/ai_tools.py`、`plugins/manhuagui.py`
+程式：`core/ai_desk.py`、`engine/ai_tools.py`、`plugins/manhuagui.py`、`plugins/dm5.py`
 
 | 編號 | 可能出的事 | MangaGet 怎麼做 | 測試 |
 | :--- | :--- | :--- | :--- |
@@ -41,6 +41,7 @@ MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這�
 | B4 | 有人直接改設定檔，把權限放寬 | 先照比較嚴的來，再問是不是你改的 | `test_changed_outside` |
 | B5 | 有人直接改設定檔，打開 AI 功能 | 你確認之前不會打開 | `test_switched_on_outside` |
 | B6 | AI 替你說「我滿 18 歲」 | 「自動確認年齡」預設關閉，只有你能在視窗裡打開，沒有 AI 工具或指令 | `test_age_is_confirmed_only_when_the_user_turned_it_on`、`test_only_the_user_confirms_the_age` |
+| B7 | DM5 的限制漫畫，沒有人說過滿 18 歲就抓下來 | 看到網站的警告就停下來說原因，你打開「自動確認年齡」才抓 | `test_age_is_confirmed_only_when_the_user_turned_it_on` |
 | – | AI 改自己的權限 | 沒有這種工具，也沒有這種指令 | `test_settings`、`test_every_tool_has_a_command` |
 
 ### 做太多、一直問
@@ -80,7 +81,7 @@ MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這�
 
 ### 檔案和網站
 
-程式：`core/trash.py`、`engine/ai_manage.py`
+程式：`core/trash.py`、`engine/ai_manage.py`、`core/http_gateway.py`、`core/outside.py`、`core/page.py`
 
 | 編號 | 可能出的事 | MangaGet 怎麼做 | 測試 |
 | :--- | :--- | :--- | :--- |
@@ -88,6 +89,9 @@ MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這�
 | F2 | AI 給一個網路位置，Windows 就把你的登入資訊送過去 | 只看字面就拒絕，不去碰那個位置 | `test_settings` |
 | F3 | 把下載位置改到系統資料夾 | 拒絕 | `test_folders` |
 | F4 | AI 加一個網站，把別的網站的網址也搶過去 | 會對到別的網站的設定一律拒絕 | `test_sites` |
+| F5 | 網站把圖片網址寫成你家的路由器或這台電腦，MangaGet 就去連 | 圖片和轉址都不准指向自己的電腦和區域網路。你自己加的、本來就在區網裡的網站照常 | `test_images_cannot_point_to_the_users_network` |
+| F6 | 網站給一個超大的網頁，把記憶體吃光 | 網頁最多讀 20 MB、圖片 100 MB，超過就停下來說原因 | `test_pages_have_a_limit`、`test_images_have_a_limit` |
+| – | 網頁故意寫得很怪，讓程式卡住 | 看懂網頁一律只掃一次；解開壓縮、打包的內容有上限 | `test_nothing_gets_stuck`、`test_small_text_that_grows_huge` |
 | – | AI 把檔案永久刪掉 | 只丟資源回收筒，丟不進去就不刪 | `test_delete` |
 
 ### 密碼和更新
@@ -190,12 +194,12 @@ mcp-scanner --analyzers yara static --tools tools.json
 
 ### 最近一次的結果
 
-v57，Windows 10、Python 3.14.3，2026-12-27：
+v61，Windows 10、Python 3.14.3，2026-12-27：
 
 | 檢查 | 結果 |
 | :--- | :--- |
-| 測試 | 47 組，全部通過 |
-| 拿掉防護 | 拿掉 38 道，38 道都抓到 |
+| 測試 | 115 組，全部通過 |
+| 拿掉防護 | 拿掉 41 道，41 道都抓到 |
 | 掃描工具說明 | 22 個工具都沒有問題（Cisco MCP Scanner 4.8.9，在 Linux 上掃 v54，之後說明沒有改過）。另外放一個有毒的假工具，它抓得到 |
 
 ## 對照 OWASP MCP Top 10
@@ -205,7 +209,7 @@ v57，Windows 10、Python 3.14.3，2026-12-27：
 | 風險 | 狀況 | 為什麼 |
 | :--- | :--- | :--- |
 | MCP01 通關碼管理不當、密碼外洩 | 部分 | 通關碼每次都換，密碼不會給 AI 看（A3、G1、G3）。但用你的帳號跑的程式讀得到通關碼；Linux 和 Mac 上，代理的密碼沒有加密 |
-| MCP02 權限越開越大 | 有處理 | 權限照操作的種類分開，只有你能放寬（B1～B6） |
+| MCP02 權限越開越大 | 有處理 | 權限照操作的種類分開，只有你能放寬（B1～B7） |
 | MCP03 工具被下毒 | 部分 | 工具都內建在程式裡，不從網路載入。但你的 AI 另外接的 MCP，MangaGet 管不到 |
 | MCP04 供應鏈攻擊、套件被竄改 | 部分 | 套件固定版本，更新會核對（G2）。沒有付費簽章，也沒有簽過名的來源證明 |
 | MCP05 被騙去執行指令 | 有處理 | 沒有工具能執行指令，AI 也不能加外掛，參數不對就不做（F2～F4、I1～I2） |

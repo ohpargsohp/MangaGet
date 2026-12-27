@@ -24,6 +24,7 @@ from bs4 import BeautifulSoup
 from core.hanzi import fold
 from core.http_gateway import HttpGateway, SiteSays
 from core.i18n import tr
+from core.page import clean_name, home_of, read_page
 from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
@@ -34,31 +35,15 @@ _PATH = re.compile(r"/comic/(\d+)(?:/(\d+))?\.html")
 _JUMP = re.compile(r"location\.replace\(\s*[\"'](https://[^\"'\s]+)[\"']")
 
 
-def _home(cfg: SiteConfig) -> str:
-    return (cfg.base_url or HOME).rstrip("/")
-
-
 def _comic_page(cfg: SiteConfig, url: str) -> str:
     m = _PATH.search(url)
-    return f"{_home(cfg)}/comic/{m.group(1)}.html" if m else url
-
-
-def _fetch(gw: HttpGateway, cfg: SiteConfig, url: str, what: str, kind: str = "page") -> str:
-    resp = gw.get(url, overrides=cfg.http, referer=_home(cfg) + "/", description=tr("漫畫1234 {what}", what=what), kind=kind)
-    if resp.status_code != 200:
-        gw.log(tr("漫畫1234: {what} HTTP {code} {url}", what=what, code=resp.status_code, url=url))
-        return ""
-    return resp.content.decode("utf-8", errors="replace")
-
-
-def _clean(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]', "_", text)).strip()
+    return f"{home_of(cfg, HOME)}/comic/{m.group(1)}.html" if m else url
 
 
 # ---------- 漫畫頁 ----------
 def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     page = _comic_page(cfg, url)
-    html = _fetch(gw, cfg, page, tr("漫畫頁"))
+    html = read_page(gw, cfg, page, tr("漫畫頁"), HOME)
     title, chapters = parse_comic(html, page)
     return ParseResult(title, chapters, {"source_url": page, "body_len": len(html)}, _about(html, page))
 
@@ -67,14 +52,14 @@ def parse_comic(html: str, page: str) -> tuple[str, list[Chapter]]:
     """網站已經是最新的在前面。有的連結是「下載 APP」，不是話。"""
     soup = BeautifulSoup(html, "html.parser")
     head = soup.select_one("#mintWorkTitle")
-    chapters = [Chapter(_clean(a.get_text()), urljoin(page, a["href"]))
+    chapters = [Chapter(clean_name(a.get_text()), urljoin(page, a["href"]))
                 for a in soup.select(".mint-chapter-grid a[href]") if _PATH.search(a["href"]) and a.get_text(strip=True)]
-    return _clean(head.get_text()) if head else "", chapters
+    return clean_name(head.get_text()) if head else "", chapters
 
 
 def about(gw: HttpGateway, cfg: SiteConfig, comic_url: str) -> About:
     page = _comic_page(cfg, comic_url)
-    return _about(_fetch(gw, cfg, page, tr("漫畫頁")), page)
+    return _about(read_page(gw, cfg, page, tr("漫畫頁"), HOME), page)
 
 
 def _about(html: str, page: str) -> About:
@@ -89,10 +74,10 @@ def comic_of(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> str:
 
 # ---------- 搜尋 ----------
 def search(gw: HttpGateway, cfg: SiteConfig, text: str) -> list[SearchHit]:
-    html = _fetch(gw, cfg, f"{_home(cfg)}/search/{quote(text, safe='')}", tr("搜尋"))
+    html = read_page(gw, cfg, f"{home_of(cfg, HOME)}/search/{quote(text, safe='')}", tr("搜尋"), HOME)
     if not html:
         raise SiteSays(tr("網站沒有給搜尋結果"))
-    return parse_search(html, text, _home(cfg))
+    return parse_search(html, text, home_of(cfg, HOME))
 
 
 def parse_search(html: str, text: str, home: str) -> list[SearchHit]:
@@ -115,9 +100,9 @@ def parse_search(html: str, text: str, home: str) -> list[SearchHit]:
 
 # ---------- 圖片網址 ----------
 def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
-    html = _fetch(gw, cfg, chapter_url, tr("章節頁"))
+    html = read_page(gw, cfg, chapter_url, tr("章節頁"), HOME)
     if jump := _JUMP.search(html):
-        html = _fetch(gw, cfg, jump.group(1), tr("章節頁"), "part")
+        html = read_page(gw, cfg, jump.group(1), tr("章節頁"), HOME, "part")
     if not html:
         return ImageList()
     urls = image_urls(html)

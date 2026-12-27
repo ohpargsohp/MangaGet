@@ -24,7 +24,7 @@ from PySide6.QtCore import Signal
 from .by_name import SITE_GIVE_UP, SiteAsker
 from .chapter_store import MARKER, FolderIndex, chapter_folders, local_images, mark_complete, missing_pages, read_marker, scan
 from .chapters import match
-from .parser_engine import Chapter, get_chapter_downloader, parse_chapter_list, resolve_images_with_meta
+from .parser_engine import Chapter, NeedsAge, get_chapter_downloader, parse_chapter_list, resolve_images_with_meta
 
 PAUSE = 1.0                 # 兩話之間休息幾秒：只讀一頁網頁，不抓圖，比下載輕很多
 KEEP = 30 * 86400           # 對不上的記多久，這段時間圖沒有變就不再問
@@ -131,7 +131,11 @@ class Verifier(SiteAsker):
                 break
             chapters, ok = self.ask(self.cfg, lambda gw, u=t.url: parse_chapter_list(gw, self.cfg, u).chapters)
             if ok:
-                self._comic(t, folders, chapters)
+                try:
+                    self._comic(t, folders, chapters)
+                except NeedsAge as exc:         # 這部要先確認年齡，問哪一話都一樣，換下一部
+                    if self.log:
+                        self.log(f"{t.folder.name}: {exc}")
                 self.book.save()
 
     def _comic(self, t: Todo, folders: list[Path], chapters: list[Chapter]) -> None:

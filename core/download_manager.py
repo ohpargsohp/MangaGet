@@ -40,7 +40,7 @@ from .chapters import chapter_key, looks_huge, match
 from .planner import Lane, Pace, Rate, estimate, pick_next
 from .proxy import FOLLOW, ProxyTrouble
 from .parser_engine import (
-    comic_of, count_images, get_chapter_downloader, needs_count_first, needs_postprocess, parse_chapter_list,
+    AGE, WHY, NeedsAge, comic_of, count_images, get_chapter_downloader, needs_count_first, needs_postprocess, parse_chapter_list,
     postprocess_image, resolve_images_with_meta, typo_urls,
 )
 from .site_registry import SiteConfig
@@ -372,6 +372,10 @@ class _TaskRunner(QRunnable):
             raise
         except Cancelled:
             raise _Stopped from None
+        except NeedsAge as why:             # 整部都是，後面的話不用再試
+            self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=why)
+            self.task.why[chapter.title] = str(why)
+            raise _SiteTrouble(WHY[AGE][0]) from None
         except SiteBusy as busy:
             self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=busy)
         except ProxyTrouble as trouble:

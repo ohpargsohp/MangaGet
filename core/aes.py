@@ -51,8 +51,21 @@ def _round_keys(key: bytes) -> list[bytes]:
     return [b"".join(words[i:i + 4]) for i in range(0, len(words), 4)]
 
 
+def opens(data: bytes, key: bytes, iv: bytes) -> bytes:
+    """只解第一塊，回傳第一個字。用來很快看出鑰匙對不對。"""
+    return _decrypt(data[:16], key, iv)[:1]
+
+
 def decrypt_cbc(data: bytes, key: bytes, iv: bytes) -> bytes:
     """解開並去掉結尾的填充；長度、鑰匙或填充不對就丟 ValueError。"""
+    out = _decrypt(data, key, iv)
+    pad = out[-1]
+    if not 1 <= pad <= 16 or out[-pad:] != bytes([pad]) * pad:
+        raise ValueError("AES: bad padding")
+    return out[:-pad]
+
+
+def _decrypt(data: bytes, key: bytes, iv: bytes) -> bytes:
     if len(key) not in (16, 24, 32) or len(iv) != 16 or not data or len(data) % 16:
         raise ValueError("AES: bad length")
     keys = _round_keys(key)[::-1]
@@ -68,7 +81,4 @@ def decrypt_cbc(data: bytes, key: bytes, iv: bytes) -> bytes:
                     _X13[a] ^ _X9[b] ^ _X14[d] ^ _X11[e], _X11[a] ^ _X13[b] ^ _X9[d] ^ _X14[e]))
         out += bytes(_BACK[s[i]] ^ kb ^ pb for i, kb, pb in zip(_SHIFT, keys[-1], before))
         before = block
-    pad = out[-1]
-    if not 1 <= pad <= 16 or out[-pad:] != bytes([pad]) * pad:
-        raise ValueError("AES: bad padding")
-    return bytes(out[:-pad])
+    return bytes(out)
