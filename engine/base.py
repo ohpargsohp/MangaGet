@@ -32,12 +32,14 @@ from core.json_store import JsonListStore
 from core.parser_engine import Chapter, reading_order
 from core.planner import Pace, fastest_first
 from core.proxy import NONE, SAME, SYSTEM, ProxyBook
+from core.proxy_diary import Diary
 from core.shelf import Shelf, record_id
 from core.site_registry import SiteRegistry, site_domain
 from core.sources import SourceBook
 from core.speedtest import rank
 from core.trash import to_trash
 from core.updates import UpdateBook, UpdateChecker
+from engine.proxy_watch import ProxyWatch
 from engine.saved import SavedCounts
 
 
@@ -73,7 +75,7 @@ class _ProxySignal(QObject):
     moved = Signal(str, list)           # 發生什麼（failover.NEXT 等）、代理的名稱
 
 
-class Engine:
+class Engine(ProxyWatch):
     """用到的 self.cbz、self.desk 等在同一個資料夾的其他檔案。"""
 
     # ---------- 看得到的地方：視窗會蓋掉 ----------
@@ -130,6 +132,7 @@ class Engine:
         self._proxy_signal = _ProxySignal()
         self._proxy_signal.moved.connect(self._on_proxy_moved, Qt.QueuedConnection)
         self.proxies = ProxyBook(self._settings.get("proxy"), self._proxy_signal.moved.emit)
+        self.diary = Diary(base_dir / "cache" / "proxy_tests.json", self._log)
         self.gw = HttpGateway(HttpPolicy(), logger=self._log, route=self.proxies.route)
         self.dl = DownloadManager(self.gw)
         self.dl.route_of = lambda key: self.proxies.route(key)
@@ -213,6 +216,7 @@ class Engine:
         self._save_tasks()                      # 停下來之前先存，才分得出哪些是被關閉打斷的
         self._cbz_close()
         self._closing = True
+        self._note_refused()
         self.proxies.close()
         try:
             if self._checker is not None:
@@ -325,6 +329,8 @@ class Engine:
             self.proxies.arrange(key, value)
         else:
             self.proxies.pick(key, value)
+        self.diary.touched[key] = time.time()       # 使用者剛排的，今天不要自動改掉
+        self.diary.save()
         self._save_proxies()
         what = [self.proxies.get(i).name for i in self.proxies.line(key)] or tr(
             {SYSTEM: "跟著 Windows 的設定", NONE: "不用代理"}.get(self.proxies.choice(key), "跟整體一樣"))
@@ -344,10 +350,12 @@ class Engine:
             if key not in self.registry.sites or (self.proxies.choice() if mode == SAME else mode) == NONE or not any(
                     got.get(p) is not None for p in everyone):
                 continue
-            now = self.proxies.line(key) or self.proxies.line()
+            now = self.proxies.using(key) or self.proxies.line()
+            self.diary.touched[key] = time.time()
             self.proxies.arrange(key, rank([*now, *(p for p in everyone if p not in now)], got))
             n += 1
         if n:
+            self.diary.save()
             self._save_proxies()
             self._log(tr("照測速的結果排好 {n} 站的代理順序", n=n))
         return n

@@ -133,6 +133,8 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
         self._check_timer = QTimer(self)
         self._check_timer.timeout.connect(self._auto_check)
         self._check_timer.timeout.connect(self._auto_check_version)
+        self._check_timer.timeout.connect(self._proxy_day)
+        QTimer.singleShot(60_000, self._proxy_day)
         self._check_timer.start(30 * 60 * 1000)
         if not (self.base_dir / ALLOW_FILE).exists():
             self._ai_keep()

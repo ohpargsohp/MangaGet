@@ -90,6 +90,7 @@ class SiteGate:
         self._paused = 0.0          # 一共要求暫停幾秒（含還沒等完的）
         self.troubles = 0
         self.streak = 0
+        self.refused = 0.0          # 上次喊忙（429、503）或擋我們（403）是什麼時候，time.time()。代理那邊要看
 
     @contextmanager
     def slot(self, kind: str, cancel: threading.Event):
@@ -159,6 +160,11 @@ class SiteGate:
     def trouble(self) -> None:
         with self._cv:
             self.troubles += 1
+
+    def refuse(self) -> None:
+        """網站擋我們（403）。"""
+        self.refused = time.time()
+        self.trouble()
 
 
 def retry_after(resp) -> float | None:
@@ -300,7 +306,7 @@ class HttpGateway:
             if resp.status_code in self.RETRYABLE_STATUS:
                 raise requests.HTTPError(tr("HTTP {code}（暫時性，可重試）", code=resp.status_code), response=resp)
             if resp.status_code == 403 and self.gate:
-                self.gate.trouble()
+                self.gate.refuse()
             return resp
 
         return self._with_retry(desc, policy, _do)
@@ -338,7 +344,7 @@ class HttpGateway:
                     raise requests.HTTPError(tr("HTTP {code}（暫時性，可重試）", code=resp.status_code), response=resp)
                 if resp.status_code != 200:
                     if resp.status_code == 403 and self.gate:
-                        self.gate.trouble()
+                        self.gate.refuse()
                     return resp.status_code
                 tmp = _Path(str(dest_path) + ".part")
                 size, head, tail, digest = 0, b"", b"", hashlib.sha1()
@@ -418,6 +424,8 @@ class HttpGateway:
             return wait
         told = retry_after(resp)
         wait = max(wait, told or 0)
+        if self.gate:
+            self.gate.refused = time.time()
         if self.gate and self.gate.hold(wait, told=bool(told)) and told:
             self.log(tr("網站忙線，請我們等 {n} 秒，這個網站的下載全部暫停", n=round(wait)))
         if told and wait > MAX_HOLD and self.gate:

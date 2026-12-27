@@ -272,6 +272,7 @@ class ProxyBook:
       order    {"" 或網站: [id, …]}，第一個是主要的，後面照順序備援
       all      整體："system"、"none"，或 order[""] 的第一個
       sites    {網站: "none"，或 order[網站] 的第一個}；沒列的就是跟整體一樣
+      tuned    {網站: [id, …]}，自動調整過的順序，蓋在上面那份前面；使用者排的不改掉，關掉自動調整就回到他排的
     all、sites 和每個代理的 backup 是 v50 以前的寫法，照樣一起寫：更新失敗退回舊版時，它才讀得懂，不會變成直接連。
     只有主執行緒會改；背景執行緒只呼叫 route()，它讀的是整份換掉的字典，不會讀到改一半的。
     """
@@ -309,10 +310,13 @@ class ProxyBook:
                 self.sites[str(key)] = value
             else:
                 self.all = value
+        tuned = saved.get("tuned") if isinstance(saved.get("tuned"), dict) else {}
+        self.tuned = {str(k): [i for i in v if isinstance(i, str)] for k, v in tuned.items() if isinstance(v, list)}
         self._refresh()
 
     def choices(self) -> dict:
-        return {"all": self.all, "sites": dict(self.sites), "order": {k: list(v) for k, v in self.order.items()}}
+        return {"all": self.all, "sites": dict(self.sites), "order": {k: list(v) for k, v in self.order.items()},
+                "tuned": {k: list(v) for k, v in self.tuned.items()}}
 
     def _refresh(self) -> None:
         old, self._nodes = self._nodes, {}
@@ -320,8 +324,10 @@ class ProxyBook:
             kept = old.get(p.id)
             self._nodes[p.id] = kept if kept and kept[0] == p else (p, Node())
         fixed = {SYSTEM: FOLLOW, NONE: DIRECT}
-        self._routes = {k: fixed.get(v) or Chain([Route(self._nodes[i][0], node=self._nodes[i][1]) for i in self.order[k]], self._said, self._stop)
-                        for k, v in {"": self.all, **self.sites}.items()}
+        self.tuned = {k: v for k, v in self.tuned.items() if self.using(k)}             # 改成不用代理的，就不用留了
+        ways = {"": self.all, **dict.fromkeys(self.tuned, OWN), **self.sites}
+        self._routes = {k: fixed.get(v) or Chain([Route(self._nodes[i][0], node=self._nodes[i][1]) for i in self.using(k)], self._said, self._stop)
+                        for k, v in ways.items()}
 
     def _said(self, chain: Chain, what: str, route: Route) -> None:
         if chain not in self._routes.values():          # 已經被改掉的就不用說了
@@ -371,21 +377,28 @@ class ProxyBook:
         return value if value in (SYSTEM, NONE, SAME) else OWN
 
     def line(self, key: str = "") -> list[str]:
-        """這一站自己排的順序（代理的 id）；沒有自己排的是空的。"""
-        return list(self.order.get(key, ()))
+        """這一站自己排的順序（代理的 id），自動調整過的照調整後的；沒有自己排的是空的。"""
+        return self.using(key) if key in self.order else []
+
+    def using(self, key: str) -> list[str]:
+        """這一站實際用的順序，不管是自己排的還是跟整體一樣；沒有用清單裡的是空的。"""
+        base = self.order.get(key) or (self.order.get("", []) if self.choice(key) == SAME else [])
+        tuned = [i for i in self.tuned.get(key, ()) if i in base]
+        return tuned + [i for i in base if i not in tuned]              # 調整之後才加入的，排在後面
 
     def used_by(self, pid: str) -> list[tuple[str, int]]:
         """哪些網站自己的順序裡有它、排第幾（從 1 算）；整體是空字串。"""
-        return [(k, v.index(pid) + 1) for k, v in self.order.items() if pid in v]
+        return [(k, self.line(k).index(pid) + 1) for k, v in self.order.items() if pid in v]
 
     # ---------- 改 ----------
     def pick(self, key: str, value: str) -> None:
         """OWN：照順序用清單裡的。還沒排過的話，先抄整體的；整體也沒有，就照清單的順序全部排進去。"""
         if value == OWN:
-            return self.arrange(key, self.line(key) or self.line() or [p.id for p in self.list])
+            return self.arrange(key, self.using(key) or self.line() or [p.id for p in self.list])
         if value not in {SYSTEM if not key else SAME, NONE}:
             raise ValueError(value)
         self.order.pop(key, None)
+        self._untune(key)
         if not key:
             self.all = value
         elif value == SAME:
@@ -400,10 +413,20 @@ class ProxyBook:
         if not line or any(self.get(i) is None for i in line):
             raise ValueError(line)
         self.order[key] = line
+        self._untune(key)
         if key:
             self.sites[key] = line[0]
         else:
             self.all = line[0]
+        self._refresh()
+
+    def _untune(self, key: str) -> None:
+        """使用者自己動了：照他的。動的是整體時，跟整體一樣的網站也是。"""
+        self.tuned = {k: v for k, v in self.tuned.items() if k != key and (key or k in self.order)}
+
+    def tune(self, lines: dict[str, list[str]]) -> None:
+        """自動調整的順序，整份換掉。空的就是全部回到使用者排的。"""
+        self.tuned = {k: list(v) for k, v in lines.items()}
         self._refresh()
 
     def put(self, name: str, kind: str, host: str, port: int, user: str = "", password: str | None = None, pid: str = "") -> Proxy:
@@ -444,11 +467,13 @@ class ProxyBook:
 
     def drop(self, pid: str) -> None:
         """從每一站的順序拿掉。那一站只有它的話，改回跟整體一樣；整體只有它的話，改回跟著系統。"""
+        tuned = self.tuned
         for key in [k for k, v in self.order.items() if pid in v]:
             if line := [i for i in self.order[key] if i != pid]:
                 self.arrange(key, line)
             else:
                 self.pick(key, SAME if key else SYSTEM)
+        self.tuned = tuned                                      # 使用者沒有動順序，只是少了一個
         self.list = [p for p in self.list if p.id != pid]       # 最後才拿掉：前面每排一站都會重建一次
         self._refresh()
 

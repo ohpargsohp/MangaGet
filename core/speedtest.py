@@ -1,7 +1,7 @@
 """
 speedtest.py — 測速：每個代理穩不穩、連每個漫畫網站要多久
 
-只在使用者按的時候測。只連線、握手，不讀網站的任何一頁，所以不算進網站規定的間隔。
+使用者按了才測；自動的每天一次，要自己打開（engine/proxy_watch.py）。只連線、握手，不讀網站的任何一頁，所以不算進網站規定的間隔。
 分兩段：先連中立的主機，看代理本身好不好；好的再去連每個漫畫網站。只看中立的主機不夠：
 有的代理連哪裡都順，就是連不上某一個漫畫網站。
 代理一起測，不然壞的一個要等十幾秒，五十個就要十幾分鐘；但是同一個網站一次只有一個代理去連，而且隔 GAP 秒才換下一個。
@@ -74,13 +74,13 @@ def rank(line: list[str], took: dict[str, float | None]) -> list[str]:
 
 
 class SpeedTest(QThread):
-    """routes 是 [(代號, Route)]，sites 是 [(網站代號, 主機, 埠號)]。"""
+    """routes 是 [(代號, Route)]，sites 是 [(網站代號, 主機, 埠號)]。gap：同一個網站隔幾秒才換下一個代理，不給就是 GAP。"""
     done = Signal(str, object)              # 代號, Result
     reached = Signal(str, str, object)      # 代號, 網站代號, 幾秒或 None
 
-    def __init__(self, routes: list[tuple[str, Route]], sites: list[tuple[str, str, int]]):
+    def __init__(self, routes: list[tuple[str, Route]], sites: list[tuple[str, str, int]], gap: float | None = None):
         super().__init__()
-        self.routes, self.sites, self.cancel = routes, sites, threading.Event()
+        self.routes, self.sites, self.gap, self.cancel = routes, sites, gap, threading.Event()
 
     def run(self) -> None:
         def look(one) -> tuple[str, Route, Result]:
@@ -94,7 +94,7 @@ class SpeedTest(QThread):
         def visit(site) -> None:
             key, host, port = site
             for n, (name, route) in enumerate(fit):
-                if self.cancel.is_set() or n and self.cancel.wait(GAP):
+                if self.cancel.is_set() or n and self.cancel.wait(GAP if self.gap is None else self.gap):
                     return
                 self.reached.emit(name, key, reach(route, host, port))
         if self.sites and fit and not self.cancel.is_set():

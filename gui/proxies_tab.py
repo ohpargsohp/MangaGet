@@ -1,24 +1,30 @@
 """
 gui/proxies_tab.py — 「網站」頁的「代理」分頁，和每一站的代理順序
 
-代理分頁：清單（加入、匯入、編輯、刪除）、測速的表（每個代理連每個漫畫網站要幾秒）。
+代理分頁：清單（加入、匯入、編輯、刪除）、測速的表（每個代理連每個漫畫網站要幾秒）、每天自動測的開關（engine/proxy_watch.py）。
 每一站自己選：跟整體一樣、不用代理，或照順序用清單裡的。改了馬上生效。
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+import time
+
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup, QDialog, QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox, QRadioButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from core.i18n import tr
 from core.proxy import GITHUB, MOST, NONE, OWN, SAME, SYSTEM, Proxy, Route, system_proxy
+from core.proxy_diary import STEADY
 from core.site_registry import short_name
 from core.speedtest import TRIES, Result, SpeedTest
 from gui.proxy_dialog import ProxyDialog
 from gui.proxy_import import ProxyImport
-from gui.widgets import ElidedLabel, button, label, note, put, scroll_area, set_look
+from gui.widgets import ElidedLabel, Toggle, button, label, note, put, scroll_area, set_look
+
+
+SLOWLY = 5.0            # 自動測的不趕，同一個網站隔久一點才換下一個代理
 
 
 class ProxiesTab:
@@ -56,7 +62,11 @@ class ProxiesTab:
             foot.addWidget(more)
             foot.addStretch()
             v.addLayout(foot)
+            if key in book.tuned:
+                v.addWidget(note("這個順序自動調整過。你自己動了就照你的，今天不會再調。"))
             v.addWidget(note("第一個是主要的，壞了照順序換下一個，恢復後會自己換回來。全部都壞就先等著，不會自己改成直接連。"))
+        elif key in book.tuned:
+            v.addWidget(note("這一站的順序自動調整過，現在是：{names}", names=[book.get(i).name for i in book.using(key)]))
 
     def _same_as_whole(self) -> tuple[str, dict]:
         mode, line = self.proxies.choice(), self.proxies.line()
@@ -128,6 +138,9 @@ class ProxiesTab:
         self._tested: dict[str, Result | None] = {}         # 每個代理本身好不好；None 是正在測
         self._took: dict[str, dict[str, float | None]] = {}     # {網站: {代理: 連上要幾秒，連不上是 None}}
         self._cells: dict[tuple[str, str], QLabel] = {}
+        good, took = self.diary.latest()                    # 上次測的，打開就看得到
+        if good:
+            self._tested, self._took = {p: Result(good=n) for p, n in good.items()}, took
         return self.proxy_scroll
 
     def _refresh_proxies_tab(self) -> None:
@@ -183,6 +196,7 @@ class ProxiesTab:
         sort.setEnabled(not busy and bool(self._took))
         v = self._card("測速", sort, button("停止" if busy else "開始測速", self._on_speedtest, name="soft"), into=self.proxy_body)
         v.addWidget(note("看每個代理連每個漫畫網站要幾秒。只連上打個招呼，不讀網頁、不抓圖；同一個網站會隔一下才換下一個。"))
+        self._auto_lines(v)
         if not self._tested:
             return
         sites = [c for c in self.registry.all_sites() if c.enabled]
@@ -195,7 +209,7 @@ class ProxiesTab:
             t.setAlignment(Qt.AlignCenter)
             grid.addWidget(t, 0, x)
             grid.setColumnStretch(x, 1)
-        for y, (pid, p) in enumerate([(NONE, None), *((p.id, p) for p in self.proxies.list if p.id in self._tested)], 1):
+        for y, (pid, p) in enumerate([*([(NONE, None)] if NONE in self._tested else []), *((p.id, p) for p in self.proxies.list if p.id in self._tested)], 1):
             words = QVBoxLayout()
             words.setSpacing(0)
             name = ElidedLabel("")
@@ -238,8 +252,22 @@ class ProxiesTab:
             self._speedtest.cancel.set()
             return
         routes = [(NONE, Route(direct=True)), *((p.id, Route(p)) for p in self.proxies.list)]
-        self._tested, self._took = dict.fromkeys((name for name, _ in routes), None), {}
-        t = SpeedTest(routes, self._site_addresses())
+        self._tested, self._took = {}, {}
+        self._start_speedtest(routes, self._site_addresses())
+
+    def _testing_proxies(self) -> bool:
+        return self._speedtest is not None
+
+    def _test_proxies(self, ids: list[str], sites: list[tuple[str, str, int]]) -> None:
+        """自動測的：不測直接連那條，沒有測到的格子留著上次的。"""
+        self._start_speedtest([(i, Route(self.proxies.get(i))) for i in ids], sites, SLOWLY)
+
+    def _start_speedtest(self, routes: list, sites: list, gap: float | None = None) -> None:
+        self._tested.update(dict.fromkeys(name for name, _ in routes))
+        for took in self._took.values():
+            for name, _ in routes:
+                took.pop(name, None)
+        t = SpeedTest(routes, sites, gap)
         t.done.connect(self._on_tested, Qt.QueuedConnection)
         t.reached.connect(self._on_reached, Qt.QueuedConnection)
         t.finished.connect(self._on_speedtest_end, Qt.QueuedConnection)
@@ -258,12 +286,46 @@ class ProxiesTab:
 
     def _on_speedtest_end(self) -> None:
         self._speedtest.wait()                      # 理由同 _on_check_finished
-        stopped = self._speedtest.cancel.is_set()
-        self._speedtest = None
-        if stopped:                                 # 只測到一半的不能拿來排
+        t, self._speedtest = self._speedtest, None
+        ids = {p.id for p in self.proxies.list}
+        if t.cancel.is_set():                       # 只測到一半的不能拿來排
             self._took = {}
+            if t.gap is not None and not self._closing:         # 使用者把自動測的停掉：今天不要再測
+                self.diary.last = time.time()
+                self.diary.save()
+        elif not self._closing:
+            tried = {name for name, _ in t.routes} & ids
+            self.diary.add({i: self._tested[i].good for i in tried if self._tested.get(i)},
+                           {key: {i: s for i, s in self._took.get(key, {}).items() if i in tried} for key, _h, _p in t.sites}, tried == ids)
+            self.diary.save()
         self._tested = {k: v for k, v in self._tested.items() if v is not None}
         self._refresh_proxies_tab()
+        if not t.cancel.is_set():
+            self._tune_proxies()
+
+    # ---------- 每天自動測 ----------
+    def _auto_lines(self, v: QVBoxLayout) -> None:
+        on = self._proxy_auto()
+        about = note("先比穩不穩，再比快不快，快三成以上才換。網站喊過忙或擋過我們的，一天內不測也不換。")
+        self._line(v, "每天自動測一次，並調整每個網站的順序", Toggle(on, self._on_proxy_auto, "每天自動測一次，並調整每個網站的順序"), about)
+        if not on:
+            return
+        if not self._proxy_sites():
+            warn = note("還沒有網站用清單裡的代理，所以不會測。到「網站」分頁選「照順序用清單裡的代理」。")
+            set_look(warn, "tone", "warn")
+            v.addWidget(warn)
+        elif self.diary.last:
+            v.addWidget(note("上次測完：{when}", when=time.strftime("%m/%d %H:%M", time.localtime(self.diary.last))))
+        for m in self.diary.moves[:-4:-1]:
+            if (p := self.proxies.get(m["first"])) and m["site"] in self.registry.sites:
+                v.addWidget(note("{when}　{site} 改成先用「{name}」：{why}", when=time.strftime("%m/%d", time.localtime(m["at"])),
+                                 site=self._proxy_place(m["site"]), name=p.name, why=tr("比較穩" if m["why"] == STEADY else "比較快")))
+
+    def _on_proxy_auto(self, on: bool) -> None:
+        if not on and self._speedtest is not None and self._speedtest.gap is not None:
+            self._speedtest.cancel.set()
+        self._set_proxy_auto(on)
+        self._later()
 
     def _on_rank_proxies(self) -> None:
         before = self.proxies.choices()
@@ -292,6 +354,7 @@ class ProxiesTab:
         self._log(tr("已加入代理：{name}", name=p.name))
         self._later()
         self._say_how_to_use(1)
+        QTimer.singleShot(3000, self._proxy_day)            # 新加入的先測一次
         return p.id
 
     def _on_import_proxies(self) -> None:
@@ -301,16 +364,19 @@ class ProxiesTab:
             self._log(tr("已匯入 {n} 個代理", n=n))
             self._later()
             self._say_how_to_use(n)
+            QTimer.singleShot(3000, self._proxy_day)
 
     def _say_how_to_use(self, n: int) -> None:
         self.toast.say("已加入 {n} 個，排在整體順序的最後面當備援" if self.proxies.line() else
                        "已加入 {n} 個。到「網站」分頁的「整體設定」選「照順序用清單裡的代理」，才會用到", n=n)
 
     def _on_edit_proxy(self, pid: str) -> None:
-        dlg = ProxyDialog(self.proxies.get(pid), self)
+        old = self.proxies.get(pid)
+        dlg = ProxyDialog(old, self)
         if dlg.exec() == QDialog.Accepted:
-            self.proxies.put(**dlg.result_args)
-            self._forget_test(pid)
+            if self.proxies.put(**dlg.result_args).url() != old.url():      # 只改名稱的，測過的還算數
+                self._forget_test(pid)
+                QTimer.singleShot(3000, self._proxy_day)
             self._save_proxies()
             self._later()
 
@@ -334,5 +400,7 @@ class ProxiesTab:
 
     def _forget_test(self, pid: str) -> None:
         self._tested.pop(pid, None)
+        self.diary.forget(pid)
+        self.diary.save()
         for took in self._took.values():
             took.pop(pid, None)

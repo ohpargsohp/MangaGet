@@ -172,7 +172,7 @@ class SitesPage(ProxiesTab):
     def _put_proxy_badge(self, w: QLabel, key: str) -> bool:
         """代理跟別人不一樣，或正在用備援的，才寫。"""
         mode, line = self.proxies.choice(key), self.proxies.line(key)
-        used = line or (self.proxies.line() if mode == SAME else [])
+        used = self.proxies.using(key)
         if used and self.proxies.down(used[0]):
             put(w, "用備援" if not all(map(self.proxies.down, used)) else "代理壞了")
             set_look(w, "tone", "warn")

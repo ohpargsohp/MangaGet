@@ -3,10 +3,12 @@
 import http.client
 import json
 import socket
+import tempfile
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from unittest import mock
 from urllib.parse import urlsplit
 
@@ -18,6 +20,7 @@ from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.parser_engine import Chapter
 from core.proxy import DIRECT, FOLLOW, GITHUB, MOST, NONE, OWN, SAME, SYSTEM, ProxyBook, ProxyTrouble, Route, parse, parse_many
+from core.proxy_diary import Diary
 from core.site_registry import SiteConfig
 
 WORD = "s3cret:pa/ss@word"
@@ -621,8 +624,11 @@ class FailoverWayTest(WayTest):
         down = self.both(main.port, spare.port)
         for code in (403, 429, 503):
             self.site.rules.update({(1, n): code for n in range(1, 6)})
-            self.end(self.start(1))
+            before = time.time()
+            t = self.start(1)
+            self.end(t)
             self.assertEqual((down(), spare.asked), (False, []), f"{code} 是網站的意思，不能換條路再敲門")
+            self.assertGreaterEqual(self.dl.gate_of(t.cfg.key).refused, before, "記下來：這一站今天不能自動調順序")
 
     def test_both_down_then_spare_comes_back(self):
         port = free_port()
@@ -761,6 +767,123 @@ class SpeedTestTest(unittest.TestCase):
             began = time.monotonic()
             t.run()
         self.assertLess(time.monotonic() - began, 1.2)
+
+
+class DiaryTest(unittest.TestCase):
+    """每天測一次、照紀錄排順序。"""
+
+    def setUp(self):
+        self.now = 1_800_000_000.0
+        clock = mock.patch("core.proxy_diary.time.time", lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.d = Diary()
+
+    def days(self, *days, site="dm5"):
+        """每一天一筆：{代理: 幾秒、None 連不上、(幾秒, 中立主機通幾次)}"""
+        for day in days:
+            self.now += 86400
+            day = {p: x if isinstance(x, tuple) else (x, 5) for p, x in day.items()}
+            self.d.add({p: n for p, (_s, n) in day.items()}, {site: {p: s for p, (s, _n) in day.items()}})
+
+    def order(self, line="ab"):
+        return "".join(self.d.order("dm5", list(line))[0]), self.d.order("dm5", list(line))[1]
+
+    def test_faster_needs_three_days_and_thirty_percent(self):
+        self.days({"a": 1.0, "b": 0.5}, {"a": 1.0, "b": 0.5})
+        self.assertEqual(self.order(), ("ab", ""), "才兩次，還不能比快不快")
+        self.days({"a": 1.0, "b": 0.5})
+        self.assertEqual(self.order(), ("ba", "fast"))
+        self.assertEqual(self.order("ba"), ("ba", ""), "換過去就不會再換回來")
+        self.d = Diary()
+        self.days(*[{"a": 1.0, "b": 0.75}] * 5)
+        self.assertEqual(self.order(), ("ab", ""), "只快一點點，不值得換")
+
+    def test_one_bad_day_does_not_count(self):
+        self.days({"a": 1.0, "b": 1.0}, {"a": 1.0, "b": 1.0}, {"a": None, "b": 1.0})
+        self.assertEqual(self.order(), ("ab", ""))
+        self.days({"a": None, "b": 1.0})
+        self.assertEqual(self.order(), ("ba", "steady"))
+
+    def test_steady_comes_before_fast(self):
+        self.days(*[{"a": 3.0, "b": (0.1, 2)}] * 3)
+        self.assertEqual((self.order(), self.order("ba")), (("ab", ""), ("ab", "steady")), "很快但是常常不通的，排後面")
+        self.d = Diary()
+        self.days(*[{"a": None, "b": 9.0}] * 2)
+        self.assertEqual(self.order(), ("ba", "steady"), "連不上這一站的，兩次就夠了")
+
+    def test_later_ones_are_sorted_too(self):
+        self.days(*[{"a": 0.1, "b": 2.0, "c": 1.0}] * 3)
+        self.assertEqual(self.order("abc"), ("acb", ""), "第一個沒換，後面的備援照樣排")
+        self.assertEqual(self.order("abxc"), ("abxc", ""), "沒測過的不動")
+
+    def test_site_down_is_not_the_proxys_fault(self):
+        self.days({"a": None, "b": None})
+        self.assertEqual(self.d.looks, {})
+
+    def test_once_a_day(self):
+        self.assertEqual(self.d.due(["a", "b"]), ["a", "b"])
+        self.days({"a": 1.0, "b": 1.0})
+        self.assertEqual((self.d.due(["a", "b"]), self.d.due(["a", "b", "c"])), ([], ["c"]), "新加入的先測一次")
+        self.d.add({"c": 5}, {"dm5": {"c": 1.0}}, everyone=False)
+        self.assertEqual(self.d.due(["a", "b", "c"]), [])
+        self.now += 86400
+        self.assertEqual(self.d.due(["a", "b", "c"]), ["a", "b", "c"])
+        self.d.add({"a": 0, "b": 0, "c": 0}, {})
+        self.assertEqual(self.d.due(["a"]), ["a"], "一個都不通，多半是沒有網路，等一下再試")
+
+    def test_pressing_many_times_is_one_look(self):
+        self.days({"a": 1.0, "b": 0.1})
+        for _ in range(5):
+            self.now += 60
+            self.d.add({"a": 5, "b": 5}, {"dm5": {"a": 1.0, "b": 0.1}})
+        self.assertEqual(len(self.d.looks["dm5"]["a"]), 1)
+
+    def test_a_site_that_said_no_is_left_alone(self):
+        self.assertTrue(self.d.settled("dm5"))
+        self.d.refused["dm5"] = self.now
+        self.now += 80000
+        self.assertFalse(self.d.settled("dm5") or self.d.calm("dm5"))
+        self.now += 10000
+        self.assertTrue(self.d.settled("dm5"))
+        self.d.touched[""] = self.now
+        self.assertEqual((self.d.settled("dm5", own=True), self.d.settled("dm5", own=False)), (True, False))
+
+    def test_saved_and_broken_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "x.json"
+            self.d.path = f
+            self.days(*[{"a": 1.0, "b": 0.5}] * 3)
+            self.d.move("dm5", "b", "fast")
+            self.d.save()
+            self.d = Diary(f)
+            self.assertEqual((self.order(), self.d.last, self.d.moves[0]["first"]), (("ba", "fast"), self.now, "b"))
+            f.write_text('{"last": "x", "seen": 3, "looks": {"dm5": {"a": [[1], 2, [1, "x", 5]]}, "b": 4}, "moves": [1], "touched": []}', "utf-8")
+            d = Diary(f)
+            self.assertEqual((d.last, d.looks, d.moves, d.touched), (0.0, {}, [], {}))
+
+    def test_tuned_order_sits_on_top(self):
+        """自動排的蓋在使用者排的上面：關掉就回到他排的，他自己動了就照他的。"""
+        book = ProxyBook()
+        a, b, c = (book.put(n, "http", n, 1).id for n in "甲乙丙")
+        book.arrange("", [a, b])
+        book.arrange("own", [b, c])
+        book.tune({"dm5": [b, a], "own": [c, b]})
+        first = lambda key: book.route(key).proxy.id          # noqa: E731
+        self.assertEqual((first("dm5"), first("own"), first("other"), book.choice("dm5")), (b, c, a, SAME))
+        again = ProxyBook(json.loads(json.dumps(book.dump())))
+        self.assertEqual((again.using("dm5"), again.using("own"), again.line("own"), again.line("dm5")), ([b, a], [c, b], [c, b], []))
+        d = book.put("丁", "http", "丁", 1).id
+        self.assertEqual(book.using("dm5"), [b, a, d], "整體新加的，自動排過的網站也有")
+        book.drop(a)
+        self.assertEqual((book.using("dm5"), book.using("own")), ([b, d], [c, b]))
+        book.tune({})
+        self.assertEqual((book.using("own"), first("own")), ([b, c], b), "關掉就回到自己排的")
+        book.tune({"dm5": [d, b], "own": [c, b]})
+        book.arrange("", [b, d])
+        self.assertEqual((book.using("dm5"), book.using("own")), ([b, d], [c, b]), "使用者動了整體")
+        book.pick("own", NONE)
+        self.assertEqual((book.using("own"), book.route("own"), "own" in book.tuned), ([], DIRECT, False))
 
 
 class PageTest(Case):
@@ -920,6 +1043,77 @@ class PageTest(Case):
         self.assertEqual((w.proxies.line("one"), w.proxies.line("two"), w.proxies.choice("slow")), ([b, a], [a, b], NONE), "各站各排各的；說不用代理的不動")
         w.toast._on_undo()
         self.assertEqual((w.proxies.choice("one"), w.proxies.choice("two")), (SAME, SAME))
+
+    def test_daily_test_and_tuning(self):
+        w = self.open()
+        a, b = (w.proxies.put(n, "http", n, 1).id for n in ("家裡", "公司"))
+        w._pick_proxy("", [a, b])
+        w._pick_proxy("slow", NONE)
+        w._show_tab("proxies")
+        w._refresh_sites()
+        now, went = [time.time()], []
+
+        def reach(route, host, _port):
+            went.append((host, route.proxy.name if route.proxy else "直接連"))
+            return 1.0 if route.proxy.name == "家裡" else 0.3
+
+        def day(later=86400.0):
+            now[0] += later
+            went.clear()
+            w._proxy_day()
+            end = time.monotonic() + 10
+            while w._speedtest is not None and time.monotonic() < end:
+                self.app.processEvents()
+            return sorted(went)
+        with mock.patch("core.speedtest.measure", return_value=speedtest.Result(0.1, 5)), mock.patch("core.speedtest.reach", reach), \
+                mock.patch("gui.proxies_tab.SLOWLY", 0.0), mock.patch("core.proxy_diary.time.time", lambda: now[0]), \
+                mock.patch.object(w, "_site_addresses", return_value=[(k, k, 443) for k in ("one", "two", "slow")]):
+            self.assertEqual(day(), [], "預設關著，不會自己去連")
+            w._settings["proxy_auto"] = True
+            both = [(s, p) for s in ("one", "two") for p in ("公司", "家裡")]
+            self.assertEqual(sorted(day()), sorted(both), "不用代理的網站不測，也不會用自己的位址去連")
+            self.assertEqual(day(60), [], "一天一次")
+            day()
+            busy = mock.Mock(_submitted=True)
+            busy.cfg.key = "two"
+            w.dl.tasks.append(busy)
+            self.assertEqual(day(), [], "下載中不測")
+            w.dl.tasks.remove(busy)
+            w.dl.gate_of("two").refused = now[0]
+            self.assertEqual({s for s, _ in day(3600)}, {"one"}, "喊過忙的不吵它")
+            self.assertEqual((w.proxies.using("one"), w.proxies.using("two"), w.proxies.line()), ([b, a], [a, b], [a, b]), "比較快的換到前面；喊過忙的不換")
+            self.assertTrue(any("one 改成先用「公司」：比較快" in x for x in self.words(w)))
+            w.dl.gate_of("two").refused = 0.0
+            day()
+            w.dl.tasks.append(busy)
+            day(7200)
+            self.assertEqual(w.proxies.using("two"), [b, a])
+            w.dl.tasks.remove(busy)
+            self.assertEqual(self.saved()["proxy"]["order"], {"": [a, b]}, "自己排的沒有被改掉")
+            w._on_proxy_auto(False)
+            self.settle()
+            self.assertEqual((w.proxies.using("one"), w.proxies.using("two")), ([a, b], [a, b]))
+
+    def test_tuning_waits_for_downloads(self):
+        w = self.open()
+        a, b = (w.proxies.put(n, "http", n, 1).id for n in ("家裡", "公司"))
+        w._pick_proxy("", [a, b])
+        w.diary.touched.clear()
+        w._settings["proxy_auto"] = True
+        t = time.time()
+        w.diary.looks = {"one": {a: [[t, 1.0, 5]] * 3, b: [[t, 0.2, 5]] * 3}}
+        busy = mock.Mock(_submitted=True)
+        busy.cfg.key = "one"
+        w.dl.tasks.append(busy)
+        w._tune_proxies()
+        self.assertEqual(w.proxies.using("one"), [a, b], "正在下載的不換")
+        w.dl.tasks.remove(busy)
+        w._pick_proxy("one", [a, b])
+        w._tune_proxies()
+        self.assertEqual(w.proxies.using("one"), [a, b], "使用者今天剛排的不動")
+        w.diary.touched.clear()
+        w._tune_proxies()
+        self.assertEqual(w.proxies.using("one"), [b, a])
 
     def test_stopped_test_cannot_be_used(self):
         w = self.open()

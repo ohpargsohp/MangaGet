@@ -143,8 +143,21 @@ On the **Proxy** tab, click **Start test**. You get a table with one row per pro
 - **Why every site**: Some proxies work everywhere except for one manga site.
 - **Order by result**: One click puts the fastest first for each site, and the ones that can't reach it last. You can **Undo** it right away. Sites set to use no proxy are left alone.
 - **Direct** is only there to compare. It is never added to an order.
-- **It only connects**: It reads no pages or pictures, and pauses briefly between proxies for any one site. It only runs when you click.
+- **It only connects**: It reads no pages or pictures, and pauses briefly between proxies for any one site. It only runs when you click, unless you turn on the daily test below.
 - **This is response time, not download speed**: A proxy that answers fast isn't always the fastest for pictures.
+
+### Daily Test and Automatic Order
+
+This is off by default. On the **Proxy** tab, turn on **Test once a day and adjust each site's order**:
+
+- **One test a day**: It runs while MangaGet is open, a site uses the list, and nothing is downloading. A new proxy gets a first test soon after you add it.
+- **Steadiness first, then speed**: It looks at the last 5 tests, so one bad moment changes nothing. A proxy moves up for speed only if it is at least 30% faster over 3 tests or more. One that can't reach a site moves down after two. Expect no changes for the first two or three days.
+- **At most one change a day for each site**: Never while that site is downloading, and never on a day when you changed the order yourself.
+- **Not a way around a site's limits**: A site that was busy or blocked us is neither tested nor changed for a day.
+- **Your own address stays out of it**: The daily test uses proxies only, and skips the **Direct** row.
+- **Your order is kept**: Turn this off, and every site goes back to the order you set.
+
+Recent changes are listed below the switch and in the log.
 
 ## Reading Summaries
 
