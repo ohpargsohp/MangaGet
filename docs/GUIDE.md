@@ -140,6 +140,8 @@ After you select **Use proxies from the list, in order**, the order appears belo
 
 On the **Proxy** tab, click **Start test**. You get a table with one row per proxy and one column per manga site. Each cell shows how many seconds it takes to connect, with the fastest in green.
 
+![The Proxy tab: the list, the test table, and the daily test switch](proxy-en.png)
+
 - **Why every site**: Some proxies work everywhere except for one manga site.
 - **Order by result**: One click puts the fastest first for each site, and the ones that can't reach it last. You can **Undo** it right away. Sites set to use no proxy are left alone.
 - **Direct** is only there to compare. It is never added to an order.
@@ -328,6 +330,8 @@ schtasks /Create /SC DAILY /ST 02:00 /TN "MangaGet new chapters" /TR "\"D:\Manga
 The computer has to be on and you have to be signed in (locked is fine). A small black window stays open until it's done. To stop it, run `schtasks /Delete /TN "MangaGet new chapters"`.
 
 ### What AI Has Done
+
+![The log at the bottom of the AI page: when, which AI, the result, who allowed it, and which manga](ai-log-en.png)
 
 The log is at the bottom of the same page: when, which AI, what it did, and to which manga. It also says who allowed it, or that it was set to Allow, and why something failed. **Undo** appears where it's possible, until you close MangaGet.
 

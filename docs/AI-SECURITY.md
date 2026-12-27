@@ -103,6 +103,8 @@ Code: `core/ai_desk.py`, `core/ai_port.py`
 
 There are two records. The **AI** page keeps the last 300 actions, and you can clear it. The same details also go to `mangaget.log`, which **Clear** doesn't touch.
 
+![The log on the AI page: when, which AI, the result, who allowed it, and which manga](ai-log-en.png)
+
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
 | H1 | You can't tell whether you allowed something, or why it failed | Records who allowed it, or that it ran on its own, and the reason for a failure | `test_log_says_which_ones_who_and_why` |

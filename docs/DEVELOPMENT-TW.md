@@ -477,6 +477,7 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 | `MangaGet.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
 | `tools/icon.py` | 把標誌存成執行檔用的 `assets/icon.ico` |
 | `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
+| `tools/screenshots.py` | 重拍 `docs/*.png`，三種語言各一套，用的漫畫、封面、代理都是假的。畫面改了就重跑，要先 `pip install pillow` |
 | `tools/diagram.py` | 產生 README 的架構圖（`docs/agent-*.svg`，三種語言、深淺兩色）。改圖要改這裡，不要直接改 SVG |
 | `tools/guard_check.py` | 一次拿掉一道 AI 的防護，看測試抓不抓得到；編號跟 `docs/AI-SECURITY-TW.md` 一樣 |
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |

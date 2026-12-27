@@ -82,9 +82,9 @@ AI 需要时，MangaGet 会自动在后台运行，不需事先打开窗口；�
 
 所有功能也都能在窗口中操作。
 
-![四个步骤：输入名称找漫画、挑章节、下载、收进书架](docs/preview.png)
+![四个步骤：输入名称找漫画、挑章节、下载、收进书架](docs/preview-cn.png)
 
-<sub>图中的漫画名称与封面均为虚构，截图为繁体界面。</sub>
+<sub>图中的漫画名称与封面均为虚构。</sub>
 
 - **网站速度与剩余时间**：根据这台电脑的实际下载结果评估各网站快慢，并显示预估完成时间。
 - **体检**：检查硬盘、网络、网站与计划任务，列出问题与处理方式。
@@ -95,7 +95,7 @@ AI 需要时，MangaGet 会自动在后台运行，不需事先打开窗口；�
 
 将未完成的漫画分配到多个网站同时下载，应用前先显示预估时间。以作者的 709 话为例，预估时间由 69 分钟缩短为 **28 分钟**。
 
-![重新扫描来源的界面：一、看每个网站最新到第几话；二、点“分流”；三、左下角写出每个网站要下载几话、大约几分钟](docs/balanced.png)
+![重新扫描来源的界面：一、看每个网站最新到第几话；二、点“分流”；三、左下角写出每个网站要下载几话、大约几分钟](docs/balanced-cn.png)
 
 <sub>时间按作者电脑的实测速度估算，实际情况因网络与网站而异。DM5 为简体，改由该站下载的部分会是简体。</sub>
 
@@ -114,13 +114,15 @@ AI 需要时，MangaGet 会自动在后台运行，不需事先打开窗口；�
 | **批量导入** | 一次粘贴多个，或读取 Clash 配置文件中的 HTTP 与 SOCKS5 节点 |
 | **密码保护** | 在 Windows 上加密保存；AI、日志与体检都看不到地址与密码 |
 
+![代理标签页：上面是代理列表，下面是每个代理连接至每个漫画网站的秒数，以及每日自动调整的开关与最近的变更](docs/proxy-cn.png)
+
 代理不用于规避网站限制：网站要求等待时，更换代理仍会照常等待。[设置方式](docs/GUIDE-CN.md#用代理上网)
 
 ---
 
 ## 安全设计
 
-![AI 页：上面是开关和接入 AI 程序的按钮，下面是每种权限的三段选择](docs/ai.png)
+<img src="docs/ai-cn.png" alt="AI 页：上面是开关和接入 AI 程序的按钮，下面是每种权限的三段选择" width="620">
 
 | 方面 | 设计 |
 | :--- | :--- |
@@ -279,5 +281,8 @@ python main.py
 - **更新异常拦截、断网等待、体检**：构想来自 [MeManga](https://github.com/meellm/MeManga)，代码自行编写
 - **CBZ 书籍信息**：采用源自 ComicRack 的 `ComicInfo.xml` 格式
 - **MCP**：依 [Model Context Protocol](https://modelcontextprotocol.io/) 公开规范自行实现，并以官方 [Python SDK](https://github.com/modelcontextprotocol/python-sdk) 验证
+- **SOCKS5 连接**：使用 [PySocks](https://github.com/Anorov/PySocks)（BSD-3-Clause）
+- **代理导入**：可读取 Clash 的配置文件格式，解析代码自行编写
+- **AI 安全说明的风险分类**：对照 [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
 - **简繁对照表**：整理自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache License 2.0）
 - **许可**：以 [MIT License](LICENSE) 发布。随附的第三方库（包括 PySide6 / Qt）按其各自的许可证

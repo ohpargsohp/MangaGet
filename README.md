@@ -116,13 +116,15 @@ Supports HTTP and SOCKS5. Without its own setting, MangaGet uses the Windows pro
 | **Bulk import** | Paste several at once, or read the HTTP and SOCKS5 nodes in a Clash configuration file |
 | **Password protection** | Encrypted on Windows. AI, logs, and the health check never see addresses or passwords |
 
+![The Proxy tab: the list of proxies on top, and below it the seconds each proxy takes to reach each manga site, the daily adjustment switch, and recent changes](docs/proxy-en.png)
+
 Proxies are not a way around site limits: when a site asks MangaGet to wait, it waits, whichever proxy it uses. [Setup](docs/GUIDE.md#using-a-proxy)
 
 ---
 
 ## Security
 
-![The AI page: the main switch and Connect buttons on top, and a three-way choice for each permission below](docs/ai-en.png)
+<img src="docs/ai-en.png" alt="The AI page: the main switch and Connect buttons on top, and a three-way choice for each permission below" width="620">
 
 | Area | Design |
 | :--- | :--- |
@@ -281,5 +283,8 @@ python main.py
 - **Holding back unusual new chapters, waiting while offline, health check**: Ideas from [MeManga](https://github.com/meellm/MeManga), with original code
 - **CBZ book details**: The `ComicInfo.xml` format, which originated with ComicRack
 - **MCP**: Implemented from the public [Model Context Protocol](https://modelcontextprotocol.io/) specification and checked with the official [Python SDK](https://github.com/modelcontextprotocol/python-sdk)
+- **SOCKS5 connections**: Uses [PySocks](https://github.com/Anorov/PySocks) (BSD-3-Clause)
+- **Proxy import**: Reads the Clash configuration format, with an original parser
+- **Risk categories in AI Security**: Compared with the [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
 - **Simplified/Traditional tables**: Based on [OpenCC](https://github.com/BYVoid/OpenCC) (Apache License 2.0)
 - **License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses

@@ -114,13 +114,15 @@ AI 需要時，MangaGet 會自動在背景執行，不需事先開啟視窗；�
 | **批次匯入** | 一次貼上多個，或讀取 Clash 設定檔中的 HTTP 與 SOCKS5 節點 |
 | **密碼保護** | 在 Windows 上加密儲存；AI、日誌與健檢都看不到位址與密碼 |
 
+![代理分頁：上面是代理清單，下面是每個代理連線至每個漫畫網站的秒數，以及每日自動調整的開關與最近的變更](docs/proxy.png)
+
 代理不用於規避網站限制：網站要求等待時，更換代理仍會照常等待。[設定方式](docs/GUIDE-TW.md#用代理上網)
 
 ---
 
 ## 安全設計
 
-![AI 頁：上面是開關和接上 AI 程式的按鈕，下面是每種權限的三段選擇](docs/ai.png)
+<img src="docs/ai.png" alt="AI 頁：上面是開關和接上 AI 程式的按鈕，下面是每種權限的三段選擇" width="620">
 
 | 面向 | 設計 |
 | :--- | :--- |
@@ -279,5 +281,8 @@ python main.py
 - **新話異常攔截、斷網等待、健檢**：構想來自 [MeManga](https://github.com/meellm/MeManga)，程式自行撰寫
 - **CBZ 書籍資訊**：採用源自 ComicRack 的 `ComicInfo.xml` 格式
 - **MCP**：依 [Model Context Protocol](https://modelcontextprotocol.io/) 公開規格自行實作，並以官方 [Python SDK](https://github.com/modelcontextprotocol/python-sdk) 驗證
+- **SOCKS5 連線**：使用 [PySocks](https://github.com/Anorov/PySocks)（BSD-3-Clause）
+- **代理匯入**：可讀取 Clash 的設定檔格式，解析程式自行撰寫
+- **AI 安全說明的風險分類**：對照 [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
 - **簡繁對照表**：整理自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache License 2.0）
 - **授權**：以 [MIT License](LICENSE) 釋出。隨附的第三方套件（包括 PySide6 / Qt）依其各自的授權
