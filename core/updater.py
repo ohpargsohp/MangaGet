@@ -29,6 +29,7 @@ import requests
 from PySide6.QtCore import QLockFile, QThread, Signal
 
 from . import VERSION, version
+from .applog import stamp
 from .i18n import tr
 from .proxy import FOLLOW, Route
 from .spawn import spawn
@@ -208,7 +209,7 @@ class _Log:
     def info(self, text: str) -> None:
         try:
             with open(self.path, "a", encoding="utf-8") as f:
-                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [INFO] update: {text}\n")
+                f.write(f"{stamp()} [INFO] update: {text}\n")
         except OSError:
             pass
 

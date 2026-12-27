@@ -47,6 +47,8 @@ NOTE_GOOD = 60                  # 那個檔案幾秒內有效
 ANSWER_WAIT = 120.0             # 一件事最多等幾秒
 CHAT_STAY = 45.0                # 在 AI 程式裡問使用者時，最多讓 AI 等幾秒；很多 AI 程式一分鐘沒回答就放棄
 CHAT_END = 600.0                # 那個問題最多留幾秒
+LINE = 1 << 18                  # AI 程式一句話最多多長。轉給 MangaGet 時中文會變成兩三倍，那邊收 BIGGEST
+BIGGEST = 1 << 20
 BAD_JSON, BAD_REQUEST, NO_METHOD, BAD_PARAMS, BAD_VERSION = -32700, -32600, -32601, -32602, -32022
 
 OFF = ("The user has not allowed AI and commands to use MangaGet. Ask them to open MangaGet, go to the AI page, and turn on "
@@ -70,6 +72,7 @@ class Window:
 
     def __init__(self, base: Path):
         self.base, self._opening = Path(base), threading.Lock()
+        self.about: dict[str, str] = {}         # AI 程式和它講的 MCP 是哪一版，Server 填
         self._mark, self._count = os.urandom(2).hex(), itertools.count(1)
 
     def _ref(self, rid) -> str:
@@ -110,7 +113,7 @@ class Window:
 
     def ask(self, name: str, args: dict, who: str, chat: bool = False, rid=None) -> dict:
         """chat：對方可以當場問使用者。要問的話，回答裡會多一個 ask（key 和要問的內容）。"""
-        body = {"tool": name, "args": args, "who": who, "ref": self._ref(rid), **({"chat": True} if chat else {})}
+        body = {"tool": name, "args": args, "who": who, "ref": self._ref(rid), **self.about, **({"chat": True} if chat else {})}
         got = self._post(body, ANSWER_WAIT)
         if got is None:
             self._open()
@@ -191,9 +194,10 @@ def _meant(got) -> str:
 class Server:
     def __init__(self, base: Path, out, window: Window | None = None):
         self.window, self._out, self._lock = window or Window(base), out, threading.Lock()
-        self.who, self.can_ask = "", False
+        self.who, self.app, self.spec, self.can_ask = "", "", "", False
         self._asking: dict[str, list] = {}          # 送去問使用者、還沒回來的：編號 → [有答案了, 答案]
         self._count = itertools.count(1)
+        self._busy: set[tuple] = set()              # 還沒回答的請求編號
 
     def _send(self, message: dict) -> None:
         raw = json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False).encode("utf-8") + b"\n"
@@ -223,6 +227,9 @@ class Server:
         rid, method = m["id"], m["method"]
         if not isinstance(rid, (str, int)) or isinstance(rid, bool):        # 規格不准空的；沒有編號，之後也查不到是哪一次
             return self._fail(None, BAD_REQUEST, "id must be a string or an integer")
+        busy = type(rid), rid                       # 1 和 "1" 是不同的編號
+        if busy in self._busy:                      # 兩個一樣的話，回答分不出是誰的
+            return self._fail(None, BAD_REQUEST, f"id {rid!r} is already used by a request that has not been answered yet"[:200])
         params = m.get("params") if isinstance(m.get("params"), dict) else {}
         meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
         version = meta.get(META + "protocolVersion")
@@ -232,6 +239,7 @@ class Server:
         client = meta.get(META + "clientInfo") or params.get("clientInfo")
         if isinstance(client, dict):
             self.who = str(client.get("title") or client.get("name") or "")[:60]
+            self.app = f"{client.get('name') or ''} {client.get('version') or ''}"[:80]
         new = version in NEW
 
         def reply(result: dict, keep: bool = False) -> None:
@@ -245,7 +253,8 @@ class Server:
         if method == "initialize":
             self.can_ask = _can_ask(params.get("capabilities"))
             asked = params.get("protocolVersion")
-            reply({"protocolVersion": asked if asked in OLD else OLD[-1], "capabilities": {"tools": {}},
+            self.spec = asked if asked in OLD else OLD[-1]
+            reply({"protocolVersion": self.spec, "capabilities": {"tools": {}},
                    "serverInfo": {"name": "MangaGet", "version": str(VERSION)}, "instructions": INSTRUCTIONS})
         elif method == "server/discover":
             reply({"supportedVersions": list(NEW), "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS}, keep=True)
@@ -257,18 +266,29 @@ class Server:
             args = params.get("arguments") or {}
             if not isinstance(args, dict):
                 return self._fail(rid, BAD_PARAMS, "arguments must be an object")
+            if not isinstance(params.get("name"), str):
+                return self._fail(rid, BAD_PARAMS, "name must be a string")
             if new:
                 state, answers = params.get("requestState"), params.get("inputResponses")
                 back = (state, answers.get(QUESTION) if isinstance(answers, dict) else None) if isinstance(state, str) else None
                 more = {"chat": _can_ask(meta.get(META + "clientCapabilities")), "new": True, "back": back}
             else:
                 more = {"chat": self.can_ask, "new": False, "back": None}
-            t = threading.Thread(target=self._call, args=(params.get("name"), args, reply, rid), kwargs=more, daemon=True)
+            self.window.about = {"app": self.app, "spec": version or self.spec}
+            self._busy.add(busy)
+
+            def answer(result: dict) -> None:
+                self._busy.discard(busy)            # 先拿掉再回：對方一收到就可以再用這個編號
+                reply(result)
+            t = threading.Thread(target=self._call, args=(params["name"], args, answer, rid), kwargs=more, daemon=True)
             t.start()
             return t
         else:
             self._fail(rid, NO_METHOD, f"Method not found: {method}")
         return None
+
+    def too_long(self) -> None:
+        self._fail(None, BAD_REQUEST, f"Request too large. One message can be {LINE >> 10} KB at most")
 
     def _call(self, name, args: dict, reply, rid, chat: bool, new: bool, back: tuple | None) -> None:
         try:
@@ -289,7 +309,7 @@ class Server:
         except Refused as exc:
             text, bad = str(exc), True
         except Exception as exc:  # noqa: BLE001  不管出什麼事都要回答，不然 AI 會一直等
-            text, bad = f"MangaGet could not do this: {exc}", True
+            text, bad = f"MangaGet could not do this ({type(exc).__name__}).", True
         reply({"content": [{"type": "text", "text": text}], "isError": bad})
 
     def _ask_here(self, ask: dict, name: str, args: dict, call) -> dict | None:
@@ -318,6 +338,17 @@ class Server:
             slot[0].set()
 
 
+def lines(stream):
+    """一行一行讀。超過 LINE 的不收進記憶體，回 None。"""
+    while raw := stream.readline(LINE + 1):
+        if len(raw) <= LINE or raw.endswith(b"\n"):
+            yield raw
+            continue
+        while raw and not raw.endswith(b"\n"):
+            raw = stream.readline(1 << 16)
+        yield None
+
+
 def run(base: Path) -> int:
     if sys.stdin is None or sys.stdout is None:     # 使用者自己點開的，沒有人在另一頭
         return 0
@@ -325,8 +356,10 @@ def run(base: Path) -> int:
     sys.stdout = sys.stderr or open(os.devnull, "w")    # 這條線只能講 MCP，別的東西不准印進去
     server, calls = Server(base, out), []
     try:
-        for raw in sys.stdin.buffer:
-            if raw.strip() and (t := server.line(raw)):
+        for raw in lines(sys.stdin.buffer):
+            if raw is None:
+                server.too_long()
+            elif raw.strip() and (t := server.line(raw)):
                 calls = [c for c in calls if c.is_alive()] + [t]
         server.gone()
         for t in calls:                             # 對方不再說話了，已經在問的還是回完

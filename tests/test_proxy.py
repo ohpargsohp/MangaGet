@@ -19,7 +19,7 @@ from core import health, net, proxy, secret, speedtest
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.parser_engine import Chapter
-from core.proxy import DIRECT, FOLLOW, GITHUB, MOST, NONE, OWN, SAME, SYSTEM, ProxyBook, ProxyTrouble, Route, parse, parse_many
+from core.proxy import DIRECT, FOLLOW, GITHUB, MOST, NONE, OWN, SAME, SYSTEM, Proxy, ProxyBook, ProxyTrouble, Route, parse, parse_many
 from core.proxy_diary import Diary
 from core.site_registry import SiteConfig
 
@@ -340,6 +340,45 @@ class WayTest(Case):
             self.assertNotEqual(t.state, TaskState.DONE)
             self.assertIn("帳號或密碼不對", t.text())
         self.assertEqual(self.site.requests, 0)
+
+    def test_errors_never_show_the_address(self):
+        """代理壞掉的每一種樣子，錯誤訊息和日誌都不能有它的位址或密碼。會寫進日誌，也會告訴 AI。"""
+        held = []
+
+        def server(answer):
+            s = socket.create_server(("127.0.0.1", 0))
+            self.addCleanup(s.close)
+
+            def serve():
+                while True:
+                    try:
+                        c, _ = s.accept()
+                    except OSError:
+                        return
+                    held.append(c)
+                    if answer is not None:
+                        c.recv(4096)
+                        c.sendall(answer)
+                        if not answer.startswith(b"HTTP/1.1 200"):
+                            c.close()
+            threading.Thread(target=serve, daemon=True).start()
+            return s.getsockname()[1]
+        kinds = set()
+        for answer in (None, b"", b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n", b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n", b"??\r\n\r\n"):
+            for kind in ("http", "socks5"):
+                for url in ("http://manga.test/x", "https://manga.test/x"):
+                    logs, port = [], server(answer)
+                    gw = HttpGateway(HttpPolicy(backoff_base=0.01, timeout=0.3, max_retry=2), logger=logs.append)
+                    gw.route = lambda k=kind, n=port: Route(Proxy("p", "我的", k, "127.0.0.1", n, "me", WORD))
+                    with self.assertRaises(Exception) as bad:
+                        gw.get(url).text  # noqa: B018
+                    kinds.add(type(bad.exception).__name__)
+                    text = f"{bad.exception} {logs}"
+                    for word in ("127.0.0.1", str(port), WORD):
+                        self.assertNotIn(word, text, (answer, kind, url))
+        self.assertIn("ReadTimeout", kinds, "種類不能變，不然不會重試")
+        for c in held:
+            c.close()
 
     def test_dead_proxy_waits_and_never_goes_direct(self):
         self.site.url = f"http://127.0.0.1:{self.site.server.server_port}"          # 直接連的話，其實連得到

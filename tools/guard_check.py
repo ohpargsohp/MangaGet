@@ -35,7 +35,7 @@ class Guard(NamedTuple):
     test: str           # 這個測試要失敗
 
 
-DESK, PORT, ARGS = "core/ai_desk.py", "core/ai_port.py", "core/ai_args.py"
+DESK, PORT, ARGS, MCP = "core/ai_desk.py", "core/ai_port.py", "core/ai_args.py", "core/mcp.py"
 TOOLS, MANAGE = "engine/ai_tools.py", "engine/ai_manage.py"
 GUARDS = (
     Guard("A1", "AI access is off until the user turns it on", TOOLS, 'self._ai_settings().get("on") is True',
@@ -91,6 +91,10 @@ GUARDS = (
           '"uses_proxy": self.proxies.route(c.key).own and self.proxies.route(c.key).proxy.url()', "tests.test_proxy.PageTest.test_ai_only_sees_whether"),
     Guard("G2", "An update that does not match its SHA-256 is not installed", "core/updater.py", "if digest.hexdigest() != new.sha256:", "if False:",
           "tests.test_updater.PrepareTest.test_nothing_is_left_when_it_fails"),
+    Guard("G3", "Error messages never show the proxy address", "core/http_gateway.py", "last_exc = exc = trouble or route.safe(exc)",
+          "last_exc = exc = trouble or exc", "tests.test_proxy.WayTest.test_errors_never_show_the_address"),
+    Guard("G4", "AI does not get the raw text of unexpected errors", PORT, "if isinstance(exc, FOR_AI):", "if True:",
+          "tests.test_ai.GuardTest.test_what_was_not_done_is_logged_too"),
     Guard("H1", "The log says who allowed an action and why it failed", DESK,
           'r.row.update({"state": state, **({"by": r.by} if r.by else {}), **({"error": why} if why else {})})', 'r.row.update({"state": state})',
           "tests.test_ai.DeskTest.test_log_says_which_ones_who_and_why"),
@@ -101,10 +105,15 @@ GUARDS = (
     Guard("H4", "Attempts with a wrong token are logged", PORT, "port._knock()", "pass", "tests.test_ai.ToolTest.test_door"),
     Guard("H5", "Every request has a number in both records", DESK, 'return call.ref if (call := self.context()) else ""', 'return ""',
           "tests.test_ai.GuardTest.test_every_request_has_a_number"),
+    Guard("H6", "The log says which AI app connected", PORT, "if spec and (mark, app, spec) not in self._known:", "if False:",
+          "tests.test_ai.GuardTest.test_log_says_which_app"),
     Guard("I1", "Arguments a tool does not have are refused", ARGS, "        if key not in props:\n", "        if False:\n",
           "tests.test_ai.GuardTest.test_unknown_arguments_are_refused"),
     Guard("I2", "A mistyped or empty list never means the whole shelf", PORT, "if bad := wrong(name, args):", "if bad := None:",
           "tests.test_ai.GuardTest.test_wrong_arguments_never_mean_everything"),
+    Guard("I3", "Oversized messages are refused", MCP, "while raw := stream.readline(LINE + 1):", "while raw := stream.readline():",
+          "tests.test_ai.TalkTest.test_too_long"),
+    Guard("I4", "A request number still in use is refused", MCP, "if busy in self._busy:", "if False:", "tests.test_ai.TalkTest.test_same_id_twice"),
 )
 
 

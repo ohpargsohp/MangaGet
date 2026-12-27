@@ -405,6 +405,18 @@ class HealthTest(Case):
         got = self.look()["errors"]
         self.assertEqual((got.level, got.args["n"], got.args["what"]), ("warn", 1, "壞掉了"))
 
+    def test_reads_the_time_we_write(self):
+        """日誌的時間格式改了，健檢要跟著認得，不然永遠說沒有錯誤。"""
+        import logging
+        from core import applog, updater
+        line = applog._Lines("%(asctime)s [%(levelname)s] %(threadName)s: %(message)s").format(
+            logging.LogRecord("x", logging.ERROR, "", 0, "壞掉了", (), None))
+        self.assertRegex(line, r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d[+-]\d\d:\d\d \[ERROR\]")
+        (self.dir / "mangaget.log").write_text(line + "\n", encoding="utf-8")
+        updater._Log(self.dir).info("更新")
+        got = self.look()["errors"]
+        self.assertEqual((got.level, got.args["n"], got.args["what"]), ("warn", 1, "壞掉了"))
+
     def test_one_broken_check_does_not_stop_the_rest(self):
         with mock.patch("core.health.has_disk", side_effect=RuntimeError("boom")):
             got = self.look()

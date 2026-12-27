@@ -26,9 +26,13 @@ def given(args: dict) -> dict:
     return {k: v for k, v in args.items() if v is not None}
 
 
+def plain(text, most: int = 40) -> str:
+    """AI 或 AI 程式給的字，要寫進日誌：一行、沒有看不見的字、不能太長。"""
+    return " ".join("".join(c if c.isprintable() else " " for c in str(text or "")).split())[:most]
+
+
 def _name(text) -> str:
-    """這是 AI 打的字，會寫進日誌。"""
-    return '"' + " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())[:40] + '"'
+    return f'"{plain(text)}"'
 
 
 def _object(value: dict, rule: dict, where: str) -> list[str]:

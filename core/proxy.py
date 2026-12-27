@@ -210,6 +210,24 @@ class Route:
                 return ProxyTrouble(name, auth=code is not None)
         return None
 
+    def safe(self, exc: Exception) -> Exception:
+        """
+        錯誤訊息裡有代理的位址或密碼的話，換成一句不含這些的，種類不變。會寫進日誌、也會告訴 AI。
+        真的會發生：http:// 的網址走 HTTP 代理，等太久的時候，requests 寫的是代理的位址，不是網站的。
+        """
+        p = self.proxy or (None if self.direct else system_proxy())
+        text = str(exc).lower()
+        if p is None or not any(x and x.lower() in text for x in (p.host, p.password, quote(p.password, safe=""))):
+            return exc
+        said = tr("經過代理「{name}」時，等太久沒有回應" if isinstance(exc, requests.Timeout) or "timed out" in text else
+                  "經過代理「{name}」時，連線出錯", name=p.name)
+        if isinstance(exc, requests.RequestException):
+            try:
+                return type(exc)(said, response=exc.response, request=exc.request)
+            except TypeError:
+                pass
+        return requests.ConnectionError(said)
+
     def heard(self, resp: requests.Response) -> None:
         """http:// 的網址沒有隧道，代理說帳密不對時會像網頁一樣回來，要在這裡認出來。"""
         if resp.status_code == 407:

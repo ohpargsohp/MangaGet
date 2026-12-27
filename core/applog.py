@@ -13,12 +13,23 @@ import logging
 import sys
 import threading
 import traceback
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from . import VERSION
 
 _logger: logging.Logger | None = None
+
+
+def stamp(at: float | None = None) -> str:
+    """日誌的時間，帶時區：2026-12-27 13:55:47+08:00。前 19 個字跟以前一樣，健檢靠它認時間（core/health.py）。"""
+    return (datetime.now() if at is None else datetime.fromtimestamp(at)).astimezone().isoformat(" ", "seconds")
+
+
+class _Lines(logging.Formatter):
+    def formatTime(self, record, datefmt=None) -> str:  # noqa: N802
+        return stamp(record.created)
 
 
 def init_logging(base_dir: Path) -> logging.Logger:
@@ -40,9 +51,7 @@ def init_logging(base_dir: Path) -> logging.Logger:
         # 不要再逼硬碟馬上寫入（fsync）：只有整台電腦斷電才有差，卻讓每一行都要等硬碟。
     except Exception:  # noqa: BLE001
         handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(logging.Formatter(
-        "%(asctime)s [%(levelname)s] %(threadName)s: %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S"))
+    handler.setFormatter(_Lines("%(asctime)s [%(levelname)s] %(threadName)s: %(message)s"))
     logger.addHandler(handler)
 
     # 主執行緒未捕捉例外
@@ -86,14 +95,13 @@ def _enable_crash_dump(base_dir: Path, logger: logging.Logger) -> None:
     global _crash_file
     import faulthandler
     import os
-    import time
     crash_path = base_dir / "mangaget_crash.log"
     try:
         # 超過 1MB 就清掉重來，避免無限膨脹
         if crash_path.exists() and crash_path.stat().st_size > 1_000_000:
             crash_path.unlink()
         _crash_file = open(crash_path, "a", encoding="utf-8")
-        _crash_file.write(f"\n=== 啟動 {time.strftime('%Y-%m-%d %H:%M:%S')} pid={os.getpid()} ===\n")
+        _crash_file.write(f"\n=== 啟動 {stamp()} pid={os.getpid()} ===\n")
         _crash_file.flush()
         faulthandler.enable(file=_crash_file, all_threads=True)
     except Exception as exc:  # noqa: BLE001

@@ -5,6 +5,7 @@ import re
 import shlex
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 from unittest import mock
 
@@ -106,6 +107,15 @@ class AiDocsTest(unittest.TestCase):
                 self.assertTrue(to.is_file(), f"{name}：{path}")
                 if at:
                     self.assertIn(at, anchors(to.read_text(encoding="utf-8")), f"{name}#{at}")
+            cis = text[text.index("CIS MCP Server Benchmark\n"):text.index("CoSAI MCP Security\n")]
+            rows = re.findall(r"(?m)^\| (\d+\.[\d.]+) \| [12] \| \**([^|*]+?)\** \|", cis)
+            none = re.findall(r"\d+\.\d+(?:\.\d+)?", " ".join(re.findall(r"(?m)^\| (\d[\d.、, ]*) \| [^|]+ \|$", cis)))
+            self.assertEqual(len({i for i, _s in rows} | set(none)), 55, "CIS 有 55 條，不能漏")
+            told = re.findall(r"(?m)^\| ([^|\d]+) \| (\d+) \|$", cis)
+            self.assertEqual(told[-1][1], str(len(none)))
+            self.assertEqual({k: int(n) for k, n in told[:-1]}, Counter(state for _i, state in rows), "數字要跟下面的表一樣")
+            for g in re.findall(r"[A-I]\d", cis):
+                self.assertIn(g, [x.id for x in guard_check.GUARDS])
             for module in re.search(r"(?m)^python -m tests (.+)$", text)[1].split():
                 self.assertTrue((ROOT / "tests" / f"{module}.py").is_file(), module)
             self.assertIn(f"{len(ai_tools.TOOLS)} ", text, "工具數改了")

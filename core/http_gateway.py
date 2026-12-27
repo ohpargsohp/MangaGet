@@ -393,7 +393,7 @@ class HttpGateway:
                 raise
             except Exception as exc:  # noqa: BLE001 — 重試層需捕捉所有網路例外
                 trouble = route.blame(exc)
-                last_exc = exc = trouble or exc
+                last_exc = exc = trouble or route.safe(exc)
                 # 後面還有排別的代理的：查清楚是不是它壞了，換過去就馬上再試。看不出是誰的問題的，最後一次才查
                 lost = isinstance(exc, (requests.ConnectionError, requests.Timeout))
                 if (trouble or lost and attempt == policy.max_retry) and moved < 2 and route.settle(self.cancel):

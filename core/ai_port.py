@@ -15,21 +15,25 @@ import re
 import secrets
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 
+import requests
 from PySide6.QtCore import QObject, Qt, Signal
 
-from .ai_args import given, wrong
+from .ai_args import given, plain, wrong
 from .ai_tools import REMIND, REMIND_KEY, SITE_WORDS
+from .http_gateway import SiteBusy
 from .i18n import tr
-from .mcp import PORT_FILE
+from .mcp import BIGGEST, PORT_FILE
+from .proxy import ProxyTrouble
 
-BIGGEST = 1 << 20           # 一句話最多多長
 UI_WAIT = 20.0              # 等主執行緒最多幾秒
+FOR_AI = (requests.RequestException, ProxyTrouble, SiteBusy)       # 工具出了意外時，原文可以告訴 AI 的
 KNOCK = 600.0               # 通關碼不對的，幾秒內合成一筆，不然一直敲會洗掉日誌
 
 
@@ -89,6 +93,7 @@ class AiPort(QObject):
         self.told: Callable[[str, str, str, dict], dict] | None = None      # 使用者在 AI 程式裡回答了，見 AiDesk.told
         self._local = threading.local()                     # 這條執行緒在做哪一件（Call）
         self.current: Call | None = None                   # ui() 裡正在做的那一件，見 AiDesk.context
+        self._known: set[tuple] = set()                     # 記過「接上了」的：哪次連線、哪個程式、哪一版 MCP
         self._knocks, self._knocked = 0, -KNOCK             # 還沒寫進日誌的有幾次、上次寫是什麼時候
         self._asked.connect(lambda job: job(), Qt.QueuedConnection)
 
@@ -160,6 +165,7 @@ class AiPort(QObject):
             self.log(tr("AI（{who}）：沒有「{what}」這個工具，沒做", who=nice_name(ask.get("who")), what=" ".join(str(name).split())[:60]) + tag(ref))
             return {"error": f"This version of MangaGet cannot do {name}. Restart the AI app after updating MangaGet."}
         who = nice_name(ask.get("who"))
+        self._hello(ref.partition("-")[0], plain(ask.get("app"), 80), plain(ask.get("spec"), 20))
         self.log(tr("AI（{who}）：{what}", who=who, what=name) + tag(ref))
         args = given(args) if isinstance(args, dict) else {}
         call = Call(name, args, chat=ask.get("chat") is True, ref=ref)
@@ -169,6 +175,14 @@ class AiPort(QObject):
         if name in SITE_WORDS and isinstance(result := got.get("result"), dict) and result.get("status") != "waiting_for_user":
             got["result"] = {REMIND_KEY: REMIND, **result}          # 放最前面，後面被截掉也看得到
         return got
+
+    def _hello(self, mark: str, app: str, spec: str) -> None:
+        """每次連線記一行：哪個 AI 程式、哪一版、講哪一版 MCP。後面的請求用編號的前四個字對得回來。"""
+        if spec and (mark, app, spec) not in self._known:
+            if len(self._known) > 500:
+                self._known.clear()
+            self._known.add((mark, app, spec))
+            self.log(tr("AI 接上了：{app}，MCP {spec}", app=app or "?", spec=spec) + tag(mark))
 
     def _use(self, name: str, args: dict, who: str) -> object:
         """參數不對的，工具連叫都不會叫到。"""
@@ -188,8 +202,11 @@ class AiPort(QObject):
                 self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=" ".join(str(exc).split())[:300]) + tag(call.ref))
             return {"error": str(exc)}
         except Exception as exc:  # noqa: BLE001  網站連不上之類的
-            self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=type(exc).__name__) + tag(call.ref))         # 原文可能有代理的位址
-            return {"error": f"{type(exc).__name__}: {exc}"[:500]}
+            at = traceback.extract_tb(exc.__traceback__)[-1]
+            self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=f"{type(exc).__name__} ({Path(at.filename).name}:{at.lineno})") + tag(call.ref))
+            if isinstance(exc, FOR_AI):             # 這幾種的原文不會有代理的位址，見 Route.safe；告訴 AI，它才知道是網站的問題
+                return {"error": f"{type(exc).__name__}: {exc}"[:500]}
+            return {"error": f"Something went wrong in MangaGet ({type(exc).__name__}). The details are in mangaget.log."}
         finally:
             self._local.call = None
             with self._count:

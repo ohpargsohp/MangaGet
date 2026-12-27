@@ -12,6 +12,7 @@ import tomllib
 import unittest
 from unittest import mock
 
+import requests
 from PySide6.QtWidgets import QLabel
 
 from tests.helper import JPG, ROOT, Case, qt_app
@@ -180,11 +181,53 @@ class TalkTest(Case):
                               ({"id": 1, "method": "tools/call", "params": {"name": "get_status", "arguments": [1]}}, -32602)):
             self.assertEqual(self.say(message)["error"]["code"], code, message)
         self.assertIsNone(self.say({"jsonrpc": "2.0", "id": 9, "result": {}}), "對方的回答不用回")
-        for args, words in (({"text": "壞"}, "no good"), ({"text": "當"}, "boom")):
+        for args, words in (({"text": "壞"}, "no good"), ({"text": "當"}, "(RuntimeError)")):
             r = self.say({"id": 1, "method": "tools/call", "params": {"name": "list_shelf", "arguments": args}})["result"]
             self.assertTrue(r["isError"] and words in r["content"][0]["text"])
+        self.assertEqual(self.say({"id": 1, "method": "tools/call", "params": {}})["error"]["code"], mcp.BAD_PARAMS)
         self.assertIn("Unknown tool", self.say(
             {"id": 1, "method": "tools/call", "params": {"name": "delete_all"}})["result"]["content"][0]["text"])
+
+    def test_same_id_twice(self):
+        """前一個還沒回答，又用一樣的編號來：不做，不然兩個回答分不出是誰的。回答過的可以再用。"""
+        go, asked = threading.Event(), []
+
+        class Slow:
+            def ask(self, name, args, who, chat=False, rid=None):
+                asked.append(rid)
+                go.wait(5)
+                return {"result": len(asked)}
+        out = io.BytesIO()
+        server = mcp.Server(self.dir, out, Slow())
+
+        def call(rid, method="tools/call"):
+            return server.line(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": {"name": "get_status"}}).encode())
+        first, text = call(1), call("1")
+        self.assertIsNone(call(1))
+        self.assertIsNone(call(1, "tools/list"))
+        said = [json.loads(x) for x in out.getvalue().splitlines()]
+        self.assertEqual([(x["id"], x["error"]["code"]) for x in said], [(None, mcp.BAD_REQUEST)] * 2)
+        go.set()
+        for t in (first, text):
+            t.join(5)
+        self.assertEqual((sorted(map(str, asked)), server._busy), (["1", "1"], set()))
+        call(1).join(5)
+        self.assertEqual(json.loads(out.getvalue().splitlines()[-1])["id"], 1, "回答過的可以再用")
+
+    def test_too_long(self):
+        """太長的一行不收進記憶體，而且後面的照常回答。"""
+        ping = b'{"jsonrpc":"2.0","id":%d,"method":"ping"}'
+        fits = ping % 2 + b" " * (mcp.LINE - len(ping % 2)) + b"\n"
+        got = list(mcp.lines(io.BytesIO(ping % 1 + b"\n" + b"x" * (mcp.LINE + 1) + b"\n" + fits + b"y" * (mcp.LINE * 3) + b"\n" + ping % 3)))
+        self.assertEqual([x and json.loads(x)["id"] for x in got], [1, None, 2, None, 3])
+        self.assertEqual(list(mcp.lines(io.BytesIO(b"x" * (mcp.LINE * 2)))), [None], "說到一半就斷了")
+        self.assertLess(len(json.dumps("中" * (mcp.LINE // 3))), mcp.BIGGEST, "最長的一行，轉過去要收得下")
+        self.assertLess(len(json.dumps("é" * (mcp.LINE // 2))), mcp.BIGGEST)
+        p = subprocess.run([sys.executable, "-c", "from pathlib import Path; from core import mcp; mcp.run(Path('.'))"], cwd=ROOT,
+                           input=b"z" * (mcp.LINE + 9) + b"\n" + ping % 7 + b"\n", capture_output=True, timeout=30)
+        said = [json.loads(x) for x in p.stdout.splitlines()]
+        self.assertEqual((said[0]["error"]["code"], said[1]), (mcp.BAD_REQUEST, {"jsonrpc": "2.0", "id": 7, "result": {}}), p.stderr)
+        self.assertIn("too large", said[0]["error"]["message"])
 
     def test_not_allowed(self):
         """開關沒打開就不要把視窗叫出來；檔案不在、內容壞掉都算沒打開。"""
@@ -1029,9 +1072,11 @@ class GuardTest(ToolTest):
         self.ask(w, "get_manga", id="沒有這部")
         w.ai._answer({"tool": "run\ncommand", "who": "x"})
         with mock.patch.dict(w.ai.tools, {"get_status": mock.Mock(side_effect=OSError("http://me:secret@10.0.0.1"))}):
-            self.ask(w, "get_status")
+            self.assertEqual(self.ask(w, "get_status"), {"error": "Something went wrong in MangaGet (OSError). The details are in mangaget.log."})
+        with mock.patch.dict(w.ai.tools, {"get_status": mock.Mock(side_effect=requests.HTTPError("HTTP 404"))}):
+            self.assertEqual(self.ask(w, "get_status"), {"error": "HTTPError: HTTP 404"}, "網站的問題要讓 AI 知道")
         log = "\n".join(said)
-        for word in ("AI 的 delete_files 沒做：The user has turned this off", "AI 的 get_manga 沒做：", "「run command」這個工具", "AI 的 get_status 沒做：OSError"):
+        for word in ("AI 的 delete_files 沒做：The user has turned this off", "AI 的 get_manga 沒做：", "「run command」這個工具", "AI 的 get_status 沒做：OSError (mock.py:"):
             self.assertIn(word, log)
         self.assertNotIn("secret", log)
         self.assertEqual(log.count("delete_files 沒做"), 1)
@@ -1091,6 +1136,28 @@ class GuardTest(ToolTest):
             out.truncate()
             self.assertIsNone(server.line(json.dumps({"jsonrpc": "2.0", "id": bad, "method": "tools/list"}).encode()))
             self.assertEqual(json.loads(out.getvalue())["error"]["code"], mcp.BAD_REQUEST, bad)
+
+    def test_log_says_which_app(self):
+        """哪個 AI 程式、哪一版、講哪一版 MCP：每次連線記一行，換了才再記。"""
+        w, said = self.on(), []
+        w.ai.log = said.append
+
+        def talk(messages):
+            out, box = io.BytesIO(), []
+            server = mcp.Server(self.dir, out)
+            for m in messages:
+                if t := server.line(json.dumps({"jsonrpc": "2.0", **m}).encode()):
+                    threading.Thread(target=lambda t=t: (t.join(), box.append(1)), daemon=True).start()
+                    self.pump(lambda: box)
+                    box.clear()
+            return server.window._mark
+        call = {"method": "tools/call", "params": {"name": "get_status"}}
+        a = talk([{"id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "claude-ai", "version": "1.2\n3"}}},
+                  {"id": 1, **call}, {"id": 2, **call}])
+        b = talk([{"id": 1, "method": "tools/call", "params": {"name": "get_status", **NEW}}])
+        self.ask(w, "get_status")
+        self.assertEqual([x for x in said if "接上了" in x],
+                         [f"AI 接上了：claude-ai 1.2 3，MCP 2025-06-18 #{a}", f"AI 接上了：new-app 1，MCP 2026-07-28 #{b}"])
 
     def test_page_shows_which_ones(self):
         w = self.on()

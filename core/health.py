@@ -272,7 +272,7 @@ def _schedule(f: Facts) -> list[Finding]:
 
 
 # ---------- 日誌 ----------
-_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \[(?:ERROR|CRITICAL)\] [^:]*: (.*)$")
+_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:[+-]\d\d:\d\d)? \[(?:ERROR|CRITICAL)\] [^:]*: (.*)$")
 
 
 def _errors(f: Facts) -> list[Finding]:

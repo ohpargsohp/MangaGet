@@ -4,7 +4,7 @@
 
 MangaGet lets AI apps search, download, and manage your manga through MCP. This page lists what keeps them in check, what doesn't, and how to verify both on your own computer.
 
-> **This is a self-check, not a certificate.** It was written by the project itself for v54 (2026-12-27). No outside party has reviewed MangaGet.
+> **This is a self-check, not a certificate.** It was written by the project itself for v55 (2026-12-27). No outside party has reviewed MangaGet.
 
 ## In Short
 
@@ -91,12 +91,14 @@ Code: `core/trash.py`, `engine/ai_manage.py`
 
 ### Secrets and Updates
 
-Code: `engine/ai_manage.py`, `core/updater.py`
+Code: `engine/ai_manage.py`, `core/updater.py`, `core/http_gateway.py`, `core/ai_port.py`
 
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
 | G1 | AI reads your proxy address or password | It sees only whether a site uses a proxy | `test_ai_only_sees_whether` |
 | G2 | A damaged or swapped download is installed as an update | Not installed unless its SHA-256 matches the one on GitHub | `test_nothing_is_left_when_it_fails` |
+| G3 | A broken proxy's address shows up in an error message | Replaced with a sentence without the address before it is logged or given to AI | `test_errors_never_show_the_address` |
+| G4 | Something fails inside MangaGet, and the raw error goes to AI | AI is told only what kind of error it was | `test_what_was_not_done_is_logged_too` |
 
 ### What Happened
 
@@ -113,6 +115,7 @@ There are two records. The **AI** page keeps the last 300 actions, and you can c
 | H3 | Refused requests leave no trace | Writes them to `mangaget.log` with the reason | `test_what_was_not_done_is_logged_too` |
 | H4 | A program keeps trying to get in unnoticed | Writes wrong tokens to `mangaget.log`, with repeats combined | `test_door` |
 | H5 | You can't match an entry to the AI's request | Every request has a number in both records, such as `#a3f9-12`. The last part comes from the AI app | `test_every_request_has_a_number` |
+| H6 | You can't tell which AI app, or which version, connected | Each connection adds a line to `mangaget.log` with the app's name and version and the MCP version. The name is what the app calls itself | `test_log_says_which_app` |
 
 Passwords, proxy addresses, and the token never go into either record.
 
@@ -120,12 +123,14 @@ Passwords, proxy addresses, and the token never go into either record.
 
 MangaGet used to ignore arguments a tool doesn't have. In a real trial, a request to delete chapter 3 turned into a question about deleting the whole manga.
 
-Code: `core/ai_args.py`, `core/ai_port.py`
+Code: `core/ai_args.py`, `core/ai_port.py`, `core/mcp.py`
 
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
 | I1 | AI asks for one chapter, or a trial run, and the whole manga is deleted | Does nothing if it doesn't know an argument, and tells the AI what is wrong | `test_unknown_arguments_are_refused` |
 | I2 | A mistyped or empty list of manga turns into the whole shelf | Does nothing if a name, value, or list is wrong or empty | `test_wrong_arguments_never_mean_everything` |
+| I3 | One huge message uses up the memory | Refused above 256 KB, without reading it all in | `test_too_long` |
+| I4 | Two requests share a number, so answers get mixed up | The same number is refused until the first request is answered | `test_same_id_twice` |
 
 ## What It Can't Stop
 
@@ -186,13 +191,13 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v54 on Windows 10 with Python 3.14.3, 2026-12-27:
+v55 on Windows 10 with Python 3.14.3, 2026-12-27:
 
 | Check | Result |
 | :--- | :--- |
 | Tests | 47 groups, all passed |
-| Safeguards removed | 32 removed, 32 caught |
-| Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux). It did catch a poisoned tool added as a control |
+| Safeguards removed | 37 removed, 37 caught |
+| Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v54; the descriptions haven't changed since). It did catch a poisoned tool added as a control |
 
 ## Compared With the OWASP MCP Top 10
 
@@ -200,35 +205,70 @@ The [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/) lists common r
 
 | Risk | Status | Why |
 | :--- | :--- | :--- |
-| MCP01 Token mismanagement and secret exposure | Partly | A new token each time, and passwords are never shown (A3, G1). Programs under your account can read the token. On Linux and Mac, proxy passwords are saved as plain text |
+| MCP01 Token mismanagement and secret exposure | Partly | A new token each time, and passwords are never shown (A3, G1, G3). Programs under your account can read the token. On Linux and Mac, proxy passwords are saved as plain text |
 | MCP02 Privilege escalation via scope creep | Addressed | Permissions are per kind of action, and only you can loosen them (B1–B5) |
 | MCP03 Tool poisoning | Partly | The tools are built in and never loaded from the internet. MangaGet has no say over other MCP servers your AI uses |
 | MCP04 Supply chain attacks and dependency tampering | Partly | Fixed package versions and checked updates (G2). No paid signature or signed proof of origin |
 | MCP05 Command injection and execution | Addressed | No tool runs commands, AI can't add plugins, and wrong arguments are refused (F2–F4, I1–I2) |
 | MCP06 Prompt injection via contextual payloads | Partly | Cleaned text, a note to the AI, and your approval (E1–E3). It can't be ruled out |
 | MCP07 Insufficient authentication and authorization | Partly | A token and permissions (A1–B5), but they aren't separate for each AI app |
-| MCP08 Lack of audit and telemetry | Partly | Actions, approvals, refusals, and failures are logged (H1–H5). The log stays on your computer and isn't tamper-proof |
+| MCP08 Lack of audit and telemetry | Partly | Actions, approvals, refusals, and failures are logged (H1–H6). The log stays on your computer and isn't tamper-proof |
 | MCP09 Shadow MCP servers | Doesn't apply | About unapproved servers in an organization. MangaGet runs on your computer and starts off (A1) |
 | MCP10 Context injection and over-sharing | Partly | No passwords are shared (G1), but titles and folder paths go to the AI you use |
 
 ## Compared With the CIS MCP Server Benchmark
 
-The [CIS MCP Server Benchmark](https://www.cisecurity.org/benchmark/ai-benchmarks) is a configuration baseline for MCP servers, with 55 recommendations in 10 sections. CIS released it in September 2026.
+The [CIS MCP Server Benchmark](https://www.cisecurity.org/benchmark/ai-benchmarks) is a configuration baseline for MCP from CIS. This goes through all 55 recommendations in the official version 1.0.1 (November 2026).
 
-This is **the project's own comparison** by section. It isn't a full audit, and MangaGet has no CIS certification. The numbers follow a public list of version 1.0.0, not a reading of the full official text. The CIS site now offers 1.0.1, where numbers may differ.
+**This is the project's own comparison. It isn't a CIS certification, and CIS hasn't reviewed it.** The explanations are in our own words. For the full text, download it from CIS.
 
-| Section | Status | Why |
-| :--- | :--- | :--- |
-| 1 Governance and versioning | Partly | Accepts only MCP versions it knows, and the tool list is fixed in the app. The version in use isn't logged (1.1) |
-| 2 Transport | Partly | AI apps connect over stdio (2.1), and requests from web pages are refused (2.5, A4). The link inside your computer is plain HTTP on `127.0.0.1` only (2.2) |
-| 3 Authentication and authorization | Partly | Each kind of action has its own permission (3.2.1). The token is in a file, not in Windows Credential Manager (3.1.1). The OAuth items are for remote servers and don't apply |
-| 4 The AI app's side | Partly | Risky actions need your approval (4.1.5), and answers given in an AI app need a one-time key (4.1.3, D1–D3). The rest depends on your AI app |
-| 5 Server configuration | Partly | Arguments are checked against the tool list (5.1.1, I1–I2), logs stay out of the MCP output (5.3.1), and system folders and network paths are refused (5.4.1, F1–F3). Repeated requests have no special key (5.6.1), but chapters you have aren't downloaded again |
-| 6 Data protection | Partly | Passwords are never shown to AI (6.2, G1). Titles and folder paths go to the AI you use (6.1) |
-| 7 Audit | Partly | What was done, who allowed it, and which request are logged (7.1.1, 7.1.2, H1–H5). The log isn't tamper-proof |
-| 8 Supply chain | Doesn't apply | About other companies' MCP servers that you connect. For MangaGet's own updates, see G2 |
-| 9 Isolation | **Not done** | Not isolated by the operating system (9.2, 9.3). See [What It Can't Stop](#what-it-cant-stop) |
-| 10 Resource limits | Partly | A request can be 1 MB at most, and hourly amounts are limited (10.2, C1, C2). They aren't counted per AI app |
+| Result | Items |
+| :--- | :--- |
+| Met | 8 |
+| Partly | 13 |
+| Not done | 5 |
+| Doesn't apply | 29 |
+
+Levels are set by CIS: 1 is the basics, and 2 is for stricter environments.
+
+| Item | Level | Status | Why |
+| :--- | :--- | :--- | :--- |
+| 1.1 | 1 | Partly | Accepts only MCP versions it knows and logs the version of each connection (H6). For older AI apps, it still accepts versions older than recommended |
+| 1.2 | 1 | Met | Offers tools and nothing else. The list is fixed in the app, under version control, and covered by tests |
+| 1.4 | 1 | Partly | Logs the name and version of the AI app (H6), but has no approved list to check them against. The name never decides what is allowed |
+| 2.1 | 1 | Met | AI apps connect over stdio |
+| 3.1.1 | 1 | Partly | The token changes each time (A3), but it is in an ordinary file, not in the operating system's store |
+| 3.2.1 | 2 | Partly | Permissions are checked on MangaGet's side (B1–B5), and every action is logged. Look, Download, and a few others start as Allow, and all AI apps share the same permissions |
+| 3.2.3 | 1 | Met | Uses only its own permissions, never labels on a tool such as read-only |
+| 4.1.3 | 1 | Met | For MangaGet's part: it asks only for a tick, never a password. It doesn't keep asking (C3), and logs who answered (H1). The AI app shows the question |
+| 4.1.5 | 2 | Partly | Risky actions ask you by default (B3), and small batches add up (C1, C2). If you set one to Allow, it no longer asks |
+| 4.2.1 | 1 | **Not done** | The operating system doesn't limit which files it can reach |
+| 5.1.1 | 1 | Met | Checks arguments against the tool list, does nothing if they are wrong, and tells the AI why (I1, I2) |
+| 5.2.2 | 1 | Partly | The key for an approval is random and works once (D2, D3). Request numbers are sequential, though, and another AI app can look up a result |
+| 5.3.1 | 1 | Met | Standard output carries only MCP. Logs go to a file |
+| 5.4.1 | 1 | Partly | System folders, network paths, and MangaGet's own folders are refused, and links are followed to the real place first (F1–F3). It blocks forbidden places instead of allowing only a few |
+| 5.6.1 | 2 | **Not done** | No special key against repeats. Chapters you have aren't downloaded again, but that doesn't cover every action |
+| 6.1 | 1 | Partly | Passwords and proxy addresses aren't given to AI (G1, G3, G4), and lists are limited in length. Titles and folder paths are given |
+| 6.2 | 1 | Partly | On Windows, proxy passwords are encrypted, but they are in the settings file, which this item doesn't allow even when encrypted. On Linux and Mac, they aren't encrypted |
+| 6.3 | 1 | Partly | With a proxy set, traffic always goes through it, even if it breaks. There is no limit on which addresses can be reached |
+| 7.1.1 | 1 | Partly | Logs what was done, who allowed it, which AI app, and which request (H1–H6). The log stays on your computer and isn't tamper-proof |
+| 7.1.2 | 1 | Met | Refuses a number that is empty, of the wrong type, or still in use (I4), and logs the number (H5) |
+| 7.1.3 | 1 | Partly | Times in the log include the time zone. They come from the computer's clock, so setting it back makes them go back. The log isn't JSON either |
+| 7.2.2 | 2 | **Not done** | Doesn't watch for unusual cancel and progress messages |
+| 9.2 | 1 | **Not done** | Not isolated by the operating system |
+| 9.3 | 2 | **Not done** | Runs under your account without a sandbox |
+| 10.1 | 1 | Met | Marks the tool list as private and not to be cached |
+| 10.2 | 1 | Partly | One message can be 256 KB at most (I3), and hourly amounts are limited (C1, C2). They aren't counted per AI app, and answers have no overall size limit |
+
+The 29 that don't apply:
+
+| Items | Why |
+| :--- | :--- |
+| 2.2, 2.3, 2.4, 2.5, 5.2.3, 9.1 | For servers reached over HTTP. The link inside your computer has its own check for web pages (A4) |
+| 3.1.2, 3.2.2, 3.3.1, 3.3.2, 3.3.3, 3.3.4, 3.3.5, 7.2.1 | For remote sign-in (OAuth) and services with shared accounts |
+| 1.3, 4.1.1, 4.1.2, 4.2.2, 4.2.3 | Up to the AI app |
+| 4.1.4, 4.3.1, 4.3.2, 5.1.2, 5.1.3, 5.2.1, 5.5.1 | About features MangaGet doesn't use |
+| 8.1, 8.2, 8.3 | About MCP servers from others that you connect. For MangaGet's own updates, see G2 |
 
 ## Compared With CoSAI MCP Security
 
@@ -242,7 +282,7 @@ This is **the project's own comparison** by section. It isn't a full audit, and 
 | Check arguments and refuse undeclared ones | Addressed | I1, I2 |
 | Confirm actions that delete or change things | Partly | Risky ones ask you by default (B1, B3). Others, such as downloading and editing the shelf, start as Allow, and you can change that |
 | Treat tool results as untrusted | Partly | E1–E3. It can't be ruled out |
-| Log the tool, target, result, and request number | Addressed | H1–H5 |
+| Log the tool, target, result, and request number | Addressed | H1–H6 |
 | Keep secrets in the operating system's store | Partly | Proxy passwords are encrypted on Windows. The token is an ordinary file. On Linux and Mac, nothing is encrypted |
 | Isolate with a sandbox or container | **Not done** | See [What It Can't Stop](#what-it-cant-stop) |
 
