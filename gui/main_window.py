@@ -89,6 +89,7 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
         # 語言要最先決定，後面載入站台時的日誌才會是對的語言
         self._open_settings(base_dir)
         lang.use(self._settings.get("language") or self._first_language())
+        self._settings["language"] = language()     # 下次存設定時一起記下來：指令版和無頭版沒有畫面，不會自己看系統語言
         lang.bind(self, "setWindowTitle", "MangaGet — 漫畫下載器")
         self._setup_cbz_page()
         self._open_engine()                         # 書架、下載、CBZ、AI：做事的都在 engine/
@@ -170,7 +171,7 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
         self.new_version_btn = button("", self._on_version_clicked, name="soft", tip="下載、換成新版，再重新打開")
         v.addWidget(self.new_version_btn)
         v.addSpacing(4)
-        # 兩種語言都用自己的寫法，看不懂目前語言的人也找得到
+        # 每種語言都用自己的寫法，看不懂目前語言的人也找得到
         langs = choices(LANGUAGES.items(), language(), self._set_language, name="sideTray")
         self.lang_buttons = langs.buttons
         v.addWidget(langs)
@@ -1076,14 +1077,16 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
 
     # ---------- 語言 ----------
     def _first_language(self) -> str:
-        """還沒選過語言時：全新安裝看系統語言；從舊版升級的維持中文，不要突然變掉。"""
+        """還沒選過語言時：全新安裝看系統語言；從舊版升級的維持中文，不要突然變掉。簡體的 Windows 就換成簡體。"""
         used = self._settings or (self.base_dir / "history.json").exists() or (self.base_dir / "bookmarks.json").exists()
-        return "zh" if used else lang.system_language()
+        here = lang.system_language()
+        return "zh" if used and here == "en" else here
 
     def _set_language(self, code: str) -> None:
         self._settings["language"] = code
         self._save_settings()
         lang.use(code)
+        self._apply_theme()                         # 簡體和繁體用的字體不一樣
         lang.retranslate(self)
         # 由資料組出來的文字沒有記在元件上，重新算一次
         for page in range(self.pages.count()):

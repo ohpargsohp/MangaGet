@@ -1,7 +1,7 @@
 """
 i18n.py — 介面語言
 
-程式裡一律寫中文原文，要顯示前經過 tr()；英文對照表在 lang_en.py。
+程式裡一律寫繁體中文原文，要顯示前經過 tr()；對照表在 lang_en.py（英文）和 lang_cn.py（簡體）。
 
   tr("已選 {n} 話", n=3)   →  已選 3 話  ／  3 chapters selected
 
@@ -12,12 +12,13 @@ i18n.py — 介面語言
 
 from __future__ import annotations
 
+from .lang_cn import SIMPLIFIED
 from .lang_en import ENGLISH
 
-LANGUAGES = {"zh": "中文", "en": "English"}
+LANGUAGES = {"zh": "繁體", "cn": "简体", "en": "English"}        # "zh" 是繁體：v48 以前只有一種中文，存檔裡都是這樣寫
 # 中文一樣、英文不一樣的，在原文後面加註（例如「開啟（開關）」），在這裡把加註拿掉；目前沒有用到
 _CHINESE: dict = {}
-_TABLES: dict[str, dict] = {"zh": _CHINESE, "en": ENGLISH}
+_TABLES: dict[str, dict] = {"zh": _CHINESE, "cn": SIMPLIFIED, "en": ENGLISH}
 _current = "zh"
 
 

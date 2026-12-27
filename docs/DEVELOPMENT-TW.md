@@ -84,7 +84,7 @@ Linux 上沒有螢幕的話，前面加 `QT_QPA_PLATFORM=offscreen`。不需要�
 | `tests/test_sources.py` | 兩個網站時怎麼選、同時抓、重掃來源、排隊中的跟著換、改名升級 |
 | `tests/test_planner.py` | 分流、估時間、各抓各的、總共幾部 |
 | `tests/test_sites.py` | Mangabz、拷貝漫畫、漫畫櫃、GoDa、漫畫1234、每頁間隔、漫畫說明 |
-| `tests/test_i18n.py` | 中英文介面：有沒有漏翻、切換後對不對、最小視窗放不放得下 |
+| `tests/test_i18n.py` | 三種語言的介面：有沒有漏翻、簡體有沒有混進繁體字和台灣用詞、切換後對不對、最小視窗放不放得下 |
 | `tests/test_docs.py` | 給 AI 看的 `AGENTS.md`、`llms.txt`，裡面提到的檔案、指令、連結是不是真的 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
 
@@ -235,6 +235,7 @@ v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不
 | 檔案 | 負責什麼 |
 |------|----------|
 | `core/lang_en.py` | 中文原文 → 英文的對照表 |
+| `core/lang_cn.py` | 中文原文 → 簡體的對照表。用詞照對岸的習慣，不是把字轉成簡體就好 |
 | `core/i18n.py` | `tr()`：把原文換成目前的語言 |
 | `gui/lang.py` | 讓畫面元件跟著語言走，切換時不必重開 |
 
@@ -245,6 +246,8 @@ v17 的 `count_images(gw, cfg, chapter_url)` 仍然支援，但有 `have` 就不
 - **任務說明**：用 `task.say("…", n=3)`，存的是原文，換語言或重開後都能重新翻譯。
 - **漫畫名、話名絕對不要翻譯**，它們會變成資料夾名稱。
 - 只寫進 `mangaget.log` 的診斷（`log.info(...)`）維持中文；「任務結束」後面的總結例外，有翻譯。
+
+**簡體**（v49 起，語言代號 `cn`；`zh` 是繁體，v48 以前的存檔都這樣寫）：新加一句時，英文和簡體都要補。簡體照對岸的說法寫，例如「抓」寫「下载」、「外掛」寫「插件」、「按」寫「点」、「」換成 “”；叫使用者去按的按鈕，要跟簡體畫面上的字一樣，測試會比對。字體在 `gui/theme.py` 的 `_FONTS`。
 
 漏翻時 `tests/test_i18n.py` 會列出檔名和行號。plugin 可以 `from core.i18n import tr`；沒有對照的文字會原樣顯示，不會出錯。
 v28 起改內建的 plugin 或網站設定，直接改就好，不用再把舊檔的 SHA-256 加進 `main.py` 的 `_OLD_BUILTIN`。那張表已經列好 v27 以前的每一版，只給從舊版升級的人用。

@@ -50,7 +50,7 @@ CHAT_END = 600.0                # 那個問題最多留幾秒
 BAD_JSON, BAD_REQUEST, NO_METHOD, BAD_PARAMS, BAD_VERSION = -32700, -32600, -32601, -32602, -32022
 
 OFF = ("The user has not allowed AI and commands to use MangaGet. Ask them to open MangaGet, go to the AI page, and turn on "
-       "\"讓 AI 使用 MangaGet\" (\"Let AI use MangaGet\"). Do not try to change the setting yourself.")
+       "\"讓 AI 使用 MangaGet\" (\"让 AI 使用 MangaGet\" or \"Let AI use MangaGet\"). Do not try to change the setting yourself.")
 OUTSIDE = ("The AI switch was turned on from outside MangaGet, so it does not count until the user confirms it. Ask them to open MangaGet "
            "and answer the question there. Do not try to change any MangaGet files yourself.")
 SILENT = ("MangaGet did not answer. It may be showing a message that is waiting for the user, or be an older version. "

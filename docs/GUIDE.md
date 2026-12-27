@@ -320,7 +320,7 @@ It keeps the last 300 things the AI did, and separately the last 100 things it l
 - **If you want to know your version**: Look at the bottom of the sidebar, or **Version** in **Settings**.
 - **To see how last night went**: For each manga, `mangaget.log` gets one line when it ends (任務結束), such as "7 chapters downloaded, 283 already there, 94 s in total, 5.1 s per chapter on average, 3 retries, site paused for 30 s". Things that didn't happen are left out.
 - **If you report a problem**: Attach both `mangaget.log` and `mangaget_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
-- **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
+- **If the app is in the wrong language**: Click **繁體** (Traditional Chinese), **简体** (Simplified Chinese), or **English** at the bottom of the sidebar. The first time, MangaGet follows your Windows language. Chapter and site names always stay as the site writes them, so they keep matching your folders.
 - **If a task says it's offline**: It's your connection, not the site. Leave it alone and it carries on from the same chapter when you're back online.
 - **If a task says the proxy isn't responding**: Check that the proxy software is running. The task goes on by itself once it's back. If you can't wait, choose another proxy or no proxy on the **Sites** page.
 - **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Get missing pages** on that row later and it continues with what is left.

@@ -32,7 +32,15 @@ def retranslate(root: QWidget) -> None:
 
 def system_language() -> str:
     # 看顯示語言，不看地區：英文版 Windows 設在台灣，介面仍是英文
-    return "zh" if QLocale.system().uiLanguages()[0].lower().startswith("zh") else "en"
+    return pick(QLocale.system().uiLanguages()[0])
+
+
+def pick(tag: str) -> str:
+    """zh-Hant-TW、zh-HK → 繁體；zh-Hans-CN、zh-SG、只寫 zh → 簡體；其他 → 英文。"""
+    parts = tag.lower().replace("_", "-").split("-")
+    if parts[0] != "zh":
+        return "en"
+    return "zh" if "hant" in parts or "hans" not in parts and {"tw", "hk", "mo"} & {*parts} else "cn"
 
 
 def use(language: str) -> None:
@@ -43,8 +51,8 @@ def use(language: str) -> None:
     if _qt_text is not None:
         app.removeTranslator(_qt_text)
         _qt_text = None
-    if i18n.language() == "zh":
+    if name := {"zh": "qtbase_zh_TW", "cn": "qtbase_zh_CN"}.get(i18n.language()):
         t = QTranslator()
-        if t.load("qtbase_zh_TW", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        if t.load(name, QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
             app.installTranslator(t)
             _qt_text = t

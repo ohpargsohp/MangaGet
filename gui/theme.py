@@ -13,6 +13,8 @@ from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
+from core.i18n import language
+
 LIGHT = dict(
     page="#f6f7f9", surface="#ffffff", sunken="#e6eaf0", hover="#dbe1e9", row="#eaedf2", line="#e1e5eb",
     ink="#14181f", muted="#566070", quiet="#4a5463",
@@ -66,11 +68,14 @@ def apply(app, mode: str) -> None:
     ):
         pal.setColor(role, QColor(t[name]))
     app.setPalette(pal)
-    app.setStyleSheet(_QSS % (t | {"tick": (_ASSETS / f"tick-{'dark' if dark else 'light'}.png").as_posix()}))
+    app.setStyleSheet(_QSS % (t | {"font": _FONTS.get(language(), _FONTS["zh"]), "tick": (_ASSETS / f"tick-{'dark' if dark else 'light'}.png").as_posix()}))
 
 
+# 簡體介面要用雅黑：同一個字，台灣和對岸的寫法不一樣（例如「骨」「直」）
+_FONTS = {"zh": '"Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC"',
+          "cn": '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC"'}
 _QSS = """
-QWidget { font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Segoe UI", sans-serif;
+QWidget { font-family: %(font)s, "Segoe UI", sans-serif;
           font-size: 14px; color: %(ink)s; }
 QMainWindow, QDialog, #page { background: %(page)s; }
 QLabel { background: transparent; }

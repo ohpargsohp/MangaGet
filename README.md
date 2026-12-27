@@ -6,13 +6,13 @@
 
 Search, download, fill in missing chapters, and follow new ones on DM5, 8comic, Mangabz, CopyManga, Manhuagui, Manhua1234, and GoDa. Use it yourself, or hand it to Claude, Antigravity, or another AI app that supports MCP.
 
-**The app is available in English. The manga is in Chinese.**
+**The app is available in English, Traditional Chinese, and Simplified Chinese. The manga is in Chinese.**
 
 ### [⬇️ Download for Windows](https://github.com/ohpargsohp/MangaGet/releases/latest)
 
 Free, with no ads and no sign-up. Unzip it and run.
 
-[User Guide](docs/GUIDE.md)　·　[Release Notes](https://github.com/ohpargsohp/MangaGet/releases)　·　[繁體中文](README-TW.md)
+[User Guide](docs/GUIDE.md)　·　[Release Notes](https://github.com/ohpargsohp/MangaGet/releases)　·　[繁體中文](README-TW.md)　·　[简体中文](README-CN.md)
 
 | Feature | What it does |
 | :--- | :--- |

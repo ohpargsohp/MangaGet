@@ -106,7 +106,7 @@ def unused_file(dest: str) -> bool:
         return True
     if "plugins" in parts and parts[-2] in UNUSED_PLUGINS:
         return True
-    return parts[-1].endswith(".qm") and parts[-1] != "qtbase_zh_tw.qm"      # Qt 自己的文字只需要繁中，英文內建
+    return parts[-1].endswith(".qm") and parts[-1] not in ("qtbase_zh_tw.qm", "qtbase_zh_cn.qm")      # Qt 自己的文字只需要中文，英文內建
 
 
 a = Analysis(

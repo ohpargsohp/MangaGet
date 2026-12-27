@@ -6,7 +6,10 @@ import unittest
 
 from tests.helper import ROOT
 from core import ai_desk, ai_tools, cli
+from core.hanzi import simplified
 from core.i18n import use
+from core.lang_cn import SIMPLIFIED
+from tests.test_i18n import TAIWAN
 
 REPO = "https://github.com/ohpargsohp/MangaGet"
 DOCS = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("AGENTS.md", "llms.txt", "SECURITY.md")}
@@ -54,13 +57,33 @@ class AiDocsTest(unittest.TestCase):
 
     def test_linux_steps_match_the_guides(self):
         block = re.search(r"(?s)## Install on Linux.*?```\n(.*?)```", DOCS["llms.txt"])[1]
-        for guide in ("docs/GUIDE.md", "docs/GUIDE-TW.md"):
+        for guide in ("docs/GUIDE.md", "docs/GUIDE-TW.md", "docs/GUIDE-CN.md"):
             text = (ROOT / guide).read_text(encoding="utf-8")
             for line in block.splitlines():
                 self.assertIn(line, text, guide)
 
+    def test_user_documents(self):
+        """三種語言的首頁和使用說明：連結都通，簡體的沒有混進繁體字，按鈕的名字跟畫面上一樣。"""
+        texts = {n: (ROOT / n).read_text(encoding="utf-8") for g in ("README*.md", "docs/GUIDE*.md") for n in
+                 (p.relative_to(ROOT).as_posix() for p in ROOT.glob(g))}
+        self.assertEqual(len(texts), 6)
+        for name, text in texts.items():
+            for path, at in re.findall(r"(?:\]\(|src=\"|srcset=\")(?!http)([\w./-]*)(?:#([^)\"]+))?", text):
+                to = ((ROOT / name).parent / path).resolve() if path else ROOT / name
+                self.assertTrue(to.is_file(), f"{name}：{path}")
+                if at:
+                    self.assertIn(at, anchors(to.read_text(encoding="utf-8")), f"{name}：{path}#{at}")
+        shown = set(SIMPLIFIED.values())
+        for name in ("README-CN.md", "docs/GUIDE-CN.md"):
+            for line in texts[name].splitlines():
+                if not any(w in line for w in ("繁體", "鬼滅", "#讓-ai")):      # 語言按鈕、舉例、連到繁體文件的
+                    self.assertEqual(simplified(line), line, name)
+                self.assertEqual([w for w in TAIWAN if w in line.replace("文档", "")], [], f"{name}：{line}")
+            for label in re.findall(r"(?:点|到)\*\*([^*]+)\*\*", texts[name]):
+                self.assertTrue(label in shown or label == "回收站" or re.search("→| N ", label), f"{name}：畫面上沒有「{label}」")
+
     def test_readme_points_to_it(self):
-        for name in ("README.md", "README-TW.md"):
+        for name in ("README.md", "README-TW.md", "README-CN.md"):
             self.assertIn(RAW, (ROOT / name).read_text(encoding="utf-8"), name)
 
 

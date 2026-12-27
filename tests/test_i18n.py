@@ -1,4 +1,4 @@
-"""中英文介面：有沒有漏翻、切換後對不對。用本機假網站，不開畫面。"""
+"""三種語言的介面：有沒有漏翻、切換後對不對。用本機假網站，不開畫面。"""
 
 import ast
 import json
@@ -11,7 +11,9 @@ from unittest import mock
 from tests.helper import ROOT, Case, FakeSite, qt_app
 from core import i18n, mcp
 from core.download_manager import TaskState
-from core.i18n import tr
+from core.i18n import LANGUAGES, tr
+from core.hanzi import simplified
+from core.lang_cn import SIMPLIFIED
 from core.lang_en import ENGLISH
 from core.parser_engine import Chapter
 from core.proxy import GITHUB
@@ -20,7 +22,7 @@ from gui.parse_thread import ParseThread
 
 CJK = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]")
 FILES = [p for d in ("core", "engine", "gui", "plugins") for p in sorted((ROOT / d).glob("*.py"))
-         if p.name not in ("i18n.py", "lang_en.py", "hanzi.py", "hanzi_data.py", "chapters.py")]
+         if p.name not in ("i18n.py", "lang_en.py", "lang_cn.py", "hanzi.py", "hanzi_data.py", "chapters.py")]
 NOT_SHOWN = {
     "{}話",             # 8comic 沒有話名時的備用名稱，會變成資料夾名稱，不能隨語言改變
     "抓圖", "查網址",    # 執行緒名稱，只出現在日誌檔
@@ -36,6 +38,10 @@ NOT_SHOWN = {
     r"第?\s*(\d+(?:\.\d+)?)\s*(?:(?:-|~|–|到|至)\s*(\d+(?:\.\d+)?))?\s*[话話回]?",     # 看懂 AI 說的「第60-68話」
     mcp.OFF,            # 告訴 AI 的話，兩種語言的開關名稱都寫在裡面
 }
+
+
+TAIWAN = ("程式", "软体", "硬碟", "磁碟", "网路", "萤幕", "滑鼠", "档", "预设", "讯息", "资讯", "连结", "介面", "支援", "贴上", "视窗", "位址", "埠", "帐",
+          "存取", "回传", "执行绪", "伺服器", "使用者", "外挂", "资源回收", "捷径", "重开机", "忙线", "抓", "清单", "站台", "复原", "排程", "拷贝设", "哪边连")
 
 
 def shown_texts(path):
@@ -83,9 +89,30 @@ class TableTest(unittest.TestCase):
                     self.assertEqual(fields(many), fields(zh))
                     self.assertLessEqual(fields(zh) - fields(one), {"n"}, "單數可以省略 n，其他不行")
 
+    def test_simplified_is_complete(self):
+        self.assertEqual(sorted(ENGLISH.keys() ^ SIMPLIFIED.keys()), [], "英文和簡體兩張表要一樣，少的補進 core/lang_cn.py")
+        for zh, cn in SIMPLIFIED.items():
+            with self.subTest(zh):
+                self.assertEqual(simplified(cn), cn, "混進繁體字了")
+                self.assertEqual([w for w in TAIWAN if w in cn], [], "對岸不這樣說")
+                self.assertFalse(set("「」『』") & set(cn), "引號用 “ ”")
+                if "{" in zh and "缺少" not in zh:
+                    self.assertEqual(fields(cn), fields(zh))
+                self.assertEqual((cn[:1].isspace(), cn.count("\n")), (zh[:1].isspace(), zh.count("\n")))
+                for name in re.findall("「(.+?)」", zh):            # 叫使用者去按的按鈕，要跟畫面上寫的一樣
+                    if name in SIMPLIFIED and "{" not in name:
+                        self.assertIn(f"“{SIMPLIFIED[name]}”", cn)
+
+    def test_system_language(self):
+        from gui.lang import pick
+        for tag, code in {"zh-Hant-TW": "zh", "zh-TW": "zh", "zh-HK": "zh", "zh_Hant_MO": "zh", "zh-Hans-CN": "cn", "zh-CN": "cn",
+                          "zh-SG": "cn", "zh": "cn", "zh-Hans-HK": "cn", "en-TW": "en", "ja-JP": "en"}.items():
+            self.assertEqual(pick(tag), code, tag)
+
     def test_plural_and_lists(self):
         self.addCleanup(i18n.use, "zh")
         for code, one, two, pages in (("zh", "已選 1 話", "已選 2 話", "甲 第 3、5 張"),
+                                      ("cn", "已选 1 话", "已选 2 话", "甲 第 3、5 张"),
                                       ("en", "1 chapter selected", "2 chapters selected", "甲, page 3, 5")):
             i18n.use(code)
             self.assertEqual((tr("已選 {n} 話", n=1), tr("已選 {n} 話", n=2)), (one, two))
@@ -113,7 +140,7 @@ class SwitchTest(Case):
         from gui.main_window import MainWindow
         if language:
             (self.dir / "settings.json").write_text(json.dumps(
-                {"language": language, "auto_check": False, "site_speed": {"fake": {"rest": 0}}}), encoding="utf-8")
+                {"language": language, "auto_check": False, "version_check": False, "site_speed": {"fake": {"rest": 0}}}), encoding="utf-8")
         w = MainWindow(self.dir)
         w.gw.policy.backoff_base = 0.01
         w.show()
@@ -183,7 +210,7 @@ class SwitchTest(Case):
 
     def test_switching_equals_opening_in_that_language(self):
         seen = {}
-        for code in ("zh", "en"):
+        for code in LANGUAGES:
             w = self.open(code)
             self.fill(w)
             seen[code] = self.texts(w)
@@ -192,12 +219,13 @@ class SwitchTest(Case):
             w.dl.tasks.clear()
             w.close()
             (self.dir / "tasks.json").unlink(missing_ok=True)
-        self.assertEqual([t for t in seen["en"] if CJK.search(t) and t != "中文"], [])
+        self.assertEqual([t for t in seen["en"] if CJK.search(t) and t not in LANGUAGES.values()], [])
+        self.assertEqual([t for t in seen["cn"] if simplified(t) != t and t != LANGUAGES["zh"]], [])
         self.assertGreater(len(seen["en"]), 100)
 
         w = self.open("zh")
         self.fill(w)
-        for code in ("en", "zh", "en", "zh"):
+        for code in ("en", "cn", "zh", "cn", "en", "zh"):
             w._set_language(code)
             self.app.processEvents()
             self.assertEqual(self.texts(w), seen[code], f"切到 {code} 後和直接用 {code} 開啟不一樣")
@@ -245,7 +273,7 @@ class SwitchTest(Case):
                           "想在 Windows 上量，先設 QT_QPA_PLATFORM=windows")
         (self.dir / "sites" / "wide.yaml").write_text(       # 能同時查網址的站，設定頁多一個數字，最寬
             "name: A site with quite a long name\nurl_patterns: ['x']\nimage_plugin: dm5\n", encoding="utf-8")
-        for code in ("zh", "en"):
+        for code in LANGUAGES:
             w = self.open(code)
             self.fill(w)
             w.resize(w.minimumSize())
@@ -270,6 +298,21 @@ class SwitchTest(Case):
                         if x.isVisible() and x.wordWrap():
                             self.assertGreaterEqual(x.height(), x.heightForWidth(x.width()), f"字被切掉了：{x.text()}")
             w.dl.tasks.clear()
+            w.close()
+
+    def test_simplified_windows(self):
+        from PySide6.QtWidgets import QMessageBox
+        with mock.patch("gui.lang.system_language", return_value="cn"):
+            (self.dir / "bookmarks.json").write_text("[]", encoding="utf-8")
+            w = self.open()
+            self.assertEqual((i18n.language(), w.nav.button(0).text().strip()), ("cn", "书架"), "從舊版升級，簡體的 Windows 也換成簡體")
+            self.assertIn("YaHei", self.app.styleSheet())
+            box = QMessageBox(QMessageBox.Question, "", "", QMessageBox.Yes | QMessageBox.Cancel, w)
+            self.assertEqual(box.button(QMessageBox.Cancel).text(), "取消")
+            w._set_notify(True)
+            self.assertEqual(json.loads((self.dir / "settings.json").read_text("utf-8"))["language"], "cn", "指令版也要知道")
+            w._set_language("zh")
+            self.assertIn("JhengHei", self.app.styleSheet())
             w.close()
 
     def test_first_language(self):

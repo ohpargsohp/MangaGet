@@ -245,8 +245,8 @@ class WindowTest(Case):
                 self.assertTrue(b.isVisible())
                 bottom = b.mapTo(w, b.rect().bottomRight())
                 self.assertTrue(w.rect().contains(bottom), "視窗縮到最小也要看得到")
-        w.lang_buttons[1].click()
-        self.assertEqual((w.nav.button(0).text().strip(), [b.isChecked() for b in w.lang_buttons]), ("Shelf", [False, True]))
+        w.lang_buttons[2].click()
+        self.assertEqual((w.nav.button(0).text().strip(), [b.isChecked() for b in w.lang_buttons]), ("Shelf", [False, False, True]))
         w.lang_buttons[0].click()
         w.close()
 

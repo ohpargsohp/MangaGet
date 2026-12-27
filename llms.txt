@@ -80,4 +80,5 @@ Exit codes: 0 done, 1 could not do it, 2 wrong command, 3 waiting for the user t
 
 - [User Guide](https://github.com/ohpargsohp/MangaGet/blob/main/docs/GUIDE.md): every feature, permissions, and troubleshooting
 - [使用說明](https://github.com/ohpargsohp/MangaGet/blob/main/docs/GUIDE-TW.md): the same guide in Traditional Chinese
+- [使用说明](https://github.com/ohpargsohp/MangaGet/blob/main/docs/GUIDE-CN.md): the same guide in Simplified Chinese
 - [Releases](https://github.com/ohpargsohp/MangaGet/releases): what changed in each version

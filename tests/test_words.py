@@ -38,7 +38,7 @@ class GuideTest(unittest.TestCase):
         i18n.use("zh")
 
     def test_commands_can_be_pasted(self):
-        for lang in ("zh", "en"):
+        for lang in i18n.LANGUAGES:
             i18n.use(lang)
             text = ai_apps.guide([PROGRAM, "--mcp"])
             lines = [x.split("：", 1)[-1].split(": ", 1)[-1] for x in text.splitlines() if " mcp add " in x]
