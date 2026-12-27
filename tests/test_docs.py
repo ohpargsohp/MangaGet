@@ -88,6 +88,13 @@ class AiDocsTest(unittest.TestCase):
             for label in re.findall(r"(?:点|到)\*\*([^*]+)\*\*", texts[name]):
                 self.assertTrue(label in shown or label == "回收站" or re.search("→| N ", label), f"{name}：畫面上沒有「{label}」")
 
+    def test_decisions_in_both_languages(self):
+        """中英文兩份要一樣多項、編號連續；別的地方會用編號指過來。"""
+        both = [re.findall(r"(?m)^(\d+)\. \*\*", (ROOT / "docs" / n).read_text(encoding="utf-8")) for n in ("DECISIONS.md", "DECISIONS-TW.md")]
+        self.assertEqual(both[0], both[1])
+        self.assertEqual(both[0], [str(i + 1) for i in range(len(both[0]))])
+        self.assertGreaterEqual(len(both[0]), 19)
+
     def test_security_pages(self):
         """拿來給別人看的證據，不能是舊的：提到的測試要真的有，防護的原文要真的還在。"""
         tests = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "tests").glob("test_*.py"))

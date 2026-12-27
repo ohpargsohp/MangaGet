@@ -5,7 +5,7 @@ The reasons behind these rules, and a map of every file, are in `docs/DEVELOPMEN
 
 ## Already decided
 
-Read [docs/DECISIONS.md](docs/DECISIONS.md) (Traditional Chinese) before you suggest or change anything. It lists what this project does not do and why, such as bypassing Cloudflare, rotating IP addresses, making one site wait for another, or letting AI change its own permissions. Do not propose these again. To reverse one, ask the maintainer first, then update the list.
+Read [docs/DECISIONS.md](docs/DECISIONS.md) before you suggest or change anything. It lists what this project does not do and why, such as bypassing Cloudflare, rotating IP addresses, making one site wait for another, or letting AI change its own permissions. Do not propose these again. To reverse one, ask the maintainer first, then update both language versions of the list.
 
 ## Ask the maintainer first
 

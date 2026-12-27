@@ -136,7 +136,7 @@ Exit code 0=通過 1=失敗，可串進批次腳本。
 本工具支援把新寫的 `.py` 直接丟進 `dist\MangaGet\plugins\`、免重打包即生效。但這是 frozen Python 應用，有兩條不可逾越的物理邊界：
 
 1. **相依天花板**：執行期熱插的 plugin **只能** import Python 標準庫、以及打包內已存在的函式庫（`requests`、`beautifulsoup4`、`PyYAML`、`core.*`）。引用任何未打包的第三方庫（如 `pycryptodome`、`lxml`），使用者執行時會直接 `ModuleNotFoundError`。若新 plugin 需要新的第三方庫，必須把該庫加進打包環境並重新建置（放進原始碼樹的 `plugins/` 後跑 `build.bat`，`MangaGet.spec` 會於建置期自動掃描收錄）。
-2. **併發模型**：plugin 一律維持同步阻塞式函式（在 worker 執行緒中被呼叫），**禁止**改寫為 `async/await`。若特定站台需要加速，由核心層以章內執行緒池實作安全並行，不動 plugin 介面。
+2. **併發模型**：plugin 一律維持同步阻塞式函式（在 worker 執行緒中被呼叫），**禁止**改寫為 `async/await`。若特定站台需要加速，由核心層以章內執行緒池實作安全並行，不動 plugin 介面。原因在 [決定清單](DECISIONS-TW.md) 第 19 項。
 3. **plugin 裡絕對不要碰 GUI**：`resolve()` 跑在背景下載執行緒。要輸出訊息一律用 `gw.log(...)`，它已保證執行緒安全（訊息會排隊交給主執行緒顯示）。不要 import PySide6、不要彈視窗。
 
 建置相關：plugin 的 hiddenimports 由 `MangaGet.spec` 於建置期動態掃描產生（`_` 開頭檔案不收錄），`main.py` 與 `build.bat` 在新增 plugin 時**不需要**任何修改。`core/` 的模組也是掃資料夾收錄（v50 起），新增檔案不用再補清單。

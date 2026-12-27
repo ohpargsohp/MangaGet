@@ -1,34 +1,40 @@
-# 決定清單
+# Decisions
 
-已經想過、也決定好的事。改程式或提建議之前先讀這一份，免得同樣的點子每次換一個 AI 又提一次。
-每一項只寫決定和原因；細節在 [DEVELOPMENT-TW.md](DEVELOPMENT-TW.md)。要推翻任何一項，先問維護者，同意了再改這份清單。
+**English** | [繁體中文](DECISIONS-TW.md)
 
-## 對漫畫網站
+Things that have been thought through and settled. Read this before you change the code or suggest something, so the same idea doesn't come back with every new AI.
+Each entry gives only the decision and the reason. Details are in [DEVELOPMENT-TW.md](DEVELOPMENT-TW.md) (Traditional Chinese). To reverse one, ask the maintainer first. Then update both language versions and keep the numbers.
 
-1. **不繞過 Cloudflare、真人驗證這類防護。** 網站不讓程式讀，就是不要被讀。需要通過驗證的網站不加入。
-2. **不做輪流換 IP。** 那是用來躲網站限制的。代理是給連不上網站的人用的，換了代理，該等的時間還是照樣等。
-3. **速度上限不調高，每話之間的休息不拿掉。** 對網站溫和是這個專案的初衷，比抓得快重要。有人要更快，先看有沒有多餘的請求可以省。
-4. **`robots.txt` 禁止讀漫畫頁、章節頁或搜尋頁的網站不加入。** 漫畫狗、再漫畫等都是因為這樣沒有加，已經查過，名單在 DEVELOPMENT-TW.md。
-5. **要會員或付費的話不抓。**
+## Manga sites
 
-## 下載
+1. **Don't bypass Cloudflare, human checks, or similar protection.** If a site keeps programs out, it doesn't want to be read by one. Sites that need such a check aren't added.
+2. **Don't rotate IP addresses.** That is a way around a site's limits. Proxies are for people who can't reach a site, and switching to another one doesn't shorten any wait.
+3. **Don't raise the speed limits or remove the rest between chapters.** Being gentle on sites is why this project works the way it does, and it matters more than speed. If someone needs it faster, look for requests that can be saved first.
+4. **Don't add sites whose `robots.txt` disallows the manga, chapter, or search pages.** Dogemanga, Zaimanhua, and others were checked and left out for this reason. DEVELOPMENT-TW.md has the list.
+5. **Don't download chapters that need a membership or payment.**
 
-6. **每個網站的下載各排各的，互相沒有關係。** v26 曾經讓快的網站放慢、等最慢的一起抓完，結果全部變慢，v27 拿掉了。不要再加任何「一個網站等另一個網站」的設計。
-7. **代理壞了就停下來等，不改成直接連。** 使用者會用代理，就是不想直接連；偷偷改掉，等於把他的位址告訴網站。
-8. **不用瀏覽器，也不用 Node.js。** 解壓縮就能用，不必再裝別的。網頁上的 JavaScript 由 `core/minijs.py` 處理，做不到的就明說。
+## Downloads
+
+6. **Each site has its own queue and never waits for another.** v26 slowed the fast sites so that all would finish together. Everything got slower, and v27 took it out. Don't add anything that makes one site wait for another.
+7. **When a proxy fails, stop and wait. Never switch to a direct connection.** People use a proxy because they don't want to connect directly. Switching without telling them gives their address to the site.
+8. **No browser and no Node.js.** Unzip it and it runs, with nothing else to install. `core/minijs.py` handles the JavaScript on pages, and says so when it can't.
 
 ## AI
 
-9. **AI 的權限只有使用者能改，而且只能在視窗裡改。** 沒有任何工具或指令可以允許、放寬，包括 `mangaget-cli`：能下指令的 AI 也叫得到它。
-10. **刪除檔案、管理網站、改存放位置，一定由 MangaGet 自己的視窗問。** 不相信 AI 程式說「使用者同意了」。
-11. **「自動確認年齡」預設關閉，也不給 AI 開。** 這是使用者自己的聲明，要由他自己按。
-12. **不替其他 AI 程式改設定檔**，除了一鍵接上的那三個。其他的給使用者複製，或給 AI 說明讓它自己接。一鍵接上只動 `mangaget` 那一筆，先備份，寫完再核對。
-13. **工具一個做一件事，不合併成少數幾個通用工具。** 功能不多，名稱直接講用途，AI 比較不會用錯。
-14. **更新後要重開 AI 程式，先維持這樣。** 要做到不用重開，得另外裝一個不會更新的小程式來接住連線；MangaGet 解壓縮就能用、沒有安裝步驟，做起來複雜，換檔案時也多一種會失敗的情況。
+9. **Only the user changes AI permissions, and only in the window.** No tool or command can allow or loosen anything. That includes `mangaget-cli`, because an AI that runs commands can call it too.
+10. **Deleting files, managing sites, and changing the download folder are always confirmed in MangaGet's own window.** An AI app saying "the user agreed" isn't enough.
+11. **Automatic age confirmation is off by default, and AI can't turn it on.** It is the user's own statement, so the user has to make it.
+12. **Don't edit other AI apps' settings files**, except for the three with one-click setup. For the rest, the user copies the settings, or the AI connects itself from the instructions. One-click setup changes only the `mangaget` entry, makes a backup first, and checks the file afterward.
+13. **One tool does one job. Don't merge them into a few general ones.** MangaGet doesn't do that many things, and a name that says what a tool is for is easier for AI to use correctly.
+14. **AI apps have to be restarted after an update, for now.** Avoiding that takes a separate small program that is never updated and holds the connection. MangaGet runs from an unzipped folder with no installer, so this would be complicated and add another way for an update to fail.
 
-## 發布與文件
+## Releases and documents
 
-15. **不在 GitHub 上跑測試，那裡只打包。** 測試在自己的電腦上跑完再推。
-16. **沒有實際試過的，不寫「已測試」或「支援」。** 只照文件做的要寫清楚。
-17. **致謝只寫真的用到的專案**，只是用同一種公開格式的不寫。
-18. **不搬大型架構進來。** 一個 Python 專案、一個解壓縮就能用的程式、沒有自己的伺服器，壞了容易找原因。學別的專案時，學想法，不學規模。
+15. **GitHub only packages the app. It never runs tests.** Tests run on the maintainer's own computer before anything is pushed.
+16. **Don't write "tested" or "supported" for anything that hasn't been tried.** If it was only built from documentation, say so.
+17. **Credit only projects whose code or ideas were really used**, not ones that merely share a public format.
+18. **Don't bring in a large architecture.** One Python project, one app that runs from a folder, and no server of its own make problems easy to find. Learn ideas from other projects, not their scale.
+
+## Code
+
+19. **Plugins stay synchronous. Don't convert them to `async/await`.** `async` pays off with hundreds or thousands of open connections. To be gentle, MangaGet downloads at most 16 images at a time from a site and rests between chapters, so threads are enough and `async` wouldn't be faster. A synchronous plugin reads from top to bottom and is easier to fix when a site changes. With `async`, one plugin that blocks by mistake holds up every other download in the same loop. `requests` is synchronous too, so switching would mean rewriting proxies, retries, and rate limits. To look up many pages at once, use `gw.map()` in the core. Plugins must not start their own threads.
