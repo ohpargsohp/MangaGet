@@ -83,7 +83,8 @@ Linux 上沒有螢幕的話，前面加 `QT_QPA_PLATFORM=offscreen`。不需要�
 | `tests/test_bulk.py` | 掃描一個網站、幫不知道網站的找、抓全部新話 |
 | `tests/test_sources.py` | 兩個網站時怎麼選、同時抓、重掃來源、排隊中的跟著換、改名升級 |
 | `tests/test_planner.py` | 分流、估時間、各抓各的、總共幾部 |
-| `tests/test_sites.py` | Mangabz、拷貝漫畫、漫畫櫃、GoDa、漫畫1234、每頁間隔、漫畫說明 |
+| `tests/test_minijs.py` | 8comic 用的迷你 JavaScript 直譯器：算得跟 Node.js 一樣、做不到的明說、不會卡住或吃光記憶體 |
+| `tests/test_sites.py` | 8comic、Mangabz、拷貝漫畫、漫畫櫃、GoDa、漫畫1234、每頁間隔、漫畫說明 |
 | `tests/test_i18n.py` | 三種語言的介面：有沒有漏翻、簡體有沒有混進繁體字和台灣用詞、切換後對不對、最小視窗放不放得下 |
 | `tests/test_docs.py` | 給 AI 看的 `AGENTS.md`、`llms.txt`，裡面提到的檔案、指令、連結是不是真的 |
 | `tests/test_app.py` | 內建檔案放置、刪掉的網站不復活、網站卡住時能關閉 |
@@ -666,7 +667,7 @@ GitHub 會把舊的專案網址轉到新的，v24 的新版提醒才會繼續有
 - 只使用網站公開的閱讀頁；主站的 VIP 閱讀器不支援。
 - 要求的話數不存在時，網站腳本會默默給最後一話的圖；plugin 會逐張核對漫畫編號、話數與頁碼，不符就當失敗，不會存錯圖。
 
-`core/minijs.py` 可供其他 plugin 使用：`Interpreter({"函式名": python函式}).run(js原始碼)` 回傳全域變數。
+`core/minijs.py` 可供其他 plugin 使用：`Interpreter({"函式名": python函式}).run(js原始碼)` 回傳全域變數。它只丟 `JsError`：做不到的語法直接拒絕，不會給一個看起來像對的答案。要多支援一種寫法，先拿 Node.js 的結果填進 `tests/test_minijs.py`，有裝 Node 的電腦跑測試時會再核對一次。
 
 ## Linux 和 Mac（v39 起）
 

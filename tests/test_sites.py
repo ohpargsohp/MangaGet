@@ -1,4 +1,4 @@
-"""Mangabz、拷貝漫畫、漫畫櫃、GoDa、漫畫1234，和漫畫說明。網頁內容是照實站的結構縮短的，不連真的網站。"""
+"""8comic、Mangabz、拷貝漫畫、漫畫櫃、GoDa、漫畫1234，和漫畫說明。網頁內容是照實站的結構縮短的，不連真的網站。"""
 
 import base64
 import json
@@ -14,14 +14,15 @@ from tests.helper import JPG, ROOT, Case
 from tests.test_manage import ManageCase
 from tests.test_search import SearchCase
 from core.aes import _BOX, _round_keys, decrypt_cbc
-from core.http_gateway import Cancelled, HttpPolicy, SiteGate
+from core.http_gateway import Cancelled, HttpPolicy, SiteGate, SiteSays
+from core.minijs import JsError
 from core.download_manager import SiteSpeed, _guess_ext
 from core.intros import IntroBook, IntroFinder
 from core.lzstring import decompress
 from core.parser_engine import AGE, About, pick_intro
 from core.site_registry import SiteConfig, SiteRegistry
 from gui.intro import IntroDialog, tip
-from plugins import copymanga, dm5, goda, mangabz, manhua1234, manhuagui
+from plugins import copymanga, dm5, eightcomic, goda, mangabz, manhua1234, manhuagui
 
 del SearchCase
 
@@ -95,6 +96,135 @@ def packed_images(page: int, total: int) -> str:
     names = ",".join(f'"/{p}_9{p}.jpg"' for p in (page, page + 1) if p <= total)
     js = ("0 1(){0 2=77;0 3=\\'abc\\';0 4=\"https://img/1/77\";0 5=[" + names + "];6 5}")
     return "eval(function(p,a,c,k,e,d){e=function(c){return c};return p;}('" + js + "',62,7,'var|dm5imagefun|cid|key|pix|pvalue|return'.split('|'),0,{}))"
+
+
+def eightcomic_reader(*chapters, comic=321, letters=True) -> str:
+    """
+    8comic 的閱讀頁：chapters 是 (話, 哪一份, 幾頁)。照 2026-12 實站的寫法縮短，變數名稱和資料都是假的。
+    每一話佔 47 個字：伺服器 2、檔名用的字 40、頁數 2、第幾話 2、哪一份 1；最後面是網域的片段。
+    letters=False 是以前的寫法，兩個字母換數字的函式放在共用的 js 檔裡，叫 lc。
+    """
+    az = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+    def pair(n):
+        return "Z" + az[n - 8000] if n >= 8000 else az[n // 52] + az[n % 52]
+    names = "".join(chr(65 + i % 26) + str(i % 10) for i in range(20))
+    data = "".join(pair(73) + names + pair(pages) + pair(int(number)) + part for number, part, pages in chapters)
+    data += "".join(word.encode().hex() for word in ("img", "com", "ic.", "jpg")) + "0" * 47
+    turn, own = ("comicPair", """function comicPair(pair) {
+    var digits = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXY";
+    function digit(c) { return c.charCodeAt(0) >= 0xE033 ? c.charCodeAt(0) - 0xE000 : digits.indexOf(c); }
+    if (pair.length !== 2) return pair;
+    var low = digit(pair.charAt(1));
+    return pair.charAt(0) === "Z" ? 8000 + low : digit(pair.charAt(0)) * 52 + low;
+}""") if letters else ("lc", "")
+    n = len(chapters)
+    return f"""<html><head><title> 假的漫畫 </title><script>var other=1;</script></head><body><script>
+function request(qs){{var u=new String(document.location);return u.replace(/x/g,"");}}
+var ch=request('ch').split('#')[0];var pg=ch.indexOf('-')>0?ch.split('-')[1]:1;ch=ch.split('-')[0];
+var part=ch.match(/[a-z]$/)?ch.match(/[a-z]$/)[0]:'';if(part!=''&&ch.length>1)ch=ch.slice(0,-1);if(ch=='') ch=1;var ci=0;var ps=0;
+function ge(e){{return document.getElementById(e);}}var chs={n};var ti={comic};
+{own}
+var h_1='%';function y3l(a,b,c){{if(c==null)c=40;var d=(a+'').substring(b,b+c);return (d);}}var sl=h_1+'2f';
+function qw(a){{return rn(b35.substring(b35.length-47-a*6,b35.length-47-a*6+6));}}var b35='{data}';var e1=48;var x49=49;var e8=h_1+'38';
+var us=h_1+'5f';function rn(a){{var u= '';for(var i=0;i<a.length/2;i++){{u+='%'+a.substring(i*2,i*2+2);}}return unescape(u);}};var dt=h_1+'2e';
+for (var i=0;i<{n};i++){{var t_=turn(y3l(b35,i*(x49-2)+0,2));var ae=turn(y3l(b35,i*(e1-1)+2));var rx=turn(y3l(b35,i*(e1-1)+42,2));
+var m0=turn(y3l(b35,i*(e1-1)+44,2));var du=turn(y3l(b35,i*(e1-1)+46,1));ps=rx;if(m0==ch &&(part==''||part==du)){{ci=i;if(part==''&&du!='0') part=du;;break;}}}}
+var xx='';for(var j=1;j<=ps;j++){{xx+='<div class="comics-pic"><a name='+j+'></a><img s="'+sl+sl+qw(4)+y3l(t_, 0, 1)+dt+e8+qw(3)+qw(2)+qw(3)+sl+y3l(t_,1,1)
++sl+ti+sl+m0+(du=="0"?"":du)+sl+nn(j)+us+y3l(ae,mm(j),3)+dt+qw(1)+'" draggable="false"><b>'+j+'</b></div>';}}$("#comics-pics").html(xx);
+window.onscroll=function(){{scrollLoad();}}</script></body></html>""".replace("turn(", turn + "(")
+
+
+class EightcomicTest(unittest.TestCase):
+    CFG = SiteRegistry(ROOT / "sites")
+    CFG.load()
+    CFG = CFG.sites["8comic"]
+    PAGE = "https://www.8comic.com/html/321.html"
+    READ = "https://articles.onemoreplace.tw/online/new-321.html?ch="
+    COMIC = """<script>var fake='<a onclick="cview(\'9-9.html\')">';</script>
+        <div class="item-cover"><img src="/pics/0/321.jpg"></div>
+        <div class="item_content_box"><li class="h2 mb-1"> 星塵:便利店 </li><li class="h6">別的名字</li></div>
+        <li class="item_info_detail">　　深夜開張的店。</li><a onclick="cview('321-'+$(this).attr('ch')+'.html');" id="bt_go">開始觀看</a>
+        <div id="chapters"><ul><li><a onclick="cview('321-1.html',410,0);return false;">
+        1話</a></li><li><a onclick="cview('321-2a.html',410,0);"> 2話 a </a></li><li><a onclick="cview('321-2a.html',410,0);">重複的</a></li>
+        <li><a onclick="cview('321-3.html',410,0);"></a></li><li><a onclick="login()">會員</a></li></ul></div>"""
+    READER = eightcomic_reader(("1", "0", 3), ("2", "a", 12), ("2", "b", 2), ("3", "b", 2))
+
+    def test_comic(self):
+        for url in (self.PAGE, "https://www.8comic.com/view/321.html?ch=2", self.READ + "2a"):
+            gw = FakeWeb(**{"/html/321.html": self.COMIC})
+            r = eightcomic.list_chapters(gw, self.CFG, url)
+            self.assertEqual(r.comic_title, "星塵_便利店")
+            self.assertEqual([(c.title, c.url) for c in r.chapters], [("3話", self.READ + "3"), ("2話 a", self.READ + "2a"), ("1話", self.READ + "1")], "最新的在前面")
+            self.assertEqual(r.about, About("深夜開張的店。", "https://www.8comic.com/pics/0/321.jpg"))
+            self.assertEqual([a[0] for a in gw.asked], [self.PAGE], "一次就好")
+        self.assertEqual(eightcomic.about(gw, self.CFG, self.PAGE), r.about)
+
+    def test_changed_page_gives_nothing_instead_of_garbage(self):
+        for page in (None, "<html>改版了</html>"):
+            gw = FakeWeb(**({"321": page} if page else {}))
+            r = eightcomic.list_chapters(gw, self.CFG, self.PAGE)
+            self.assertEqual((r.comic_title, r.chapters, r.about), ("", [], About()))
+
+    def test_old_pages_are_big5(self):
+        gw = SimpleNamespace(log=lambda _m: None, get=lambda *_a, **_k: SimpleNamespace(status_code=200, content=self.COMIC.encode("big5")))
+        self.assertEqual(eightcomic.list_chapters(gw, self.CFG, self.PAGE).comic_title, "星塵_便利店")
+
+    def test_images(self):
+        def images(folder, pages):          # 73 拆成兩個數字：第 7 台伺服器、第 3 個資料夾
+            text = "".join(chr(65 + i % 26) + str(i % 10) for i in range(20))
+            at = [(p - 1) // 10 % 10 + (p - 1) % 10 * 3 for p in range(1, pages + 1)]
+            return [f"https://img7.8comic.com/3/321/{folder}/{p:03d}_{text[i:i + 3]}.jpg" for p, i in enumerate(at, 1)]
+        for old in (False, True):
+            page = eightcomic_reader(("1", "0", 3), ("2", "a", 12), ("2", "b", 2), ("3", "b", 2), letters=not old)
+            for chapter, folder, pages in (("1", "1", 3), ("2a", "2a", 12), ("2b", "2b", 2), ("2", "2a", 12), ("3", "3b", 2)):
+                with self.subTest(chapter=chapter, old=old):
+                    got = eightcomic.resolve(FakeWeb(online=page), self.CFG, self.READ + chapter)
+                    self.assertEqual(got, images(folder, pages))
+                    self.assertEqual(got.expected, pages)
+
+    def test_first_chapter_when_the_address_has_no_number(self):
+        self.assertEqual(len(eightcomic.resolve(FakeWeb(online=self.READER), self.CFG, self.READ.split("?")[0])), 3)
+
+    def test_wrong_chapter_is_refused(self):
+        """找不到那一話時，網站的腳本會默默給最後一話；同一話的另一份也不行。"""
+        for chapter in ("9", "3a", "1a"):
+            with self.subTest(chapter):
+                self.assertEqual(eightcomic.resolve(FakeWeb(online=self.READER), self.CFG, self.READ + chapter), [])
+                with self.assertRaises(JsError):
+                    eightcomic.decode_images(self.READER, chapter, self.READ + chapter)
+
+    def test_changed_reader_gives_nothing_and_says_why(self):
+        r = self.READER
+        for name, page in (("沒有腳本", "<title>別的文章</title>"), ("變數不是字", r.replace("var xx='';", "var xx=5;").replace("xx+=", "xy=")),
+                           ("沒有圖片", r.replace('<img s="', '<img z="')), ("用了沒看過的寫法", r.replace("var xx='';", "var xx=`a`;")),
+                           ("別部漫畫", r.replace("+sl+ti+sl", "+sl+'9'+sl")), ("頁碼不連續", r.replace("nn(j)", "nn(j+1)")), ("路徑不一樣", r.replace("+us+", "+"))):
+            with self.subTest(name):
+                self.assertTrue(name == "沒有腳本" or page != r)
+                gw, said = FakeWeb(online=page), []
+                gw.log = said.append
+                got = eightcomic.resolve(gw, self.CFG, self.READ + "1")
+                self.assertEqual((got, got.expected), ([], None), "沒有把握就不要給")
+                self.assertEqual(len(said), 2, said)
+        self.assertEqual(eightcomic.resolve(FakeWeb(), self.CFG, self.READ + "1"), [], "404")
+
+    def test_helpers_from_the_shared_script(self):
+        self.assertEqual([eightcomic._lc(v) for v in ("aa", "ab", "ba", "bv", "Za", "ZB", "a", "0", "abc")], [0, 1, 52, 73, 8000, 8027, "a", "0", "abc"])
+        self.assertEqual([eightcomic._nn(n) for n in (1, "12", 345)], ["001", "012", "345"])
+        self.assertEqual([eightcomic._mm(p) for p in (1, 2, 10, 11, 101)], [0, 3, 27, 1, 0])
+
+    def test_search_failures(self):
+        with self.assertRaises(SiteSays):
+            eightcomic.search(FakeWeb(), self.CFG, "星塵")
+        gw = FakeWeb(**{"/search/": '<main class="comic-search-results"></main>'})
+        self.assertEqual(eightcomic.search(gw, self.CFG, "星 塵"), [])
+        self.assertIn("key=%E6%98%9F%20%E5%A1%B5", gw.asked[0][0])
+
+    def test_urls(self):
+        for url in (self.PAGE, self.READ + "1", "https://www.comicbus.com/html/321.html"):
+            self.assertTrue(self.CFG.matches(url), url)
+        self.assertEqual(eightcomic.comic_of(None, self.CFG, self.READ + "2a"), self.PAGE)
+        self.assertEqual(eightcomic.comic_of(None, self.CFG, "https://example.com/new-321.html"), "")
 
 
 class MangabzTest(unittest.TestCase):

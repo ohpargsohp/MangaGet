@@ -165,9 +165,10 @@ def decode_images(html: str, chapter: str, page_url: str) -> list[str]:
 def _belongs(urls: list[str], comic, chapter: str) -> bool:
     """每張圖的路徑都應該是 /<伺服器>/<漫畫編號>/<話>/<頁碼>_xxx.jpg，且頁碼從 1 連續。"""
     number = chapter.rstrip("abcdefghijklmnopqrstuvwxyz")
+    part = chapter[len(number):]            # 有指定 a、b 就要對；沒指定的話，網站給的是那一話的第一份
     for i, u in enumerate(urls, 1):
-        m = re.fullmatch(r"/\d+/(\d+)/(\d+)[a-z]?/(\d+)_\w+\.\w+", urlsplit(u).path)
-        if not m or m.group(1) != str(comic) or m.group(2) != number or int(m.group(3)) != i:
+        m = re.fullmatch(r"/\d+/(\d+)/(\d+)([a-z]?)/(\d+)_\w+\.\w+", urlsplit(u).path)
+        if not m or m.group(1) != str(comic) or m.group(2) != number or (part and m.group(3) != part) or int(m.group(4)) != i:
             return False
     return bool(urls)
 
