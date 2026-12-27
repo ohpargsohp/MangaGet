@@ -227,7 +227,8 @@ class UpdateChecker(QThread):
             if fails >= SITE_GIVE_UP or self.offline:
                 return False                        # 網站大概掛了，別再敲門；下一輪再試
             chapters, reason = self._ask(cfg, url)
-            while chapters is None and not net.online():        # 是我們的網路斷了，不能怪網站
+            own = bool(self.gate_of) and self.gate_of(cfg.key).route().own       # 走自己代理的不等：只有這個網站連不上
+            while chapters is None and not own and not net.online():        # 是我們的網路斷了，不能怪網站
                 self._step(0)                       # 畫面改成「網路斷了」
                 if not net.wait_back(self.cancel, NET_WAIT):
                     self.offline = True

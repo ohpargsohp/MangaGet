@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QProgressBar, QVBoxLayout
 
 from core import updater
 from core.i18n import tr
+from core.proxy import GITHUB
 from gui import lang
 from gui.widgets import ElidedLabel, button, label, put
 
@@ -44,7 +45,7 @@ class UpdateDialog(QDialog):
         foot.addWidget(self.cancel_btn)
         v.addLayout(foot)
 
-        self.job = updater.Updater(win.base_dir)
+        self.job = updater.Updater(win.base_dir, win.proxies.route(GITHUB))
         self.job.progress.connect(self._on_progress, Qt.QueuedConnection)
         self.job.failed.connect(self._on_failed, Qt.QueuedConnection)
         self.job.ready.connect(self._on_ready, Qt.QueuedConnection)

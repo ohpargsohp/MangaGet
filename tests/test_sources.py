@@ -357,8 +357,8 @@ class OrderPageTest(TwoSites):
         self.app.processEvents()
         self.assertEqual([c.key for c in w.registry.all_sites()][:2], ["fake", "big"])
         self.assertEqual(json.loads((self.dir / "settings.json").read_text("utf-8"))["site_order"][0], "fake")
-        rows = [w.order_rows.itemAt(i).widget().objectName() for i in range(w.order_rows.count())]
-        self.assertEqual(rows[:2], ["order_fake", "order_big"])
+        rows = [w.site_rows.itemAt(i).widget().key for i in range(w.site_rows.count())]
+        self.assertEqual(rows[:3], ["", "fake", "big"], "第一個是整體設定")
 
 
 class MovingTest(Case):

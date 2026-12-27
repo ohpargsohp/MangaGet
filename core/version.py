@@ -31,11 +31,11 @@ class VersionChecker(QThread):
     """問一次 GitHub 最新是第幾版。found 是版本號，問不到就是 0。"""
     found = Signal(int)
 
-    def __init__(self, policy: HttpPolicy):
+    def __init__(self, policy: HttpPolicy, route=None):
         super().__init__()
         self.cancel = threading.Event()
         # 不傳 logger：沒網路是常有的事，不必在日誌裡一直寫
-        self.gw = HttpGateway(replace(policy, timeout=10.0, max_retry=1), cancel=self.cancel)
+        self.gw = HttpGateway(replace(policy, timeout=10.0, max_retry=1), cancel=self.cancel, route=route)
 
     def run(self) -> None:
         latest = 0

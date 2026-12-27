@@ -217,7 +217,8 @@ class WindowTest(Case):
         (self.dir / "sites" / "other.yaml").write_text("name: 別站\nurl_patterns: ['x']\n", encoding="utf-8")
         w = self.open()
         self.assertEqual((w.dl.speed_of("fake").rest, w.dl.speed_of("other").rest), (0, 2), "沒設定過的用預設 2 秒")
-        plus = w.findChild(QWidget, "speed_other").findChildren(QPushButton)[5]     # 每格是 −、＋：同時幾部、同時抓圖、休息
+        w._show_site("other")
+        plus = [s for s in w.site_scroll.widget().findChildren(QWidget, "tray") if s.isVisibleTo(w.site_scroll.widget())][2].findChildren(QPushButton)[1]     # 同時幾部、同時抓圖、休息
         for _ in range(3):
             plus.click()
         self.assertEqual((w.dl.speed_of("fake").rest, w.dl.speed_of("other").rest), (0, 5))

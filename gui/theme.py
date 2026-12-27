@@ -181,6 +181,15 @@ QListWidget#pickList::item:hover, QListWidget#pickList::item:selected { backgrou
 QTableWidget#sources { background: %(surface)s; border: 1px solid %(line)s; border-radius: 12px; outline: none; }
 QTableWidget#sources QHeaderView, QTableWidget#sources QHeaderView::section { background: transparent; border: none; color: %(muted)s; font-weight: 700; padding: 0; }
 QTableWidget#sources QHeaderView::section:first { padding-left: 10px; }
+QPushButton#siteRow { background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 0; text-align: left; }
+QPushButton#siteRow:hover { background: %(sunken)s; }
+QPushButton#siteRow:checked { background: %(accent_soft)s; }
+QPushButton#siteRow:focus { border-color: %(accent)s; }
+QPushButton#siteRow QLabel[off="true"] { color: %(muted)s; }
+QRadioButton { spacing: 9px; padding: 4px 0; background: transparent; }
+QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid %(muted)s; border-radius: 8px; background: %(surface)s; }
+QRadioButton::indicator:hover, QRadioButton::indicator:focus { border-color: %(accent)s; }
+QRadioButton::indicator:checked { width: 6px; height: 6px; border: 5px solid %(accent)s; border-radius: 8px; background: %(on_accent)s; }
 QCheckBox { spacing: 8px; }
 QCheckBox::indicator, QListWidget#pickList::indicator { width: 16px; height: 16px; border: 1px solid %(muted)s; border-radius: 4px; }
 QCheckBox::indicator:hover, QCheckBox::indicator:focus { border: 1px solid %(accent)s; }

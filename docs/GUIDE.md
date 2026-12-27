@@ -66,11 +66,11 @@ MangaGet cannot tell you about new chapters for manga saved with other tools, be
 
 ## Site Order
 
-In **Settings**, use the arrows under **Site order**. When several sites have the same manga, the search shows one cover, such as "DM5 (3 sites)". Opening it picks a site for you, and the manga page says why. To choose one yourself, right-click the cover. Manga already on your shelf keep their site.
+On the **Sites** page, the numbers in front of the sites are the order. Click a site and use the arrows on the right to move it. When several sites have the same manga, the search shows one cover, such as "DM5 (3 sites)". Opening it picks a site for you, and the manga page says why. To choose one yourself, right-click the cover. Manga already on your shelf keep their site.
 
 ### Which Site Is Faster
 
-Each site shows how fast it has been. You can also see it under **Sites** and in the **Rescan sources** table:
+Each site shows how fast it has been. You can also see it on the **Sites** page and in the **Rescan sources** table:
 
 | It says | Meaning |
 |------|------|
@@ -83,16 +83,34 @@ Each site shows how fast it has been. You can also see it under **Sites** and in
 - **No extra requests**: MangaGet measures while it downloads, over about the last 100 chapters.
 - **A fair comparison**: Manga have very different numbers of pages per chapter, so everything is worked out for a 20-page chapter.
 - **Only true for your computer**: It depends on your network and on how many pictures download at once.
-- **To sort by it**: Click **Sort by speed** at the top right. Suggestions then follow the new order, and you can **Undo** it right away. MangaGet never changes your order by itself, because every manga would then pile onto the fastest site.
+- **To sort by it**: Click **Sort by speed** under **Sites** > **All sites**. Suggestions then follow the new order, and you can **Undo** it right away. MangaGet never changes your order by itself, because every manga would then pile onto the fastest site.
 
 ## Manga at Once
 
 Each site has its own queue and **never waits for another**. If one is slow, busy, or stopped, the others keep going.
 
-Both of these are in **Settings**:
+Both of these are on the **Sites** page:
 
-- **For each site**: On the site's card. The default is one. More is faster, but puts more load on the site.
-- **All sites together**: The default is **No limit**. Set one only if your network or computer can't keep up. Sites then share the places, so one may have to wait for another to finish.
+- **For each site**: Click the site and look under **Speed**. The default is one. More is faster, but puts more load on the site.
+- **All sites together**: Under **All sites**. The default is **No limit**. Set one only if your network or computer can't keep up. Sites then share the places, so one may have to wait for another to finish.
+- **Same speed for the others**: Click **Apply to other sites**. Sites that must be read slowly are left alone. **Reset** brings back the defaults.
+
+## Using a Proxy
+
+If Windows already has a proxy set (software such as Clash usually does this), MangaGet follows it and **there is nothing to set up**. To choose one yourself, open the **Sites** page:
+
+1. Under **All sites**, click **Add proxy** and fill in a name, the type (HTTP or SOCKS5), the address, and the port. You can also paste something like `socks5://127.0.0.1:7890` into **Address**, and it is split up for you.
+2. Select it under **Proxy** above. All sites now go through it.
+3. To use it for one site only, or to leave one site out, click that site and choose under its own **Proxy**. Sites without a choice of their own follow **All sites**.
+
+The route for checking and downloading new versions is at the bottom, under **MangaGet updates**.
+
+- **One site, one route**: Pages, images, covers, and searches all take the same one.
+- **A broken proxy never turns into a direct connection**: Downloads wait and go on once the proxy is back. Otherwise the site would see your address without you knowing.
+- **A new proxy doesn't get around waiting**: When a site asks us to wait, MangaGet waits, whichever route it takes.
+- **Test**: Click **Test** to try the direct connection and every proxy. It shows how fast each answers, how many of 5 tries worked, and which sites it can't reach. It only runs when you click it and never switches for you.
+- **Passwords**: On Windows they are encrypted before they're saved, and must be entered again on another PC. The log, the health check, and AI never see a proxy's address or password, and AI can't change proxies.
+- **PAC files**: Not supported yet. Enter the proxy's address instead.
 
 ## Reading Summaries
 
@@ -115,7 +133,7 @@ Both of these are in **Settings**:
 
 All sites are checked at the same time, and none waits for another. By default each site checks **3 manga at once, 1 second apart**. The author's 54 bookmarks take about 15 seconds.
 
-To go faster or gentler, open **Settings** and adjust each site on its own card:
+To go faster or gentler, open the **Sites** page, click the site, and look under **Speed**:
 
 - **Manga at once**: 1 to 5.
 - **Gap (seconds)**: 1 to 60.
@@ -295,9 +313,10 @@ It keeps the last 300 things the AI did, and separately the last 100 things it l
 - **If you report a problem**: Attach both `mangaget.log` and `mangaget_crash.log`. Look through them first, since they contain the titles and URLs you downloaded.
 - **If the app is in the wrong language**: Click **中文** or **English** at the bottom of the sidebar. Chapter and site names always stay as the site writes them, so they keep matching your folders.
 - **If a task says it's offline**: It's your connection, not the site. Leave it alone and it carries on from the same chapter when you're back online.
+- **If a task says the proxy isn't responding**: Check that the proxy software is running. The task goes on by itself once it's back. If you can't wait, choose another proxy or no proxy on the **Sites** page.
 - **If a task stops and says 3 chapters in a row failed**: The site may be busy or blocking downloads. Click **Get missing pages** on that row later and it continues with what is left.
-- **If you want to turn a site off for a while**: On the **Settings** page, use the switch on that site's card.
-- **If downloads start failing**: On the **Settings** page, lower **Images at once** and raise **Rest per chapter** for that site. Going too fast can get you blocked temporarily.
+- **If you want to turn a site off for a while**: On the **Sites** page, click the site and use the switch at the top right.
+- **If downloads start failing**: On the **Sites** page, lower **Images at once** and raise **Rest per chapter** for that site. Going too fast can get you blocked temporarily.
 
 ## When Windows Blocks MangaGet
 

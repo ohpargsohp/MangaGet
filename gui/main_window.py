@@ -1,4 +1,4 @@
-"""gui/main_window.py — 主視窗：左側導覽、下載、任務、歷史、書籤。設定與站台管理在 settings_pages.py"""
+"""gui/main_window.py — 主視窗：左側導覽、下載、任務、歷史、書籤。設定在 settings_pages.py，網站在 sites_page.py"""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from core.download_manager import TaskState
 from core.i18n import LANGUAGES, language, tr
 from core.mcp import ALLOW_FILE
 from core.parser_engine import reading_order, typo_urls
+from core.proxy import GITHUB
 from core.shelf import record_id
 from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
 from engine.ai_manage import AiManage
@@ -36,6 +37,7 @@ from gui.odd_dialog import OddDialog
 from gui.parse_thread import ParseThread
 from gui.search_page import SearchPage, looks_like_url
 from gui.settings_pages import SettingsPages
+from gui.sites_page import SitesPage
 from gui.shelf import CoverWall, Hero
 from gui.shelf_page import GrabDialog, ShelfPage
 from gui.task_cards import TaskCard, group_of, make_card
@@ -65,7 +67,7 @@ class _UiLogBridge(QObject):
     line = Signal(str)
 
 
-class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiPage, VerifyPart,
+class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, CbzPage, AiPage, VerifyPart,
                  Engine, CbzWork, VerifyWork, RescanPart, AiTools, AiManage):
 
     def __init__(self, base_dir: Path):
@@ -179,7 +181,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
 
     def _set_nav(self, page: int, n: int = 0) -> None:
         """側欄文字；n 大於 0 時在右邊標數量。"""
-        self.nav.button(page).show_text(tr(("書架", "下載任務", "歷史", "書籤", "CBZ", "AI", "站台管理", "設定")[page]), n)
+        self.nav.button(page).show_text(tr(("書架", "下載任務", "歷史", "書籤", "CBZ", "AI", "網站", "設定")[page]), n)
 
     def _go(self, page: int) -> None:
         self.nav.button(page).setChecked(True)
@@ -193,9 +195,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         if page == PAGE_CBZ:
             self._cbz_look()
         if page == PAGE_SITES:
-            self._refresh_site_cards()              # 速度會隨著下載變
-        if page == PAGE_SETTINGS:
-            self._refresh_order()
+            self._refresh_sites()                   # 速度會隨著下載變
         if page == PAGE_AI:
             self._ai_show_apps()                    # 可能剛裝了別的 AI 程式，或自己改過設定檔
             self._ai_show_log()
@@ -222,7 +222,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
     def _check_version(self) -> None:
         if self._version_checker is not None:
             return
-        c = VersionChecker(self.gw.policy)
+        c = VersionChecker(self.gw.policy, lambda: self.proxies.route(GITHUB))
         c.found.connect(self._on_version_found, Qt.QueuedConnection)
         c.finished.connect(self._on_version_checked, Qt.QueuedConnection)
         self._version_checker = c
@@ -1115,7 +1115,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         網站完全沒回應時等不到，剩下的交給 main.py：見 still_busy()。
         """
         self._check_timer.stop()
-        for cancel in (self._version_checker, self._intro_finder):
+        for cancel in (self._version_checker, self._intro_finder, self._speedtest):
             if cancel is not None:
                 cancel.cancel.set()
         self.searcher.stop()
@@ -1126,7 +1126,7 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
             self.covers.pool.waitForDone(500)
             if self._parse_thread is not None and self._parse_thread.isRunning():
                 self._parse_thread.wait(500)
-            for t in (self._version_checker, self._finder, self._intro_finder):
+            for t in (self._version_checker, self._finder, self._intro_finder, self._speedtest):
                 if t is not None:
                     t.wait(300)
         except Exception:  # noqa: BLE001
@@ -1138,4 +1138,4 @@ class MainWindow(QMainWindow, SettingsPages, SearchPage, ShelfPage, CbzPage, AiP
         return (self._engine_busy() or any(p.activeThreadCount() > 0 for p in (
                     self.covers.pool, self.search_covers.pool, self.searcher.pool))
                 or any(th is not None and th.isRunning()
-                       for th in (self._parse_thread, self._version_checker, self._finder, self._intro_finder)))
+                       for th in (self._parse_thread, self._version_checker, self._finder, self._intro_finder, self._speedtest)))

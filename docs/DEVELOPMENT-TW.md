@@ -136,7 +136,7 @@ v6 的「下載到一半視窗消失」正是因為第 2 條路當時沒有做�
 
 ## 下載速度（v14 起各站分開設定）
 
-設定頁「各網站的開關與速度」，存在 `settings.json` 的 `site_speed`，不會改動 `sites/*.yaml`：
+「網站」頁點進各網站調整，存在 `settings.json` 的 `site_speed`，不會改動 `sites/*.yaml`：
 
 | 項目 | 範圍 | 預設 | 說明 |
 |------|------|------|------|
@@ -160,6 +160,19 @@ v6 的「下載到一半視窗消失」正是因為第 2 條路當時沒有做�
 | 自己的網路斷了（`core/net.py`，v35 起） | 不算網站的錯：原地等，每 10 秒看一次，回來就從那一話重抓，之前調低的速度也還原。`net.down` 是給畫面和 AI 看的「網路斷了」，沒有人在等了就要放下（v39） |
 
 **怎麼知道是自己斷網**：一話抓失敗、而且網站真的有狀況時，才去連幾個一直都在的主機（`net.HOSTS`，第一個是 Windows 自己拿來判斷的），有一個應門就算有網路。平常不會連。用 proxy 的電腦直接連會被擋，所以改問 proxy。檢查書籤時斷線最多等 10 分鐘（`NET_WAIT`），還沒回來就不記失敗，留給下一輪；要是記成失敗，6 小時內就不會再問了。測試時 `tests/helper.py` 把 `net.look` 換掉，不會真的連出去。
+
+## 代理（v47 起）
+
+`core/proxy.py` 的 `ProxyBook` 存清單和選擇（`settings.json` 的 `proxy`），`route(網站代號)` 回傳一條 `Route`。`SiteGate` 帶著它，所以網頁、圖片、封面、搜尋都走同一條；檢查新版和更新用 `GITHUB` 這個代號。每個請求都重問一次，改設定馬上生效。
+
+- **不能偷偷直連**：代理壞了就等（`_wait_for_net`），每 `net.AGAIN` 秒重問一次 `gate.route()`，使用者可能中途換了代理。
+- **該等的時間記在閘門，不在 `Route`**：換代理不會讓網站的 `Retry-After` 或規定的間隔重新計算。所以每個網站只有一個代理，不做輪流換 IP。
+- **是誰的問題**：`Route.blame()` 把例外分成「代理沒反應」「代理說帳密不對」（`ProxyTrouble`）和「網站的問題」。帳密不對時等下去也不會好，任務直接停。PySocks 會把真正的原因包在 `GeneralProxyError` 裡，要整串看過（`_socks_says`）。
+- **通不通要做到 TLS 握手才算**（`dial()`）：很多代理程式不管連不連得到，都先回「好了」。
+- **SOCKS5 一律用 `socks5h`**：網址交給代理去查，自己查的話，在有些地方查到的是假的。
+- **位址和密碼不外流**：密碼用 `core/secret.py`（Windows 的 DPAPI）鎖起來；錯誤訊息只寫使用者取的名稱；AI 只看得到 `uses_proxy`。新增會印例外的地方時，先經過 `blame()`。
+
+測試在 `tests/test_proxy.py`，用本機的假 HTTP 代理和假 SOCKS5 代理，`manga.test` 這個網址只有代理認得。
 
 plugin 作者：要同時查多頁時，宣告 `PARALLEL_LOOKUP = True` 並用 `gw.map(fn, items)`（`fn(gw, item)`），不要自己開執行緒；
 被網站拒絕時呼叫 `gw.slow_down()`。`postprocess()` 可能被多條執行緒同時呼叫，請勿共用可變狀態。
@@ -470,7 +483,9 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 | `gui/rescan_dialog.py` | 重掃來源的那張表；判斷在 `engine/rescan.py` |
 | `gui/intro.py` | 漫畫說明：橫幅上的一兩行、看全部的視窗、封面的提示 |
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
-| `gui/settings_pages.py` | 設定與站台管理兩頁 |
+| `gui/settings_pages.py` | 設定頁 |
+| `gui/sites_page.py` | 網站頁：左邊選，右邊改開關、順序、速度、代理 |
+| `gui/proxy_dialog.py` | 加入、編輯一個代理 |
 | `gui/main_window.py` | 其他分頁與整體操作 |
 
 **標誌**（v37 起）只畫在 `theme._logo()`：一頁漫畫、往下的箭頭、代表 AI 的星星。它會照看起來的大小換畫法，24 像素以下只留箭頭。改了之後跑 `python tools/icon.py`，重做執行檔用的 `assets/icon.ico`，不然 `test_app.py` 會擋。說明圖左上角的標誌也要跟著換。

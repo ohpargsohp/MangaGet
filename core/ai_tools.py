@@ -153,7 +153,8 @@ TOOLS = [
           change=True, danger=True, need=["ids"], ids=_IDS,
           keep_on_shelf={"type": "boolean", "default": False, "description": "true: keep the manga on the shelf and its bookmark."}),
     _tool("get_settings", "See settings and sites",
-          "Show MangaGet's settings, the limits of each, and every site with its key, address, order, speed settings, and measured speed.",
+          "Show MangaGet's settings, the limits of each, and every site with its key, address, order, speed settings, measured speed, and whether it goes through a proxy. "
+          "Proxies can only be seen and changed by the user, on the Sites page.",
           site={"type": "string", "description": "A site key: also show how that site is read, for editing it."}),
     _tool("change_settings", "Change settings",
           "Change one or more settings. Give only what should change. Values above a limit are lowered to the limit.",

@@ -117,7 +117,7 @@ class SearchPage:
         put(self.more_btn, "只看比較像的" if self._show_all_hits else "另有 {n} 部不太像的", **(
             {} if self._show_all_hits else {"n": others}))
         self.result_wall.set_empty(
-            "目前沒有開啟可以搜尋的網站。\n到「設定」把網站打開，或直接貼上漫畫網址。" if not s.sites
+            "目前沒有開啟可以搜尋的網站。\n到「網站」頁把網站打開，或直接貼上漫畫網址。" if not s.sites
             else "搜尋中…" if s.waiting
             else "網站沒有回應，晚點再試一次。" if len(s.errors) == len(s.sites)
             else "沒有找到。\n換短一點的名稱試試，或直接貼上漫畫網址。")

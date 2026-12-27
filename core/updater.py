@@ -30,6 +30,7 @@ from PySide6.QtCore import QLockFile, QThread, Signal
 
 from . import VERSION, version
 from .i18n import tr
+from .proxy import FOLLOW, Route
 from .spawn import spawn
 
 HOME = "_update"
@@ -102,17 +103,17 @@ class Updater(QThread):
     failed = Signal(str)
     ready = Signal()
 
-    def __init__(self, base: Path):
+    def __init__(self, base: Path, route: Route = FOLLOW):
         super().__init__()
-        self.base, self.cancel = Path(base), threading.Event()
+        self.base, self.cancel, self.route = Path(base), threading.Event(), route
 
     def run(self) -> None:
         try:
             self._prepare()
         except UpdateError as exc:
             why = str(exc)
-        except requests.RequestException:
-            why = tr("連不上 GitHub，或下載到一半斷線")
+        except requests.RequestException as exc:
+            why = str(self.route.blame(exc) or tr("連不上 GitHub，或下載到一半斷線"))
         except (OSError, zipfile.BadZipFile) as exc:
             why = tr("寫入檔案時出錯：{reason}", reason=exc)
         else:
@@ -129,7 +130,7 @@ class Updater(QThread):
     def _prepare(self) -> None:
         with requests.Session() as s:
             s.headers["User-Agent"] = f"MangaGet/{VERSION}"
-            r = s.get(version.LATEST_API, headers={"Accept": "application/vnd.github+json"}, timeout=15)
+            r = s.get(version.LATEST_API, headers={"Accept": "application/vnd.github+json"}, timeout=15, **self.route.args())
             r.raise_for_status()
             new = read_release(r.json())
             if new.number <= VERSION:
@@ -159,7 +160,7 @@ class Updater(QThread):
         for left in range(TRIES - 1, -1, -1):
             have = to.stat().st_size if to.exists() else 0
             try:
-                with s.get(new.url, headers={"Range": f"bytes={have}-"} if have else {}, stream=True, timeout=20) as r:
+                with s.get(new.url, headers={"Range": f"bytes={have}-"} if have else {}, stream=True, timeout=20, **self.route.args()) as r:
                     r.raise_for_status()
                     if r.status_code != 206:
                         have = 0                    # 不能接著抓，從頭來

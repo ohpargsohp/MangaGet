@@ -23,6 +23,7 @@ import requests
 
 from .i18n import tr
 from .image_check import HEAD, TAIL, looks_cut_off, looks_like_image
+from .proxy import FOLLOW, Route
 
 T = TypeVar("T")
 
@@ -75,10 +76,12 @@ class SiteGate:
     hold(秒)      整個網站暫停；已經送出的讓它跑完，新的一律等到時間到
     trouble()     記一次「網站有狀況」（一直失敗、403、429、5xx），下載管理器用來判斷要不要停
     streak        連續幾話因為網站有狀況而失敗，同一個網站的任務共用
+    route()       這個網站走哪條路（proxy.py）；每次都重問，改設定馬上生效。換了路，該等的時間照樣要等
     """
 
-    def __init__(self, limit: Callable[[str], int], interval: Callable[[], float] = lambda: 0.0):
-        self._limit, self._interval = limit, interval
+    def __init__(self, limit: Callable[[str], int], interval: Callable[[], float] = lambda: 0.0,
+                 route: Callable[[], Route] = lambda: FOLLOW):
+        self._limit, self._interval, self.route = limit, interval, route
         self._next_page = 0.0       # 什麼時候可以再讀一頁
         self._cv = threading.Condition()
         self._busy = {"page": 0, "image": 0}
@@ -176,9 +179,10 @@ class HttpGateway:
     RETRYABLE_STATUS = {500, 502, 503, 504, 429}
 
     def __init__(self, policy: HttpPolicy | None = None, logger: Callable[[str], None] | None = None,
-                 cancel: threading.Event | None = None, gate: SiteGate | None = None):
+                 cancel: threading.Event | None = None, gate: SiteGate | None = None, route: Callable[[], Route] | None = None):
         """
-        gate：這個網站的閘門（總上限、暫停）；沒給就不限制，例如問 GitHub 有沒有新版。
+        gate：這個網站的閘門（總上限、暫停、走哪條路）；沒給就不限制，例如問 GitHub 有沒有新版。
+        route：沒有閘門的走哪條路。
 
         cancel：設定後，等待重試中的請求會立刻放棄，也不再發新的請求（丟 Cancelled）。
 
@@ -190,6 +194,7 @@ class HttpGateway:
         self.log = logger or (lambda msg: None)
         self.cancel = cancel or threading.Event()
         self.gate = gate
+        self.route = gate.route if gate else route or (lambda: FOLLOW)
         # 同時查詢數（給 plugin 的 map 用），由下載管理器依各站設定填入；1 = 一次一個
         self.lookup_workers = 1
         self.lookup_limit = 99      # slow_down 之後的上限；下載管理器每話套用設定時會遵守
@@ -214,7 +219,7 @@ class HttpGateway:
         if n <= 1:
             return [fn(self, x) for x in items]
         while len(self._helpers) < n:
-            self._helpers.append(HttpGateway(self.policy, logger=self.log, cancel=self.cancel, gate=self.gate))
+            self._helpers.append(HttpGateway(self.policy, logger=self.log, cancel=self.cancel, gate=self.gate, route=self.route))
         for h in self._helpers[:n]:
             h.session.cookies.update(self.session.cookies)
 
@@ -289,7 +294,9 @@ class HttpGateway:
                     cookies=cookies or {},
                     timeout=policy.timeout,
                     allow_redirects=True,
+                    **self.route().args(),
                 )
+            self.route().heard(resp)
             if resp.status_code in self.RETRYABLE_STATUS:
                 raise requests.HTTPError(tr("HTTP {code}（暫時性，可重試）", code=resp.status_code), response=resp)
             if resp.status_code == 403 and self.gate:
@@ -324,8 +331,9 @@ class HttpGateway:
             # stream=True：不立即載入 body；配合 with 及時關閉，避免 session 累積
             with self._slot("image"), self.session.get(
                 url, headers=headers, cookies=cookies or {},
-                timeout=policy.timeout, allow_redirects=True, stream=True,
+                timeout=policy.timeout, allow_redirects=True, stream=True, **self.route().args(),
             ) as resp:
+                self.route().heard(resp)
                 if resp.status_code in self.RETRYABLE_STATUS:
                     raise requests.HTTPError(tr("HTTP {code}（暫時性，可重試）", code=resp.status_code), response=resp)
                 if resp.status_code != 200:
@@ -375,7 +383,9 @@ class HttpGateway:
             except (Cancelled, SiteBusy):
                 raise
             except Exception as exc:  # noqa: BLE001 — 重試層需捕捉所有網路例外
-                last_exc = exc
+                last_exc = exc = self.route().blame(exc) or exc
+                if getattr(exc, "auth", False):         # 代理說帳密不對：再試也一樣
+                    break
                 wait = policy.backoff_base * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
                 wait = self._respect_site(exc, wait)
                 if attempt < policy.max_retry:

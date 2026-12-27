@@ -180,6 +180,7 @@ class Offline:
             p.start()
             case.addCleanup(p.stop)
         case.addCleanup(net.down.clear)
+        case.addCleanup(setattr, net, "_last", (0.0, True))         # 別把「斷了」留給下一個測試
         site.down = True
 
     def back(self):
@@ -368,7 +369,7 @@ class HealthTest(Case):
         self.assertEqual((got.level, got.args["names"]), ("warn", ["不在"]))
 
     def test_sites_and_net(self):
-        with mock.patch("core.net.reach", lambda host, _port: host != "dead.com"), mock.patch("core.net.proxy", return_value=None):
+        with mock.patch("core.net.reach", lambda host, _port: host != "dead.com"), mock.patch("core.health.system_proxy", return_value=None):
             got = [f for f in check(self.facts(sites=[("A", "https://dead.com", 5, 0), ("B", "b.com", 4, 3), ("C", "c.com", 4, 1)]))
                    if f.what == "site"]
         self.assertEqual([f.level for f in got], ["bad", "warn", "ok"])

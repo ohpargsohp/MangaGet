@@ -38,6 +38,7 @@ from .i18n import tr
 from . import chapter_store, net
 from .chapters import chapter_key, looks_huge, match
 from .planner import Lane, Pace, Rate, estimate, pick_next
+from .proxy import FOLLOW, ProxyTrouble
 from .parser_engine import (
     comic_of, count_images, get_chapter_downloader, needs_count_first, needs_postprocess, parse_chapter_list,
     postprocess_image, resolve_images_with_meta, typo_urls,
@@ -276,7 +277,7 @@ class _TaskRunner(QRunnable):
                     while True:
                         troubles, limits = self.gate.troubles, (self._image_limit, self.gw.lookup_limit)
                         ok = self._try_chapter(chapter, folder)
-                        if ok or self.gate.troubles == troubles or net.online():
+                        if ok or self.gate.troubles == troubles or self.gate.route().online():
                             break
                         self._wait_for_net(limits)
                     if ok:
@@ -362,20 +363,34 @@ class _TaskRunner(QRunnable):
             raise _Stopped from None
         except SiteBusy as busy:
             self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=busy)
+        except ProxyTrouble as trouble:
+            self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=trouble)
+            if trouble.auth:
+                raise _SiteTrouble("代理「{name}」說帳號或密碼不對，改好再按「全部開始」", name=trouble.name) from None
         except Exception as ce:  # noqa: BLE001
             self.log.exception("章節處理失敗: %s", chapter.title)
             self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=ce)
         return False
 
     def _wait_for_net(self, limits: tuple[int, int]) -> None:
-        """自己的網路斷了：等它回來。剛才因為連不上而調低的速度也還原。"""
-        t = self.task
-        t.say("網路斷了，回來會自己接著抓")
-        self._say("《{title}》網路斷了，先等著", title=t.title)
+        """自己的網路斷了，或代理沒反應：等它回來。剛才因為連不上而調低的速度也還原。"""
+        t, route = self.task, self.gate.route()
+        if route.own:                       # 不會自己改成直接連
+            t.say("代理「{name}」沒反應，恢復了會自己接著抓", name=route.proxy.name)
+            self._say("《{title}》代理「{name}」沒反應，先等著", title=t.title, name=route.proxy.name)
+        else:
+            t.say("網路斷了，回來會自己接著抓")
+            self._say("《{title}》網路斷了，先等著", title=t.title)
         self._progress(force=True)
-        if not net.wait_back(t._cancel):
+        if route.own:
+            while not t._cancel.wait(net.AGAIN):
+                if self.gate.route().online():      # 等的時候使用者可能換了代理，每次都重問
+                    break
+            else:
+                raise _Stopped
+        elif not route.wait_back(t._cancel):
             raise _Stopped
-        self._say("《{title}》網路回來了，接著抓", title=t.title)
+        self._say("《{title}》代理恢復了，接著抓" if route.own else "《{title}》網路回來了，接著抓", title=t.title)
         self._image_limit, self.gw.lookup_limit = limits
         self.gate.streak = 0
         self.gw.reset_session()                     # 斷線前的連線多半已經沒用了
@@ -739,6 +754,7 @@ class DownloadManager(QObject):
         self.site_speed: dict[str, SiteSpeed] = {}      # 站台代號 → 個別設定
         self._gates: dict[str, SiteGate] = {}           # 站台代號 → 這個網站共用的閘門
         self.page_interval = lambda site_key: 0.0       # 網站規定每頁至少隔幾秒，由主視窗接到站台設定
+        self.route_of = lambda site_key: FOLLOW         # 走哪條路（proxy.py），由引擎接到代理設定
         self.total = 0                                  # 全部加起來最多幾部；0 是不限
         self.pace = Pace()
         self._ended: list = []                          # 這一批已經結束的
@@ -783,7 +799,7 @@ class DownloadManager(QObject):
             def limit(kind: str) -> int:
                 speed = self.speed_of(site_key)
                 return speed.images if kind == "image" else max(speed.lookups, speed.checks)
-            self._gates.setdefault(site_key, SiteGate(limit, lambda: self.page_interval(site_key)))
+            self._gates.setdefault(site_key, SiteGate(limit, lambda: self.page_interval(site_key), lambda: self.route_of(site_key)))
         return self._gates[site_key]
 
     def add_task(self, cfg: SiteConfig, title: str, chapters: list, out_dir: Path,

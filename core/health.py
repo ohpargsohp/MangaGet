@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 
 from . import VERSION, ai_apps, net
 from .cbz import has_disk
+from .proxy import FOLLOW, ProxyTrouble, Route, system_proxy
 
 FILES = ("settings.json", "shelf.json", "bookmarks.json", "history.json", "updates.json", "tasks.json", "intros.json", "cbz.json",
          "ai_log.json", "ai_allow.json")
@@ -50,6 +51,7 @@ class Facts:
     cbz_root: Path | None = None
     folders: list[tuple[str, Path]] = field(default_factory=list)       # 書架上每部（名稱, 資料夾）
     sites: list[tuple[str, str, int, int]] = field(default_factory=list)    # 開著的網站（名稱, 主機, 書籤幾部, 其中上次檢查失敗的）
+    routes: dict[str, Route] = field(default_factory=dict)      # 哪個網站（名稱）走哪條路；沒列的跟著系統
     unfinished: int = 0
     failed: list[str] = field(default_factory=list)     # 停下來、沒抓齊的（漫畫：原因）
     held: list[str] = field(default_factory=list)       # 突然多出來、等使用者看的漫畫
@@ -144,15 +146,23 @@ def _some(names: list[str], most: int = 5) -> list[str]:
 
 # ---------- 網路 ----------
 def _network(f: Facts) -> list[Finding]:
-    if not net.online():
+    states = {r.proxy: Route(r.proxy).check() for r in f.routes.values() if r.proxy}
+    if not net.online() and "ok" not in states.values():
         return [Finding("internet", "bad", "現在沒有網路", {}, "檢查網路線或 Wi-Fi。正在抓的會先等著，網路回來就自己接著抓")]
     out = [Finding("internet", "ok", "網路正常")]
-    if net.proxy() or not f.sites:              # 用 proxy 的電腦不能直接連網站，試了也不準
-        reached = [True] * len(f.sites)
-    else:
-        with ThreadPoolExecutor(min(8, len(f.sites))) as pool:
-            reached = list(pool.map(lambda s: not s[1] or net.reach(*_address(s[1])), f.sites))
-    for (name, _host, books, bad), ok in zip(f.sites, reached):
+    for proxy, state in states.items():
+        out.append(Finding("proxy", *{
+            "ok": ("ok", "代理「{name}」有反應"),
+            "auth": ("bad", "代理「{name}」說帳號或密碼不對"),
+            "dead": ("bad", "代理「{name}」沒反應")}[state], {"name": proxy.name}, *{
+            "ok": (),
+            "auth": ("到「網站」頁改這個代理的帳號和密碼",),
+            "dead": ("看看代理軟體有沒有打開，或到「網站」頁換一個。用它的網站會先等著，不會自己改成直接連",)}[state]))
+    route = {s[0]: f.routes.get(s[0], FOLLOW) for s in f.sites}
+    sites = [s for s in f.sites if states.get(route[s[0]].proxy, "ok") == "ok"]         # 代理壞了的，不用再一個一個說連不上
+    with ThreadPoolExecutor(max(1, min(8, len(sites)))) as pool:
+        reached = list(pool.map(lambda s: not s[1] or _reach(route[s[0]], *address(s[1])), sites))
+    for (name, _host, books, bad), ok in zip(sites, reached):
         if not ok:
             out.append(Finding("site", "bad", "{site}：連不上", {"site": name}, "網站可能掛了或換了網址。過一陣子再試，或先換別的網站"))
         elif bad and bad * 2 >= books:
@@ -163,7 +173,18 @@ def _network(f: Facts) -> list[Finding]:
     return out
 
 
-def _address(host: str) -> tuple[str, int]:
+def _reach(route: Route, host: str, port: int) -> bool:
+    """有代理的要做到握手才算：很多代理不管連不連得到都先說好。沒有代理的敲一下門就好。"""
+    if route.proxy is None and (route.direct or system_proxy() is None):
+        return net.reach(host, port)
+    try:
+        route.dial(host, port, tls=port == 443)
+        return True
+    except (OSError, ValueError, ProxyTrouble):
+        return False
+
+
+def address(host: str) -> tuple[str, int]:
     u = urlsplit(host if "//" in host else f"https://{host}")
     return u.hostname or host, u.port or (80 if u.scheme == "http" else 443)
 

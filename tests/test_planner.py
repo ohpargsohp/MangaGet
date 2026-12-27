@@ -11,7 +11,7 @@ from core import notify
 from core.download_manager import TaskState
 from core.planner import Lane, Load, Pace, estimate, fastest_first, share
 from core.parser_engine import Chapter
-from gui.main_window import PAGE_SETTINGS
+from gui.main_window import PAGE_SITES
 from tests.helper import Case
 from tests.test_sources import TwoSites
 
@@ -114,15 +114,17 @@ class SpeedShownTest(TwoSites):
 
     def test_sort_by_speed_only_when_asked(self):
         w = self.w
-        w._go(PAGE_SETTINGS)
+        w._go(PAGE_SITES)
         w._on_order_by_speed()
         self.assertEqual([c.key for c in w.registry.all_sites()][:2], ["big", "fake"], "還沒量夠，不能亂排")
         self.learn(w)
-        w._go(PAGE_SETTINGS)
+        w._go(PAGE_SITES)
         self.assertEqual([c.key for c in w.registry.all_sites()][:2], ["big", "fake"], "量到了也不能自己改順序")
-        words = [x.text() for x in w.order_rows.parentWidget().findChildren(QLabel)]
-        self.assertIn("快　一張圖 0.05 秒", words)
-        self.assertIn("慢　一張圖 0.40 秒", words)
+        words = [x.text() for x in w.findChildren(QLabel)]
+        self.assertTrue({"快", "慢"} <= set(words), "左邊就看得到快不快")
+        for key, text in (("fake", "快　一張圖 0.05 秒"), ("big", "慢　一張圖 0.40 秒")):
+            w._show_site(key)
+            self.assertIn(text, [x.text() for x in w.pages.widget(PAGE_SITES).findChildren(QLabel)])
         w._on_order_by_speed()
         self.assertEqual([c.key for c in w.registry.all_sites()][:2], ["fake", "big"])
         w.toast._on_undo()

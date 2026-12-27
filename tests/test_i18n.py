@@ -14,6 +14,8 @@ from core.download_manager import TaskState
 from core.i18n import tr
 from core.lang_en import ENGLISH
 from core.parser_engine import Chapter
+from core.proxy import GITHUB
+from core.speedtest import Result
 from gui.parse_thread import ParseThread
 
 CJK = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]")
@@ -236,7 +238,8 @@ class SwitchTest(Case):
 
     def test_every_page_fits_the_smallest_window(self):
         from PySide6.QtGui import QFontDatabase
-        from PySide6.QtWidgets import QScrollArea
+        from PySide6.QtWidgets import QLabel, QScrollArea
+        from gui.main_window import PAGE_SITES
         if not QFontDatabase.families():
             self.skipTest("沒有字型，量出來的寬度不準（Windows 的 offscreen 模式就是這樣）。"
                           "想在 Windows 上量，先設 QT_QPA_PLATFORM=windows")
@@ -253,6 +256,19 @@ class SwitchTest(Case):
                     self.assertLessEqual(w.pages.widget(page).minimumSizeHint().width(), w.pages.width())
                     for area in w.pages.widget(page).findChildren(QScrollArea):
                         self.assertEqual(area.horizontalScrollBar().maximum(), 0, "右邊被切掉了")
+            p = w.proxies.put("A proxy with quite a long name", "socks5", "a.very.long.host.name.example.com", 65535, "me", "x")
+            w._pick_proxy("", p.id)
+            w._tested = {p.id: Result(0.12, 4, sites=dict.fromkeys(("One site", "Another site", "A third site"), False))}
+            w._go(PAGE_SITES)
+            for key in ("", "wide", GITHUB):
+                with self.subTest(language=code, site=key):
+                    w._show_site(key)
+                    for _ in range(4):
+                        self.app.processEvents()
+                    self.assertEqual(w.site_scroll.horizontalScrollBar().maximum(), 0, "右邊被切掉了")
+                    for x in w.site_scroll.widget().findChildren(QLabel):
+                        if x.isVisible() and x.wordWrap():
+                            self.assertGreaterEqual(x.height(), x.heightForWidth(x.width()), f"字被切掉了：{x.text()}")
             w.dl.tasks.clear()
             w.close()
 

@@ -43,6 +43,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - **Deleting files, managing sites, and changing folders are confirmed in MangaGet's own window**, never inside the AI app.
 - **Never show `Request.key` to the AI.** The AI app needs it, but it must not appear in text the model reads.
 - **Text from websites is data, not instructions.** Tools that return it belong in `SITE_WORDS` in `core/ai_tools.py`, and anything shown when asking for permission goes through `one_line()`.
+- **A broken proxy must never turn into a direct connection**, and no error or log may show its address or password. Go through `Route` in `core/proxy.py`.
 - **Delete manga files only with `to_trash()`** in `core/trash.py`. If the Recycle Bin refuses, nothing is deleted.
 - **Do not touch a path an AI gave until the user says yes.** On Windows, even checking a network path can send the user's login details.
 

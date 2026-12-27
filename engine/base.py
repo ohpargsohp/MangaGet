@@ -23,13 +23,14 @@ from core import chapter_store, notify, safe_json, task_store
 from core.ai_desk import one_line
 from core.chapter_store import safe_name
 from core.download_manager import DownloadManager, DownloadTask, SiteSpeed, TaskState, group_of
-from core.health import Facts
+from core.health import Facts, address
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import tr
 from core.intros import IntroBook
 from core.json_store import JsonListStore
 from core.parser_engine import Chapter, reading_order
 from core.planner import Pace, fastest_first
+from core.proxy import ProxyBook
 from core.shelf import Shelf, record_id
 from core.site_registry import SiteRegistry, site_domain
 from core.sources import SourceBook
@@ -112,8 +113,10 @@ class Engine:
         self.registry.load()
         if isinstance(order := self._settings.get("site_order"), list):
             self.registry.order = [str(k) for k in order]
-        self.gw = HttpGateway(HttpPolicy(), logger=self._log)
+        self.proxies = ProxyBook(self._settings.get("proxy"))
+        self.gw = HttpGateway(HttpPolicy(), logger=self._log, route=self.proxies.route)
         self.dl = DownloadManager(self.gw)
+        self.dl.route_of = lambda key: self.proxies.route(key)
         self.dl.page_interval = lambda key: float(getattr(self.registry.sites.get(key), "page_interval", 0) or 0)
         # 顯式用 QueuedConnection：下載 worker 在背景執行緒 emit 這些 signal，
         # 佇列連接強制槽函式一定在「主執行緒的事件迴圈」執行。這是 PySide6 的鐵律——
@@ -274,6 +277,38 @@ class Engine:
         self._save_settings()
         self._log(tr("{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒；檢查新話一次 {checks} 部，每部隔 {check_rest} 秒",
                      site=key, **asdict(sp)))
+
+    def _speed_default(self, key: str) -> SiteSpeed:
+        """網站設定檔寫的預設；沒寫就是大家的預設。"""
+        cfg = self.registry.sites.get(key)
+        return self.dl.default_speed.changed(cfg.speed if cfg else {})
+
+    def _put_speeds(self, speeds: dict[str, SiteSpeed | None]) -> dict[str, SiteSpeed | None]:
+        """一次改好幾個網站的速度；None 是恢復預設。回傳原本的，給復原用。"""
+        saved = self._settings.setdefault("site_speed", {})
+        before = {k: self.dl.speed_of(k) if k in saved else None for k in speeds}
+        for key, sp in speeds.items():
+            self.dl.set_speed(key, sp or self._speed_default(key))
+            if sp is None:
+                saved.pop(key, None)
+            else:
+                saved[key] = asdict(sp)
+        self._save_settings()
+        return before
+
+    # ---------- 代理 ----------
+    def _save_proxies(self) -> None:
+        """日誌只寫名稱，位址和帳密不寫。"""
+        self._settings["proxy"] = self.proxies.dump()
+        self._save_settings()
+
+    def _pick_proxy(self, key: str, value: str) -> None:
+        """key 是空字串：整體；"github"：檢查新版和更新。"""
+        self.proxies.pick(key, value)
+        self._save_proxies()
+        p = self.proxies.get(value)
+        site = self.registry.sites[key].name if key in self.registry.sites else tr("MangaGet 更新" if key else "整體設定")
+        self._log(tr("{site} 的代理改成：{what}", site=site, what=p.name if p else tr({"system": "跟著 Windows 的設定", "none": "不用代理"}.get(value, "跟整體一樣"))))
 
     def _set_oldest_first(self, on: bool) -> None:
         self._settings["oldest_first"] = on         # 只影響之後按「下載」的，已經在清單裡的不動
@@ -557,14 +592,24 @@ class Engine:
         return next((t for t in reversed(self.dl.tasks) if t.source_url and t.source_url == rec.get("url")), None)
 
     # ---------- 健檢 ----------
-    def _health_facts(self) -> Facts:
-        """主執行緒用：把狀況抄一份，交給 core/health.py 在背景慢慢看。"""
-        marks: dict[str, list[bool]] = {}
-        hosts: dict[str, str] = {}                  # 書架上真的在用的網址最準，設定檔裡的不一定是現在的
+    def _hosts(self) -> dict[str, str]:
+        """每個網站現在的網址。書架上真的在用的最準，設定檔裡的不一定是現在的。"""
+        hosts: dict[str, str] = {}
         for r in self.shelf.all():
             if r.get("url") and (cfg := self.registry.resolve(r["url"])):
                 u = urlsplit(r["url"])
                 hosts.setdefault(cfg.key, f"{u.scheme}://{u.netloc}")
+        return {c.key: hosts.get(c.key) or c.base_url or site_domain(c) for c in self.registry.all_sites()}
+
+    def _site_addresses(self) -> list[tuple[str, str, int]]:
+        """開著的網站（名稱, 主機, 埠號），測速用。"""
+        hosts = self._hosts()
+        return [(c.name, *address(hosts[c.key])) for c in self.registry.all_sites() if c.enabled and hosts[c.key]]
+
+    def _health_facts(self) -> Facts:
+        """主執行緒用：把狀況抄一份，交給 core/health.py 在背景慢慢看。"""
+        marks: dict[str, list[bool]] = {}
+        hosts = self._hosts()
         for b in self.bookmarks.all():
             if cfg := self.registry.resolve(b.get("url", "")):
                 marks.setdefault(cfg.key, []).append(bool(self.updates.error(b["url"])))
@@ -572,8 +617,9 @@ class Engine:
         return Facts(
             base=self.base_dir, root=self.download_root, cbz_root=self._cbz_root(),
             folders=[(r.get("title", ""), Path(r["path"])) for r in self.shelf.all() if r.get("path")],
-            sites=[(c.name, hosts.get(c.key) or c.base_url or site_domain(c), len(marks.get(c.key, ())), sum(marks.get(c.key, ())))
+            sites=[(c.name, hosts[c.key], len(marks.get(c.key, ())), sum(marks.get(c.key, ())))
                    for c in self.registry.all_sites() if c.enabled],
+            routes={c.name: self.proxies.route(c.key) for c in self.registry.all_sites()},
             unfinished=sum(t._submitted for t in self.dl.tasks),
             failed=[tr("{title}（{reason}）", title=t.title, reason=t.text()) for t in self.dl.tasks if t.state in ended and not t._submitted],
             held=[title for title, *_ in self._held_books()],
