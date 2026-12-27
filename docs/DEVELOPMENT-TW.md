@@ -172,6 +172,12 @@ v6 的「下載到一半視窗消失」正是因為第 2 條路當時沒有做�
 - **SOCKS5 一律用 `socks5h`**：網址交給代理去查，自己查的話，在有些地方查到的是假的。
 - **位址和密碼不外流**：密碼用 `core/secret.py`（Windows 的 DPAPI）鎖起來；錯誤訊息只寫使用者取的名稱；AI 只看得到 `uses_proxy`。新增會印例外的地方時，先經過 `blame()`。
 
+**備用代理**（v48 起，`core/failover.py`）：`ProxyBook.route()` 每次都重問，所以有備用的代理換過去之後，下一個請求就走新的路，**`Route` 不能留著重複用**。誰來發現壞了：
+
+- `HttpGateway._with_retry()`：代理的問題馬上查；看不出是誰的問題的連線失敗，最後一次才查。查清楚之前會等（`Route.settle()`），換過去了就重新試，不算在重試次數裡。
+- 下載時整話失敗、而且路變了，整話重抓一次（`moved`）：有的網站的圖片網址只給原本那個位址用。已經抓好的圖不會重抓。
+- 只有「代理不通」才換，403、429、503 都不換。
+
 測試在 `tests/test_proxy.py`，用本機的假 HTTP 代理和假 SOCKS5 代理，`manga.test` 這個網址只有代理認得。
 
 plugin 作者：要同時查多頁時，宣告 `PARALLEL_LOOKUP = True` 並用 `gw.map(fn, items)`（`fn(gw, item)`），不要自己開執行緒；
@@ -485,7 +491,7 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 | `gui/covers.py` | 背景抓封面、快取在 `cache/covers/`（可隨時整個刪掉，會自動重建） |
 | `gui/settings_pages.py` | 設定頁 |
 | `gui/sites_page.py` | 網站頁：左邊選，右邊改開關、順序、速度、代理 |
-| `gui/proxy_dialog.py` | 加入、編輯一個代理 |
+| `gui/proxy_dialog.py` | 加入、編輯一個代理，選備用 |
 | `gui/main_window.py` | 其他分頁與整體操作 |
 
 **標誌**（v37 起）只畫在 `theme._logo()`：一頁漫畫、往下的箭頭、代表 AI 的星星。它會照看起來的大小換畫法，24 像素以下只留箭頭。改了之後跑 `python tools/icon.py`，重做執行檔用的 `assets/icon.ico`，不然 `test_app.py` 會擋。說明圖左上角的標誌也要跟著換。

@@ -61,7 +61,7 @@ class SettingsPages:
                     bool(self._settings.get("oldest_first", True)), self._set_oldest_first))
         row("自動檢查書籤更新", "打開程式時檢查，之後每 6 小時一次。關閉後仍可在書籤頁手動檢查。",
             Toggle(bool(self._settings.get("auto_check", True)), self._set_auto_check, "自動檢查書籤更新"))
-        row("抓完通知我", "全部抓完時，在畫面右下角跳出來。正在看 MangaGet 的時候不會跳。",
+        row("抓完通知我", "全部抓完、或代理換到備用的時候，在畫面右下角跳出來。正在看 MangaGet 的時候不會跳。",
             button("試一下", self._on_notify_try, name="text"),
             Toggle(bool(self._settings.get("notify", True)), self._set_notify, "抓完通知我"))
         row("外觀", "晚上用深色比較不刺眼。",

@@ -274,9 +274,16 @@ class _TaskRunner(QRunnable):
                 else:
                     if online:
                         self._rest(chapter)
+                    moved = 0
                     while True:
+                        route = self.gate.route()
                         troubles, limits = self.gate.troubles, (self._image_limit, self.gw.lookup_limit)
                         ok = self._try_chapter(chapter, folder)
+                        if not ok and moved < 3 and self.gate.route().proxy != route.proxy:
+                            moved += 1                  # 抓到一半換了代理：圖片網址可能只給原本那條路用，整話重拿
+                            self._say("{title}: 中途換了代理，圖片網址重新拿一次", title=chapter.title)
+                            self._fresh(limits)
+                            continue
                         if ok or self.gate.troubles == troubles or self.gate.route().online():
                             break
                         self._wait_for_net(limits)
@@ -375,8 +382,13 @@ class _TaskRunner(QRunnable):
     def _wait_for_net(self, limits: tuple[int, int]) -> None:
         """自己的網路斷了，或代理沒反應：等它回來。剛才因為連不上而調低的速度也還原。"""
         t, route = self.task, self.gate.route()
+        if not (route.pair and route.pair.both) and route.settle(t._cancel):         # 換到備用的了，不用等
+            return self._fresh(limits)
         if route.own:                       # 不會自己改成直接連
-            t.say("代理「{name}」沒反應，恢復了會自己接著抓", name=route.proxy.name)
+            if route.pair:
+                t.say("代理「{name}」和備用的都沒反應，恢復了會自己接著抓", name=route.pair.main.proxy.name)
+            else:
+                t.say("代理「{name}」沒反應，恢復了會自己接著抓", name=route.proxy.name)
             self._say("《{title}》代理「{name}」沒反應，先等著", title=t.title, name=route.proxy.name)
         else:
             t.say("網路斷了，回來會自己接著抓")
@@ -391,6 +403,11 @@ class _TaskRunner(QRunnable):
         elif not route.wait_back(t._cancel):
             raise _Stopped
         self._say("《{title}》代理恢復了，接著抓" if route.own else "《{title}》網路回來了，接著抓", title=t.title)
+        return self._fresh(limits)
+
+    def _fresh(self, limits: tuple[int, int]) -> None:
+        """換了路、或網路回來了：之前的失敗不算數。"""
+        t = self.task
         self._image_limit, self.gw.lookup_limit = limits
         self.gate.streak = 0
         self.gw.reset_session()                     # 斷線前的連線多半已經沒用了

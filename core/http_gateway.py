@@ -375,15 +375,26 @@ class HttpGateway:
 
     def _with_retry(self, desc: str, policy: HttpPolicy, op: Callable[[], T]) -> T:
         last_exc: Exception | None = None
-        for attempt in range(1, policy.max_retry + 1):
+        attempt = moved = 0
+        while attempt < policy.max_retry:
+            attempt += 1
             if self.cancel.is_set():
                 raise Cancelled
+            route = self.route()
             try:
                 return op()
             except (Cancelled, SiteBusy):
                 raise
             except Exception as exc:  # noqa: BLE001 — 重試層需捕捉所有網路例外
-                last_exc = exc = self.route().blame(exc) or exc
+                trouble = route.blame(exc)
+                last_exc = exc = trouble or exc
+                # 代理有備用的：查清楚是不是它壞了，換過去就馬上再試。看不出是誰的問題的，最後一次才查
+                lost = isinstance(exc, (requests.ConnectionError, requests.Timeout))
+                if (trouble or lost and attempt == policy.max_retry) and moved < 2 and route.settle(self.cancel):
+                    attempt, moved = 0, moved + 1
+                    continue
+                if trouble and route.pair and route.pair.both:      # 兩個代理都查過是壞的，再試也一樣，早點說
+                    break
                 if getattr(exc, "auth", False):         # 代理說帳密不對：再試也一樣
                     break
                 wait = policy.backoff_base * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
@@ -394,7 +405,7 @@ class HttpGateway:
                                 what=desc, attempt=attempt, reason=exc, seconds=f"{wait:.1f}"))
                     if self.cancel.wait(min(wait, MAX_HOLD)):
                         raise Cancelled from None
-        self.log(tr("{what} 已重試 {attempts} 次仍失敗", what=desc, attempts=policy.max_retry))
+        self.log(tr("{what} 已重試 {attempts} 次仍失敗", what=desc, attempts=attempt))
         if self.gate:
             self.gate.trouble()
         assert last_exc is not None

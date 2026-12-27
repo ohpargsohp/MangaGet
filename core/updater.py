@@ -106,6 +106,7 @@ class Updater(QThread):
     def __init__(self, base: Path, route: Route = FOLLOW):
         super().__init__()
         self.base, self.cancel, self.route = Path(base), threading.Event(), route
+        self._moved = False
 
     def run(self) -> None:
         try:
@@ -113,6 +114,11 @@ class Updater(QThread):
         except UpdateError as exc:
             why = str(exc)
         except requests.RequestException as exc:
+            pair = self.route.pair
+            if not self._moved and self.route.settle(self.cancel):      # 換到備用的代理了，從頭再來一次
+                self._moved, self.route = True, pair.now()
+                clean(self.base)
+                return self.run()
             why = str(self.route.blame(exc) or tr("連不上 GitHub，或下載到一半斷線"))
         except (OSError, zipfile.BadZipFile) as exc:
             why = tr("寫入檔案時出錯：{reason}", reason=exc)

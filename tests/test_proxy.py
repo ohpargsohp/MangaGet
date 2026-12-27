@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import Qt
 
 from tests.helper import Case, FakeSite, qt_app
-from core import health, net, proxy, secret, speedtest
+from core import failover, health, net, proxy, secret, speedtest
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.parser_engine import Chapter
@@ -223,6 +223,7 @@ class WayTest(Case):
     def start(self, *chapters):
         t = self.dl.add_task(self.cfg, "測試", [Chapter(f"{n}話", f"http://manga.test/c/{n}") for n in chapters], self.dir)
         self.dl.start_task(t)
+        self.addCleanup(self.dl.stop_task, t)       # 沒過的時候，別讓它一直等下去，連累後面的
         return t
 
     def end(self, t):
@@ -280,6 +281,7 @@ class WayTest(Case):
     def alive(port):
         def check(_route):
             with socket.socket() as s:
+                s.settimeout(0.3)               # Windows 連沒人聽的埠號，要兩秒才肯說不通
                 return "ok" if s.connect_ex(("127.0.0.1", port)) == 0 else "dead"
         return check
 
@@ -334,6 +336,209 @@ class WayTest(Case):
             self.assertEqual(gw.get(site).status_code, 200)
             with self.assertRaises(ProxyTrouble):
                 HttpGateway(HttpPolicy(max_retry=1), route=lambda: FOLLOW).get(site)
+
+
+class FailoverTest(unittest.TestCase):
+    """什麼時候換、什麼時候不換。check 的答案照名單給。"""
+
+    def setUp(self):
+        self.said = []
+        self.book = ProxyBook(tell=lambda pair, what: self.said.append(what))
+        self.addCleanup(self.book.close)
+        b = self.book.put("備用", "http", "b", 2)
+        a = self.book.put("主要", "http", "a", 1, backup=b.id)
+        self.book.pick("", a.id)
+        self.pair, self.state, self.asked = self.book.pair(a.id), {"主要": "ok", "備用": "ok"}, []
+        for p in (mock.patch.object(Route, "check", lambda r: self.look(r.proxy.name)), mock.patch("core.failover.GAP", 0.01)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def look(self, name):
+        self.asked.append(name)
+        got = self.state[name]
+        return got.pop(0) if isinstance(got, list) else got
+
+    def way(self):
+        return self.book.route("dm5").proxy.name
+
+    def settle(self):
+        return self.book.route("dm5").settle(threading.Event())
+
+    def test_switch_only_after_three_times(self):
+        self.state["主要"] = ["dead", "dead", "ok"]
+        self.assertFalse(self.settle())
+        self.assertEqual((self.way(), self.asked, self.said), ("主要", ["主要"] * 3, []), "一時不通不能換")
+        self.assertFalse(self.settle())
+        self.assertEqual(len(self.asked), 3, "剛查過是好的，不要一直查")
+        self.pair._fine = 0
+        self.state["主要"] = "dead"
+        self.assertTrue(self.settle())
+        self.assertEqual((self.way(), self.said), ("備用", [failover.SPARE]))
+
+    def test_wrong_password_switches_too(self):
+        self.state["主要"] = "auth"
+        self.assertTrue(self.settle())
+
+    def test_whole_network_blinked(self):
+        self.state["主要"] = ["dead", "dead", "dead", "ok"]
+        self.assertFalse(self.settle())
+        self.assertEqual((self.way(), self.said), ("主要", []), "整個網路斷了一下，不是代理的事")
+
+    def test_both_down_stays_and_says_once(self):
+        self.state.update({"主要": "dead", "備用": "dead"})
+        self.assertFalse(self.settle())
+        self.assertFalse(self.settle())
+        self.assertEqual((self.way(), self.said), ("主要", [failover.BOTH]))
+        self.state["備用"] = "ok"
+        self.assertTrue(self.settle())
+        self.assertEqual(self.way(), "備用")
+
+    def test_back_after_a_while(self):
+        self.state["主要"] = "dead"
+        self.settle()
+        self.state["主要"] = "ok"
+        self.asked.clear()
+        self.way()
+        self.assertEqual(self.asked, [], "10 分鐘內不看")
+        for n in range(3):
+            self.pair._look = 0
+            self.assertTrue(self.pair.on_spare)
+            self.way()
+            self.assertTrue(self.pair._idle.wait(5))
+            if n == 0:
+                self.assertGreater(self.pair._look, time.monotonic() + 30, "每次要隔開")
+        self.assertEqual((self.way(), self.said), ("主要", [failover.SPARE, failover.MAIN]))
+
+    def test_not_back_if_it_wobbles(self):
+        self.state["主要"] = "dead"
+        self.settle()
+        self.state["主要"] = ["ok", "ok", "dead", "ok", "ok"]
+        for _ in range(5):
+            self.pair._look = 0
+            self.way()
+            self.pair._idle.wait(5)
+        self.assertEqual(self.way(), "備用", "要連續三次")
+
+    def test_spare_breaks(self):
+        self.state["主要"] = "dead"
+        self.settle()
+        self.state.update({"主要": "ok", "備用": "dead"})
+        self.assertTrue(self.settle(), "備用的也壞了、原本的好了：馬上換回來，不用等")
+        self.assertEqual(self.way(), "主要")
+
+    def test_other_changes_keep_the_state(self):
+        self.state["主要"] = "dead"
+        self.settle()
+        self.book.pick("dm5", NONE)
+        self.book.put("別的", "http", "c", 3)
+        self.assertEqual(self.book.route("x").proxy.name, "備用")
+        self.pair.back()
+        self.assertEqual(self.book.route("x").proxy.name, "主要", "使用者自己換回來")
+
+    def test_saved_and_deleted(self):
+        saved = json.loads(json.dumps(self.book.dump()))
+        again = ProxyBook(saved)
+        self.addCleanup(again.close)
+        a = next(p for p in again.list if p.name == "主要")
+        self.assertEqual(again.pair(a.id).spare.proxy.name, "備用")
+        again.put("主要", "http", "a", 1, pid=a.id)
+        self.assertIsNotNone(again.pair(a.id), "沒說要改備用就留著")
+        again.drop(a.backup)
+        self.assertEqual((again.pair(a.id), again.list[0].backup), (None, ""))
+        saved["list"][1]["backup"] = saved["list"][1]["id"]
+        self.assertIsNone(ProxyBook(saved).pair(a.id), "不能拿自己當備用")
+
+    def test_no_backup_is_instant(self):
+        self.assertFalse(Route(proxy.Proxy("1", "x", "http", "h", 1)).settle(threading.Event()))
+        self.assertFalse(FOLLOW.settle(threading.Event()))
+        self.assertEqual(self.asked, [])
+
+
+class FailoverWayTest(WayTest):
+    """真的抓，主要的壞了。"""
+    test_http = test_socks = test_wrong_password_stops_and_says_so = test_dead_proxy_waits_and_never_goes_direct = None
+    test_changing_the_proxy_while_waiting = test_stop_while_the_proxy_is_dead = test_site_says_wait_even_after_a_new_proxy = None
+    test_direct_ignores_the_system_proxy = None
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(self.book.close)
+        for p in (mock.patch("core.failover.GAP", 0.02), mock.patch("core.net.AGAIN", 0.05), mock.patch("core.net.FRESH", 0.0),
+                  mock.patch.object(Route, "check", lambda r: WayTest.alive(r.proxy.port)(r))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def both(self, main, spare):
+        b = self.book.put("備用", "http", "127.0.0.1", spare)
+        a = self.book.put("主要", "http", "127.0.0.1", main, backup=b.id)
+        self.book.pick("fake", a.id)
+        return self.book.pair(a.id)
+
+    def test_main_is_down(self):
+        spare = HttpProxy(self.site)
+        self.addCleanup(spare.close)
+        self.both(free_port(), spare.port)
+        t = self.end(self.start(1, 2))
+        self.assertEqual((t.state, self.site.requests), (TaskState.DONE, len(spare.asked)))
+        self.assertNotIn("沒反應", "\n".join(self.logs), "換得過去就不用等")
+
+    def test_breaks_midway_and_asks_for_new_image_links(self):
+        """抓到一半壞了，而且圖片網址只給原本那條路：換過去之後整話重新問一次。"""
+        main, spare = HttpProxy(self.site), HttpProxy(self.site)
+        self.addCleanup(spare.close)
+        pair = self.both(main.port, spare.port)
+        real, first = FakeSite._answer, []
+
+        def answer(site, h):
+            if h.path.startswith("/i/1/3") and not first:
+                first.append(1)
+                main.close()
+                h.close_connection = True
+                return h.connection.close()
+            if h.path.startswith("/i/1/") and first and not any(p == "/c/1" for _, p in site.times[self.mark:]):
+                site.times.append((0, h.path))
+                return site._send(h, 403, b"")
+            if first and h.path == "/c/1":
+                self.mark = 0
+                site.times.append((0, h.path))
+            return real(site, h)
+        self.mark = 1
+        with mock.patch.object(FakeSite, "_answer", answer):
+            t = self.end(self.start(1))
+        self.assertEqual((t.state, pair.on_spare), (TaskState.DONE, True))
+        self.assertGreaterEqual(sum(p == "/c/1" for _, p in self.site.times), 2, "圖片網址要重新拿")
+        self.assertIn("中途換了代理", "\n".join(self.logs))
+
+    def test_site_trouble_does_not_switch(self):
+        main, spare = HttpProxy(self.site), HttpProxy(self.site)
+        self.addCleanup(main.close)
+        self.addCleanup(spare.close)
+        pair = self.both(main.port, spare.port)
+        for code in (403, 429, 503):
+            self.site.rules.update({(1, n): code for n in range(1, 6)})
+            self.end(self.start(1))
+            self.assertEqual((pair.on_spare, spare.asked), (False, []), f"{code} 是網站的意思，不能換條路再敲門")
+
+    def test_both_down_then_spare_comes_back(self):
+        port = free_port()
+        self.both(free_port(), port)
+        t = self.start(1)
+        end = time.monotonic() + 20
+        while "都沒反應" not in t.text() and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertIn("代理「主要」和備用的都沒反應", t.text())
+        self.assertNotIn("後重試", "\n".join(self.logs), "兩個都查過是壞的，就不要再重試")
+        self.assertEqual(self.site.requests, 0)
+        spare = HttpProxy(self.site, port=port)
+        self.addCleanup(spare.close)
+        self.assertEqual(self.end(t).state, TaskState.DONE)
+
+    def test_reading_a_page(self):
+        spare = HttpProxy(self.site)
+        self.addCleanup(spare.close)
+        self.both(free_port(), spare.port)
+        gw = HttpGateway(HttpPolicy(max_retry=1), route=lambda: self.book.route("fake"))
+        self.assertEqual(gw.get("http://manga.test/c/1").status_code, 200, "搜尋、檢查新話也一樣：換過去就再試")
 
 
 class BlameTest(Case):
@@ -471,6 +676,40 @@ class PageTest(Case):
         self.assertEqual(e.word.text(), "", "存好的密碼不顯示")
         e._save()
         self.assertIsNone(e.result_args["password"], "沒動就是不改")
+
+    def test_backup_on_the_page(self):
+        from PySide6.QtWidgets import QLabel, QPushButton
+        from gui.proxy_dialog import ProxyDialog
+        w = self.open()
+        b = w.proxies.put("公司", "http", "b", 2)
+        a = w.proxies.put("家裡", "http", "a", 1)
+        self.assertTrue(ProxyDialog(a, [], w).spare.isHidden() or not ProxyDialog(a, [], w).spare.parent().isVisible())
+        d = ProxyDialog(a, [b], w)
+        d._backup = b.id
+        d._save()
+        w.proxies.put(**d.result_args)
+        w._save_proxies()
+        w._pick_proxy("two", a.id)
+        self.assertEqual(next(x for x in self.saved()["proxy"]["list"] if x["name"] == "家裡")["backup"], b.id)
+
+        def words():
+            self.settle()
+            return "\n".join(x.text() for x in w.site_scroll.widget().findChildren(QLabel) if x.isVisibleTo(w))
+        w._show_site("")
+        self.assertIn("備用：公司", words())
+        with mock.patch.object(Route, "check", lambda r: "dead" if r.proxy.name == "家裡" else "ok"), mock.patch("core.failover.GAP", 0.01), \
+                mock.patch("core.notify.show", return_value=True) as show:
+            self.assertTrue(w.dl.route_of("two").settle(threading.Event()))
+            end = time.monotonic() + 5
+            while not show.called and time.monotonic() < end:
+                self.app.processEvents()
+        self.assertIn("先改用備用的「公司」", show.call_args[0][1])
+        self.assertIn("現在用備用的「公司」", words())
+        badges = {r.key: r.badge.text() for i in range(w.site_rows.count()) for r in [w.site_rows.itemAt(i).widget()]}
+        self.assertEqual((badges["two"], badges["one"]), ("用備用的", ""))
+        next(x for x in w.site_scroll.widget().findChildren(QPushButton) if x.text() == "現在換回來" and x.isVisibleTo(w)).click()
+        self.settle()
+        self.assertEqual(w.dl.route_of("two").proxy.name, "家裡")
 
     def test_test_button(self):
         w = self.open()

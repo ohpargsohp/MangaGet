@@ -187,13 +187,38 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "要用別的代理，先到「整體設定」加入。": "To use another proxy, add it under All sites first.",
     "連 GitHub 檢查新版、下載新版時走哪條路。漫畫網站不受影響。": "The route to GitHub, for checking and downloading new versions. Manga sites aren't affected.",
     "代理清單": "Proxies",
+    "壞了改用": "Backup",
+    "這個代理壞了，先改用哪一個": "Which proxy takes over when this one is down",
+    "沒有備用": "No backup",
+    "沒有備用 ▾": "No backup ▾",
+    "備用：{spare}": "Backup: {spare}",
+    "「{name}」的備用": "\"{name}\" (as its backup)",
+    "用備用的": "On backup",
+    "壞了，現在用備用的「{spare}」": "Down. Using the backup \"{spare}\" now",
+    "現在換回來": "Switch back now",
+    "代理換回「{name}」": "Switched back to the proxy \"{name}\"",
+    "「{name}」壞了，現在用備用的「{spare}」。它恢復、而且穩定之後，會自己換回來。":
+        "\"{name}\" is down, so the backup \"{spare}\" is in use. MangaGet switches back once it has been stable for a while.",
+    "壞了會先改用「{spare}」。兩個都壞就先等著，不會自己改成直接連。":
+        "If it goes down, \"{spare}\" takes over. If both are down, MangaGet waits. It never switches to a direct connection by itself.",
+    "代理「{name}」壞了，先改用備用的「{spare}」。它恢復了會自己換回來":
+        "The proxy \"{name}\" is down, so the backup \"{spare}\" took over. MangaGet switches back once it recovers",
+    "代理「{name}」恢復了，已經換回來": "The proxy \"{name}\" is back and in use again",
+    "代理「{name}」和備用的「{spare}」都沒反應。用它們的網站先等著，恢復了會自己接著抓":
+        "Neither the proxy \"{name}\" nor its backup \"{spare}\" is responding. Their sites wait and go on once one is back",
+    "代理「{name}」和備用的都沒反應，恢復了會自己接著抓": "Neither the proxy \"{name}\" nor its backup is responding. The download goes on by itself once one is back",
+    "{title}: 中途換了代理，圖片網址重新拿一次": "{title}: the proxy changed midway, getting the image links again",
+    "現在用備用的「{spare}」，不是「{name}」": "The backup \"{spare}\" is in use instead of \"{name}\"",
+    "「{name}」恢復、而且穩定之後，會自己換回來。想馬上換，到「網站」頁按「現在換回來」":
+        "MangaGet switches back to \"{name}\" once it has been stable for a while. To do it now, click Switch back now on the Sites page",
     "還沒有加入。有用 Clash 之類的軟體時，通常只要讓它設定 Windows 的代理就好，不必在這裡加。":
         "None yet. With software such as Clash, letting it set the Windows proxy is usually enough, and you don't need to add it here.",
     "加入代理": "Add proxy",
     "編輯代理": "Edit proxy",
     "刪除代理": "Delete proxy",
     "刪除代理「{name}」？": "Delete the proxy \"{name}\"?",
-    "{names} 正在用它，刪掉後會改成別的路，可能就變成直接連。": "It's in use by: {names}. They'll take another route afterwards, which may be a direct connection.",
+    "正在用它的：{names}。刪掉後會改成別的路，可能就變成直接連；當備用的，就變成沒有備用。":
+        "In use by: {names}. They'll take another route afterwards, which may be a direct connection. Where it is the backup, there will be none.",
     "已加入「{name}」。在上面選它，或點進網站選，才會用到": "Added \"{name}\". Select it above, or on a site's page, to use it",
     "已加入代理：{name}": "Proxy added: {name}",
     "{site} 的代理改成：{what}": "Proxy of {site} changed to: {what}",
@@ -1136,8 +1161,8 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "有 {n} 部沒抓齊：{names}": ("{n} manga is incomplete: {names}", "{n} manga are incomplete: {names}"),
     "沒辦法跳出通知：{text}": "Couldn't show a notification: {text}",
     "抓完通知我": "Tell me when it's done",
-    "全部抓完時，在畫面右下角跳出來。正在看 MangaGet 的時候不會跳。":
-        "Shows a notification at the bottom right when all downloads have ended. Not while you're looking at MangaGet.",
+    "全部抓完、或代理換到備用的時候，在畫面右下角跳出來。正在看 MangaGet 的時候不會跳。":
+        "Shows a notification at the bottom right when all downloads have ended, or when a backup proxy takes over. Not while you're looking at MangaGet.",
     "試一下": "Try it",
     "抓完的時候，會像這樣告訴你": "This is how you'll know when downloads are done",
     "送出去了。沒看到的話，看看 Windows 的「專注輔助」或通知是不是關掉了":

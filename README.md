@@ -96,7 +96,7 @@ Besides the features at the top, MangaGet offers:
 
 - **Time left**: Running downloads show about how many minutes remain, not counting chapters you already have.
 - **Site speed**: Each site is marked Fast, Average, or Slow from real downloads on your computer. You can sort by it.
-- **Proxies**: HTTP and SOCKS5, for everything or chosen per site. If a proxy goes down, downloads wait and never fall back to a direct connection.
+- **Proxies**: HTTP and SOCKS5, for everything or chosen per site. A backup can take over when a proxy goes down, and MangaGet switches back later. With none left, downloads wait and never fall back to a direct connection.
 - **Health check**: Looks over your disk, connection, sites, and schedule, and says what to do about any problem.
 - **CBZ conversion**: Saves a CBZ copy for reading on a tablet. The original images stay as they are.
 

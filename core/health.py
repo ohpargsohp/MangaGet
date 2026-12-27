@@ -146,7 +146,10 @@ def _some(names: list[str], most: int = 5) -> list[str]:
 
 # ---------- 網路 ----------
 def _network(f: Facts) -> list[Finding]:
-    states = {r.proxy: Route(r.proxy).check() for r in f.routes.values() if r.proxy}
+    ways = [r for r in f.routes.values() if r.proxy]
+    pairs = {r.pair.main.proxy: r.pair for r in ways if r.pair}
+    proxies = dict.fromkeys([p for r in ways for p in ([r.pair.main.proxy, r.pair.spare.proxy] if r.pair else [r.proxy])])
+    states = {p: Route(p).check() for p in proxies}         # 備用的也看：平常沒在用，壞了也不會知道
     if not net.online() and "ok" not in states.values():
         return [Finding("internet", "bad", "現在沒有網路", {}, "檢查網路線或 Wi-Fi。正在抓的會先等著，網路回來就自己接著抓")]
     out = [Finding("internet", "ok", "網路正常")]
@@ -158,6 +161,9 @@ def _network(f: Facts) -> list[Finding]:
             "ok": (),
             "auth": ("到「網站」頁改這個代理的帳號和密碼",),
             "dead": ("看看代理軟體有沒有打開，或到「網站」頁換一個。用它的網站會先等著，不會自己改成直接連",)}[state]))
+        if (pair := pairs.get(proxy)) and pair.on_spare:
+            out.append(Finding("proxy", "warn", "現在用備用的「{spare}」，不是「{name}」", {"name": proxy.name, "spare": pair.spare.proxy.name},
+                               "「{name}」恢復、而且穩定之後，會自己換回來。想馬上換，到「網站」頁按「現在換回來」", {"name": proxy.name}))
     route = {s[0]: f.routes.get(s[0], FOLLOW) for s in f.sites}
     sites = [s for s in f.sites if states.get(route[s[0]].proxy, "ok") == "ok"]         # 代理壞了的，不用再一個一個說連不上
     with ThreadPoolExecutor(max(1, min(8, len(sites)))) as pool:

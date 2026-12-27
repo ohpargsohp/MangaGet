@@ -165,6 +165,11 @@ class SitesPage:
 
     def _put_proxy_badge(self, w: QLabel, key: str) -> bool:
         value = self.proxies.choice(key)
+        pair = self.proxies.pair(self.proxies.all if value == SAME else value)
+        if pair and pair.on_spare:
+            put(w, "用備用的")
+            set_look(w, "tone", "warn")
+            return True
         if p := self.proxies.get(value):
             w.setText(p.name if len(p.name) <= 8 else p.name[:7] + "…")
         elif value == NONE:
@@ -321,7 +326,15 @@ class SitesPage:
         if key and not self.proxies.list:
             v.addWidget(note("要用別的代理，先到「整體設定」加入。"))
         elif self.proxies.route(key).own:
-            v.addWidget(note("代理沒反應時會先等著，不會自己改成直接連。"))
+            pair = self.proxies.route(key).pair
+            if pair and pair.on_spare:
+                w = note("「{name}」壞了，現在用備用的「{spare}」。它恢復、而且穩定之後，會自己換回來。", name=pair.main.proxy.name, spare=pair.spare.proxy.name)
+                set_look(w, "tone", "warn")
+                v.addWidget(w)
+            elif pair:
+                v.addWidget(note("壞了會先改用「{spare}」。兩個都壞就先等著，不會自己改成直接連。", spare=pair.spare.proxy.name))
+            else:
+                v.addWidget(note("代理沒反應時會先等著，不會自己改成直接連。"))
 
     def _proxy_list_card(self) -> None:
         busy = self._speedtest is not None
@@ -343,6 +356,17 @@ class SitesPage:
         if p:
             words.addWidget(ElidedLabel(p.name, "h2"))
             words.addWidget(ElidedLabel(p.address(), "muted"))
+            if pair := self.proxies.pair(pid):
+                spare = pair.spare.proxy.name
+                line = note("壞了，現在用備用的「{spare}」" if pair.on_spare else "備用：{spare}", spare=spare)
+                if pair.on_spare:
+                    set_look(line, "tone", "warn")
+                words.addWidget(line)
+                if pair.on_spare:
+                    h2 = QHBoxLayout()
+                    h2.addWidget(button("現在換回來", lambda: self._on_proxy_back(pid), name="link"))
+                    h2.addStretch()
+                    words.addLayout(h2)
             if p.lost:
                 lost = note("密碼打不開了（可能換過電腦），按「編輯」重新填。")
                 set_look(lost, "tone", "bad")
@@ -427,7 +451,7 @@ class SitesPage:
         self._later()
 
     def _on_add_proxy(self) -> None:
-        dlg = ProxyDialog(parent=self)
+        dlg = ProxyDialog(others=self.proxies.list, parent=self)
         if dlg.exec() == QDialog.Accepted:
             p = self.proxies.put(**dlg.result_args)
             self._save_proxies()
@@ -436,20 +460,27 @@ class SitesPage:
             self.toast.say("已加入「{name}」。在上面選它，或點進網站選，才會用到", name=p.name)
 
     def _on_edit_proxy(self, pid: str) -> None:
-        dlg = ProxyDialog(self.proxies.get(pid), parent=self)
+        dlg = ProxyDialog(self.proxies.get(pid), [p for p in self.proxies.list if p.id != pid], self)
         if dlg.exec() == QDialog.Accepted:
             self.proxies.put(**dlg.result_args)
             self._tested.pop(pid, None)
             self._save_proxies()
             self._later()
 
+    def _on_proxy_back(self, pid: str) -> None:
+        if pair := self.proxies.pair(pid):
+            pair.back()
+            self._log(tr("代理換回「{name}」", name=pair.main.proxy.name))
+            self._later()
+
     def _on_drop_proxy(self, pid: str) -> None:
         p, used = self.proxies.get(pid), self.proxies.used_by(pid)
         names = [tr("整體設定") if not k else tr("MangaGet 更新") if k == GITHUB else self.registry.sites[k].name
                  for k in used if not k or k == GITHUB or k in self.registry.sites]
+        names += [tr("「{name}」的備用", name=x.name) for x in self.proxies.list if x.backup == pid]
         text = tr("刪除代理「{name}」？", name=p.name)
         if names:
-            text += "\n\n" + tr("{names} 正在用它，刪掉後會改成別的路，可能就變成直接連。", names=names)
+            text += "\n\n" + tr("正在用它的：{names}。刪掉後會改成別的路，可能就變成直接連；當備用的，就變成沒有備用。", names=names)
         if QMessageBox.question(self, tr("刪除代理"), text) == QMessageBox.Yes:
             self.proxies.drop(pid)
             self._tested.pop(pid, None)

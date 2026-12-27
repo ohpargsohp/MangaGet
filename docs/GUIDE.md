@@ -107,10 +107,19 @@ The route for checking and downloading new versions is at the bottom, under **Ma
 
 - **One site, one route**: Pages, images, covers, and searches all take the same one.
 - **A broken proxy never turns into a direct connection**: Downloads wait and go on once the proxy is back. Otherwise the site would see your address without you knowing.
+- **You can set a backup**: With two or more in the list, click **Edit** and choose another one under **Backup**. See below.
 - **A new proxy doesn't get around waiting**: When a site asks us to wait, MangaGet waits, whichever route it takes.
 - **Test**: Click **Test** to try the direct connection and every proxy. It shows how fast each answers, how many of 5 tries worked, and which sites it can't reach. It only runs when you click it and never switches for you.
 - **Passwords**: On Windows they are encrypted before they're saved, and must be entered again on another PC. The log, the health check, and AI never see a proxy's address or password, and AI can't change proxies.
 - **PAC files**: Not supported yet. Enter the proxy's address instead.
+
+### Backup Proxy
+
+- **When it takes over**: The proxy fails 3 checks in a row and the backup works. That takes from a few seconds to about half a minute, and the chapter being downloaded carries on by itself.
+- **When it doesn't**: Not when a site says it's busy or blocks us, because then the site wants us to wait. Not when your whole connection is down either.
+- **When it switches back**: At least 10 minutes later, once the main proxy has passed 3 checks in a row, so an unsteady proxy doesn't cause constant switching. To do it right away, click **Switch back now** in the list on the **Sites** page.
+- **When both are down**: MangaGet waits and never connects directly. Whichever comes back first is used.
+- **You're told**: In the window while you're looking at it, otherwise with a notification. To stop those, turn off **Tell me when it's done** in **Settings**.
 
 ## Reading Summaries
 
@@ -161,7 +170,7 @@ When all downloads have ended, a notification appears at the bottom right of you
 - **Only once**: It waits until everything has ended, rather than telling you about each manga.
 - **Not while you're looking**: It stays quiet when you're using the MangaGet window, and when you stopped the downloads yourself.
 - **Also without a window**: You're told about downloads that AI, commands, or a schedule started in the background, too.
-- **To turn it off**: Use **Tell me when it's done** in **Settings**. **Try it** next to it shows a sample.
+- **To turn it off**: Use **Tell me when it's done** in **Settings**. This also turns off the messages about backup proxies. **Try it** next to it shows a sample.
 - **If you don't see it**: Check whether **Focus Assist** (**Do not disturb** on Windows 11) is on, or notifications are turned off in Windows.
 
 ## CBZ Files for Your Tablet

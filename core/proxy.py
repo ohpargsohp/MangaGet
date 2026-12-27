@@ -3,7 +3,7 @@ proxy.py — 代理：清單、哪個網站走哪一條、壞了是誰的問題
 
   Proxy        一個代理（名稱、種類、位址、帳密）
   Route        一條出去的路：跟著系統、直接連、或走某個代理
-  ProxyBook    清單和選擇。整體選一個；每個網站可以另外選，沒選就跟整體
+  ProxyBook    清單和選擇。整體選一個；每個網站可以另外選，沒選就跟整體。每個代理可以有一個備用，怎麼換看 failover.py
 
 每個網站的閘門（SiteGate）帶著自己的 Route，網頁、圖片、封面、搜尋都從閘門過，所以同一個網站一定走同一條路。
 兩件事不能改：
@@ -21,6 +21,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field, replace
+from typing import Callable
 from urllib.parse import quote, unquote, urlsplit
 from urllib.request import getproxies
 
@@ -29,6 +30,7 @@ import requests
 import socks
 
 from . import net, secret
+from .failover import Failover
 from .i18n import tr
 
 KINDS = {"http": "HTTP", "socks5": "SOCKS5"}
@@ -56,6 +58,7 @@ class Proxy:
     password: str = field(default="", repr=False)       # 不要印出來
     locked: str = field(default="", repr=False)         # 存檔用的樣子
     lost: bool = False                                  # 存過密碼但打不開了（換了電腦），要重填
+    backup: str = ""                                    # 壞了改用哪一個（id）；備用的備用不算
 
     def url(self) -> str:
         """socks5h：網址由代理去查。自己查的話，在有些地方查到的是假的。"""
@@ -178,6 +181,7 @@ class Route:
 
     def __init__(self, proxy: Proxy | None = None, direct: bool = False):
         self.proxy, self.direct = proxy, direct
+        self.pair: Failover | None = None               # 有備用的話
         self._lock, self._last = threading.Lock(), (0.0, True)
 
     @property
@@ -230,9 +234,15 @@ class Route:
             return net.online()
         with self._lock:
             if not 0 <= time.monotonic() - self._last[0] < net.FRESH:
-                here = self.check() != "dead"       # 帳密不對不算斷線：等下去不會好，要讓使用者知道
-                self._last = (time.monotonic(), here)
+                state = self.check()
+                self._last = (time.monotonic(), state != "dead")        # 帳密不對不算斷線：等下去不會好，要讓使用者知道
+                if state != "ok" and self.pair:
+                    self.pair.trouble(self)
             return self._last[1]
+
+    def settle(self, cancel: threading.Event) -> bool:
+        """這條路出了問題：有備用的話查清楚，換過去了回 True。沒有備用馬上回 False。"""
+        return self.pair is not None and self.pair.settle(self, cancel)
 
     def wait_back(self, cancel: threading.Event) -> bool:
         """等它通。cancel 設定了回 False。"""
@@ -249,35 +259,58 @@ FOLLOW, DIRECT = Route(), Route(direct=True)
 
 class ProxyBook:
     """
-    settings.json 的 "proxy"：{"list": [{id, name, kind, host, port, user, password}], "all": 選擇, "sites": {網站: 選擇}}
+    settings.json 的 "proxy"：{"list": [{id, name, kind, host, port, user, password, backup}], "all": 選擇, "sites": {網站: 選擇}}
     選擇是 "system"、"none" 或代理的 id；網站沒列的就是跟整體一樣。
     只有主執行緒會改；背景執行緒只呼叫 route()，它讀的是整份換掉的字典，不會讀到改一半的。
     """
 
-    def __init__(self, saved=None):
+    def __init__(self, saved=None, tell: Callable[[Failover, str], None] = lambda *_: None):
+        """tell(哪一對, 發生什麼)：換到備用、換回來、兩個都壞。從背景執行緒呼叫。"""
+        self._tell, self._stop, self._pairs = tell, threading.Event(), {}
         saved = saved if isinstance(saved, dict) else {}
         self.list: list[Proxy] = []
         for r in saved.get("list") if isinstance(saved.get("list"), list) else []:
             if p := _read(r):
                 self.list.append(p)
         ids = {p.id for p in self.list}
+        self.list = [p if p.backup in ids - {p.id} else replace(p, backup="") for p in self.list]
         self.all = saved.get("all") if saved.get("all") in {NONE, *ids} else SYSTEM
         sites = saved.get("sites") if isinstance(saved.get("sites"), dict) else {}
         self.sites: dict[str, str] = {str(k): v for k, v in sites.items() if isinstance(v, str) and v in {NONE, *ids}}
         self._refresh()
 
     def _refresh(self) -> None:
-        by_id = {SYSTEM: FOLLOW, NONE: DIRECT} | {p.id: Route(p) for p in self.list}
+        old, self._pairs = self._pairs, {}
+        for p in self.list:
+            if spare := self.get(p.backup):
+                pair = old.get(p.id)            # 沒改到的留著，才不會改別的東西時，忘了現在在用備用的
+                if pair is None or (pair.main.proxy, pair.spare.proxy) != (p, spare):
+                    pair = Failover(Route(p), Route(spare), self._said, self._stop)
+                self._pairs[p.id] = pair
+        by_id = {SYSTEM: FOLLOW, NONE: DIRECT} | {p.id: self._pairs.get(p.id) or Route(p) for p in self.list}
         self._routes = {"": by_id[self.all]} | {k: by_id[v] for k, v in self.sites.items()}
 
+    def _said(self, pair: Failover, what: str) -> None:
+        if pair in self._pairs.values():        # 已經被改掉的就不用說了
+            self._tell(pair, what)
+
+    def close(self) -> None:
+        self._stop.set()
+
     def dump(self) -> dict:
-        return {"list": [{"id": p.id, "name": p.name, "kind": p.kind, "host": p.host, "port": p.port, "user": p.user, "password": p.locked}
+        return {"list": [{"id": p.id, "name": p.name, "kind": p.kind, "host": p.host, "port": p.port, "user": p.user, "password": p.locked,
+                          **({"backup": p.backup} if p.backup else {})}
                          for p in self.list], "all": self.all, "sites": dict(self.sites)}
 
     # ---------- 查 ----------
     def route(self, key: str = "") -> Route:
+        """現在該走的路。有備用的每次都要重問，不能留著用。"""
         routes = self._routes
-        return routes.get(key) or routes[""]
+        way = routes.get(key) or routes[""]
+        return way.now() if isinstance(way, Failover) else way
+
+    def pair(self, pid: str) -> Failover | None:
+        return self._pairs.get(pid)
 
     def get(self, pid: str) -> Proxy | None:
         return next((p for p in self.list if p.id == pid), None)
@@ -301,21 +334,23 @@ class ProxyBook:
             self.sites[key] = value
         self._refresh()
 
-    def put(self, name: str, kind: str, host: str, port: int, user: str = "", password: str | None = None, pid: str = "") -> Proxy:
-        """新增，或改掉 pid 那一個。password 是 None：保留原本的。"""
+    def put(self, name: str, kind: str, host: str, port: int, user: str = "", password: str | None = None, pid: str = "",
+            backup: str | None = None) -> Proxy:
+        """新增，或改掉 pid 那一個。password、backup 是 None：保留原本的。"""
         old = self.get(pid)
         if password is None and old is not None:
             word, locked, lost = old.password, old.locked, old.lost
         else:
             word, locked, lost = password or "", secret.lock(password or ""), False
-        p = Proxy(pid or uuid.uuid4().hex[:8], name.strip() or tr("代理 {n}", n=len(self.list) + 1), kind, host.strip(), int(port), user.strip(), word, locked, lost)
+        p = Proxy(pid or uuid.uuid4().hex[:8], name.strip() or tr("代理 {n}", n=len(self.list) + 1), kind, host.strip(), int(port), user.strip(), word, locked, lost,
+                  (old.backup if old else "") if backup is None else backup if backup != pid and self.get(backup) else "")
         self.list = [p if x.id == pid else x for x in self.list] if old else [*self.list, p]
         self._refresh()
         return p
 
     def drop(self, pid: str) -> None:
         """用它的網站改回跟整體一樣；整體用它的話，改回跟著系統。"""
-        self.list = [p for p in self.list if p.id != pid]
+        self.list = [replace(p, backup="") if p.backup == pid else p for p in self.list if p.id != pid]
         self.sites = {k: v for k, v in self.sites.items() if v != pid}
         if self.all == pid:
             self.all = SYSTEM
@@ -325,7 +360,7 @@ class ProxyBook:
 def _read(r) -> Proxy | None:
     try:
         p = Proxy(str(r["id"]), str(r.get("name") or tr("代理")), str(r["kind"]), str(r["host"]), int(r["port"]), str(r.get("user") or ""),
-                  locked=str(r.get("password") or ""))
+                  locked=str(r.get("password") or ""), backup=str(r.get("backup") or ""))
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
     if p.kind not in KINDS or not p.host or not 0 < p.port < 65536 or p.id in (SYSTEM, NONE, SAME):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QFormLayout, QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QFormLayout, QHBoxLayout, QLineEdit, QMenu, QPushButton, QVBoxLayout
 
 from core import secret
 from core.i18n import tr
@@ -15,7 +15,7 @@ from gui.widgets import button, choices, label, put, set_look
 class ProxyDialog(QDialog):
     """accept() 之後看 .result_args：給 ProxyBook.put() 的參數。password 是 None 代表沒有改。"""
 
-    def __init__(self, proxy: Proxy | None = None, parent=None):
+    def __init__(self, proxy: Proxy | None = None, others: list[Proxy] = (), parent=None):
         super().__init__(parent)
         self.setMinimumWidth(440)
         lang.bind(self, "setWindowTitle", "編輯代理" if proxy else "加入代理")
@@ -40,6 +40,11 @@ class ProxyDialog(QDialog):
         self.host.textChanged.connect(self._pasted)
         for text, w in (("名稱", self.name), ("種類", self._left(self.kind)), ("位址", self.host), ("埠號", self.port), ("帳號", self.user), ("密碼", self.word)):
             form.addRow(tr(text), w)
+        self._others, self._backup = {p.id: p.name for p in others}, proxy.backup if proxy else ""
+        self.spare = button("", self._pick_backup, tip="這個代理壞了，先改用哪一個")
+        if others:                          # 只有一個代理的話，沒有東西可以當備用
+            form.addRow(tr("壞了改用"), self._left(self.spare))
+        self._show_backup()
         self.note = label("", "muted")
         self.note.setWordWrap(True)
         for w in (self.name, self.host, self.port, self.user, self.word):
@@ -68,6 +73,21 @@ class ProxyDialog(QDialog):
 
     def _set_kind(self, kind: str) -> None:
         self._kind = kind
+
+    def _show_backup(self) -> None:
+        name = self._others.get(self._backup)
+        put(self.spare, "{name} ▾" if name else "沒有備用 ▾", **({"name": name} if name else {}))
+
+    def _pick_backup(self) -> None:
+        menu = QMenu(self)
+        for pid, name in (("", tr("沒有備用")), *self._others.items()):
+            a = menu.addAction(name.replace("&", "&&"))
+            a.setCheckable(True)
+            a.setChecked(pid == self._backup)
+            a.setData(pid)
+        if chosen := menu.exec(self.spare.mapToGlobal(self.spare.rect().bottomLeft())):
+            self._backup = chosen.data()
+            self._show_backup()
 
     def _pasted(self, text: str) -> None:
         """整串貼進「位址」時，自動拆到各格。"""
@@ -106,5 +126,5 @@ class ProxyDialog(QDialog):
             return self._wrong("有密碼的話，帳號也要填", self.user)
         keep = self.proxy is not None and not word and user == self.proxy.user
         self.result_args = {"name": self.name.text(), "kind": self._kind, "host": host, "port": int(port), "user": user,
-                            "password": None if keep else word, "pid": self.proxy.id if self.proxy else ""}
+                            "password": None if keep else word, "pid": self.proxy.id if self.proxy else "", "backup": self._backup}
         self.accept()

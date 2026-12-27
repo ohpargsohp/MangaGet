@@ -17,12 +17,13 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import Qt, QThread, QTimer
+from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
 
 from core import chapter_store, notify, safe_json, task_store
 from core.ai_desk import one_line
 from core.chapter_store import safe_name
 from core.download_manager import DownloadManager, DownloadTask, SiteSpeed, TaskState, group_of
+from core.failover import BOTH, MAIN, SPARE
 from core.health import Facts, address
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import tr
@@ -57,6 +58,18 @@ def done_text(tasks: list) -> str:
         title = one_line(tasks[0].title, 60)
         return tr("《{title}》抓好了，共 {n} 話", title=title, n=n) if n else tr("《{title}》本來就抓齊了", title=title)
     return tr("{m} 部都抓好了，共 {n} 話", m=len(tasks), n=n) if n else tr("{m} 部本來就抓齊了", m=len(tasks))
+
+
+_PROXY_MOVED = {
+    SPARE: "代理「{name}」壞了，先改用備用的「{spare}」。它恢復了會自己換回來",
+    MAIN: "代理「{name}」恢復了，已經換回來",
+    BOTH: "代理「{name}」和備用的「{spare}」都沒反應。用它們的網站先等著，恢復了會自己接著抓",
+}
+
+
+class _ProxySignal(QObject):
+    """代理換到備用、換回來是在背景發生的，用 signal 送回主執行緒。"""
+    moved = Signal(str, str, str)       # 發生什麼（failover.SPARE 等）、原本的名稱、備用的名稱
 
 
 class Engine:
@@ -113,7 +126,10 @@ class Engine:
         self.registry.load()
         if isinstance(order := self._settings.get("site_order"), list):
             self.registry.order = [str(k) for k in order]
-        self.proxies = ProxyBook(self._settings.get("proxy"))
+        self._proxy_signal = _ProxySignal()
+        self._proxy_signal.moved.connect(self._on_proxy_moved, Qt.QueuedConnection)
+        self.proxies = ProxyBook(self._settings.get("proxy"), lambda pair, what: self._proxy_signal.moved.emit(
+            what, pair.main.proxy.name, pair.spare.proxy.name))
         self.gw = HttpGateway(HttpPolicy(), logger=self._log, route=self.proxies.route)
         self.dl = DownloadManager(self.gw)
         self.dl.route_of = lambda key: self.proxies.route(key)
@@ -197,6 +213,7 @@ class Engine:
         self._save_tasks()                      # 停下來之前先存，才分得出哪些是被關閉打斷的
         self._cbz_close()
         self._closing = True
+        self.proxies.close()
         try:
             if self._checker is not None:
                 self._checker.cancel.set()
@@ -309,6 +326,17 @@ class Engine:
         p = self.proxies.get(value)
         site = self.registry.sites[key].name if key in self.registry.sites else tr("MangaGet 更新" if key else "整體設定")
         self._log(tr("{site} 的代理改成：{what}", site=site, what=p.name if p else tr({"system": "跟著 Windows 的設定", "none": "不用代理"}.get(value, "跟整體一樣"))))
+
+    def _on_proxy_moved(self, what: str, name: str, spare: str) -> None:
+        if self._closing:
+            return
+        text, args = _PROXY_MOVED[what], {"name": name, "spare": spare}
+        self._log(tr(text, **args))
+        self._refresh_sites()
+        if self._watching():
+            self._tell(text, **args)
+        elif self._settings.get("notify", True) and not notify.show(tr("代理"), tr(text, **args), self._show_me):
+            self._log(tr("沒辦法跳出通知：{text}", text=tr(text, **args)))
 
     def _set_oldest_first(self, on: bool) -> None:
         self._settings["oldest_first"] = on         # 只影響之後按「下載」的，已經在清單裡的不動
