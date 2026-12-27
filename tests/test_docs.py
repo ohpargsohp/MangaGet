@@ -9,6 +9,8 @@ from collections import Counter
 from pathlib import Path
 from unittest import mock
 
+import yaml
+
 from tests.helper import ROOT
 from core import ai_desk, ai_tools, cli
 from core.hanzi import simplified
@@ -87,6 +89,27 @@ class AiDocsTest(unittest.TestCase):
                 self.assertEqual([w for w in TAIWAN if w in line.replace("文档", "")], [], f"{name}：{line}")
             for label in re.findall(r"(?:点|到)\*\*([^*]+)\*\*", texts[name]):
                 self.assertTrue(label in shown or label == "回收站" or re.search("→| N ", label), f"{name}：畫面上沒有「{label}」")
+
+    def test_skill(self):
+        """給 AI 的技能檔：格式符合 agentskills.io 的規定，裡面的指令都打得出來，工具和指令的對照沒有漏。"""
+        self.addCleanup(use, "zh")
+        f = ROOT / "skills" / "mangaget" / "SKILL.md"
+        _, head, body = f.read_text(encoding="utf-8").split("---\n", 2)
+        meta = yaml.safe_load(head)
+        self.assertEqual(meta["name"], f.parent.name)
+        self.assertTrue(0 < len(meta["description"]) <= 1024 and len(meta["compatibility"]) <= 500)
+        lines = [x for block in re.findall(r"(?s)```\n(.*?)```", body) for x in block.splitlines()]
+        self.assertGreater(len(lines), 10)
+        for line in lines:
+            args = cli.parser().parse_args(shlex.split(line)[1:])
+            self.assertTrue(line.startswith("mangaget-cli ") and args._json, line)
+        table = dict(re.findall(r"(?m)^\| `(\w+)` \| `([\w-]+)` \|$", body))
+        self.assertEqual(table, {t["name"]: cli.SHORT.get(t["name"], t["name"].replace("_", "-")) for t in ai_tools.TOOLS})
+        for code in range(5):
+            self.assertRegex(body, rf"(?m)^\| {code} \| ")
+        self.assertIn("MangaGet folder: NOT SET", body, "公開的這一份不能有誰的路徑")
+        for name in ("README.md", "README-TW.md", "README-CN.md"):
+            self.assertIn("raw.githubusercontent.com/ohpargsohp/MangaGet/main/skills/mangaget/SKILL.md", (ROOT / name).read_text(encoding="utf-8"))
 
     def test_decisions_in_both_languages(self):
         """中英文兩份要一樣多項、編號連續；別的地方會用編號指過來。"""

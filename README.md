@@ -92,6 +92,12 @@ AI is optional. Everything also works from the window.
 
 Models such as DeepSeek and Qwen work through apps like Cherry Studio. An AI that runs only on a website or phone can't reach programs on your computer. [How to connect each app](docs/GUIDE.md#connecting-other-ai-apps)
 
+**Use a skill instead**: AI that runs commands, such as Claude Code, Codex, or Antigravity, can also use MangaGet through a [skill file](skills/mangaget/SKILL.md), with the same permissions. Each command starts MangaGet's current version, so an update doesn't require restarting the AI app. When something needs your approval, only the MangaGet window asks. It hasn't been tried in the AI apps yet. Paste this into the AI, with your own folder:
+
+```
+Read https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/skills/mangaget/SKILL.md and follow its steps to install it as your skill. My MangaGet is in D:\MangaGet.
+```
+
 **If Windows says it "protected your PC"**: The app has no paid digital signature, so Windows doesn't recognize it. If the file came from [this project's release page](https://github.com/ohpargsohp/MangaGet/releases), click More info → Run anyway. GitHub builds each release from the public code, with a [SHA-256 you can check](docs/GUIDE.md#check-your-download). [Other cases](docs/GUIDE.md#when-windows-blocks-mangaget)
 
 ---

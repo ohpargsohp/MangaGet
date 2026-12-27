@@ -90,6 +90,12 @@
 
 DeepSeek、通義千問等模型可透過 Cherry Studio 這類程式使用；只有網頁版或手機 App 的 AI 無法連到電腦上的程式。[各程式的接法](docs/GUIDE-TW.md#其他-ai-程式的接法)
 
+**改用技能（Skill）**：Claude Code、Codex、Antigravity 等可執行指令的 AI，也能以[技能檔](skills/mangaget/SKILL.md)操作 MangaGet，權限相同。每次使用才啟動指令，更新 MangaGet 後不必為此重新開啟 AI 程式；需要允許時，僅在 MangaGet 視窗詢問。尚未在各 AI 程式中實際測試。將下列文字貼給 AI，並換成自己的資料夾：
+
+```
+讀 https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/skills/mangaget/SKILL.md，照裡面的步驟裝成你的技能。我的 MangaGet 在 D:\MangaGet。
+```
+
 **出現「Windows 已保護您的電腦」時**：程式沒有付費的數位簽章，Windows 因此無法辨識。確認檔案來自[本專案的下載頁](https://github.com/ohpargsohp/MangaGet/releases)後，按「其他資訊 → 仍要執行」。安裝檔由 GitHub 依公開的程式碼打包，並附 [SHA-256 供核對](docs/GUIDE-TW.md#核對下載的檔案)。[其他狀況](docs/GUIDE-TW.md#windows-擋住-mangaget)
 
 ---
