@@ -310,6 +310,7 @@ python main.py
 
 - **8comic 解析**：重新撰寫，做法參考 [WLComics](https://github.com/WebberLai/WLComics)、[keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 與 [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **DM5 解析**：一次取得整話圖片的做法參考 [ComicCrawler](https://github.com/eight04/ComicCrawler)；章節頁圖片與封面位置參考 [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
+- **漫畫櫃、GoDa、漫畫1234 解析**：重新撰寫，做法參考 [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
 - **網站文字提醒、由 AI 自行接上**：構想來自 [Arroxy](https://github.com/Arroxy/Arroxy)，程式自行撰寫
 - **新話異常攔截、斷網等待、健檢**：構想來自 [MeManga](https://github.com/meellm/MeManga)，程式自行撰寫
 - **CBZ 書籍資訊**：採用源自 ComicRack 的 `ComicInfo.xml` 格式

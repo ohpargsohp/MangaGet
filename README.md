@@ -312,6 +312,7 @@ python main.py
 
 - **8comic parsing**: Written from scratch, with reference to [WLComics](https://github.com/WebberLai/WLComics), [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **DM5 parsing**: Getting a whole chapter's images at once follows [ComicCrawler](https://github.com/eight04/ComicCrawler). Images on the chapter page and the cover location follow [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
+- **Manhuagui, GoDa, and Manhua1234 parsing**: Written from scratch, with reference to [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)
 - **Reminders on website text, and AI that connects itself**: Ideas from [Arroxy](https://github.com/Arroxy/Arroxy), with original code
 - **Holding back unusual new chapters, waiting while offline, health check**: Ideas from [MeManga](https://github.com/meellm/MeManga), with original code
 - **CBZ book details**: The `ComicInfo.xml` format, which originated with ComicRack
