@@ -65,7 +65,7 @@ The AI plans the steps. MangaGet carries them out, checks the results, and repor
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/agent-en-dark.svg">
-  <img src="docs/agent-en.svg" alt="Architecture: you ask, an AI app plans the steps and calls MangaGet's tools over MCP. Your permissions come first, then MangaGet queues, schedules, downloads, and checks, and the result goes back to the AI. Without AI, clicking the buttons or typing commands takes the same path" width="960">
+  <img src="docs/agent-en.svg" alt="MangaGet architecture: AI apps send requests over MCP and commands over mangaget-cli. Both pass four checks: connection, permissions, cumulative limits, and your approval. What you do in the window runs directly. MangaGet then queues, schedules, downloads, and verifies, each site uses its own connection or proxy, and AI actions go to the audit log" width="960">
 </picture>
 
 | Limits of AI | How MangaGet handles them |
@@ -264,9 +264,14 @@ python main.py
 
 **Roles**
 
-- **Gregory** (author): Sets the direction and design principles, and approves every version. Assigning work the way Kubernetes does, sites that run independently, going easy on the sites, rescanning sources in bulk, built-in MCP with graded permissions, and ordering each site's proxies by their health were his ideas. He uses the app on his own shelf and finds design problems that automated tests miss.
-- **Claude** (Anthropic's AI assistant): Produces the code, tests, packages, documentation, translations, and pictures under his direction.
-- **Antigravity** (Google's AI development tool): Reviews the code and makes suggestions, including problems in updating and CBZ conversion, the CBZ format, the windowless and command-line design, checking all sites for new chapters at once, and the AI audit log.
+- **Gregory** (author): Sets the direction and design principles, and approves every version
+  - Main ideas: assigning work the way Kubernetes does, sites that run independently, going easy on the sites, rescanning and balancing sources in bulk, and built-in MCP with graded permissions. He uses the app on his own shelf and finds design problems that automated tests miss
+  - Recent (v47–v53): Set the full requirements for proxies, including a separate order for each site, automatic failover, and adjustment by health, and ruled out rotating IPs to avoid blocks. Insisted that the speed test cover every manga site, that the Simplified Chinese interface use local wording, and that AI safeguards come with evidence others can check
+- **Claude** (Anthropic's AI assistant): Produces the code, tests, packages, documentation, translations, and pictures under his direction
+  - Recent (v47–v53): Built proxy failover, per-site speed tests, and daily adjustment, the interface and documents in three languages, the AI audit log, and the security page. Checked the tests by removing 28 safeguards one at a time, and found and fixed a way around the hourly limits
+- **Antigravity** (Google's AI development tool): Reviews the code and makes suggestions
+  - Main contributions: found problems in updating and CBZ conversion, and suggested the CBZ format, the windowless and command-line design, and checking all sites for new chapters at once
+  - Recent (v47–v53): Suggested the structure of the proxy list and bulk import and what the AI audit log should record, and pointed out slow searches and a problem with the packaging list
 
 **References and license**
 

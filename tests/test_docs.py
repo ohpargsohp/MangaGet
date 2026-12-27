@@ -3,7 +3,10 @@ docs/AI-SECURITY 的對照表也是：編號、測試、程式，都要跟 tools
 
 import re
 import shlex
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from tests.helper import ROOT
 from core import ai_desk, ai_tools, cli
@@ -11,7 +14,7 @@ from core.hanzi import simplified
 from core.i18n import use
 from core.lang_cn import SIMPLIFIED
 from tests.test_i18n import TAIWAN
-from tools import guard_check
+from tools import diagram, guard_check
 
 REPO = "https://github.com/ohpargsohp/MangaGet"
 DOCS = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("AGENTS.md", "llms.txt", "SECURITY.md")}
@@ -108,6 +111,19 @@ class AiDocsTest(unittest.TestCase):
             self.assertIn(f"{len(ai_tools.TOOLS)} ", text, "工具數改了")
             self.assertIn("九種" if name.endswith("TW.md") else "nine permissions", text)
         self.assertEqual(len(ai_desk.PERMITS), 9, "權限數改了，上面兩份也要改")
+
+    def test_diagrams_come_from_the_tool(self):
+        """直接改 SVG 的話，下次重畫就不見了；改了工具忘了重畫，圖就是舊的。"""
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(diagram, "DOCS", Path(tmp)):
+            for lang in diagram.WORDS:
+                for dark in (False, True):
+                    diagram.draw(lang, dark)
+            made = {p.name: p.read_bytes() for p in Path(tmp).iterdir()}
+        self.assertEqual(len(made), 6)
+        for name, data in made.items():
+            self.assertEqual((ROOT / "docs" / name).read_text("utf-8"), data.decode("utf-8"), f"{name}：再跑一次 python tools/diagram.py")
+        for words in diagram.WORDS["cn"].values():
+            self.assertEqual(simplified(str(words)), str(words))
 
     def test_readme_points_to_it(self):
         for name in ("README.md", "README-TW.md", "README-CN.md"):

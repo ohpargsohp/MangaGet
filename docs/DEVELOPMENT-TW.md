@@ -364,7 +364,7 @@ plugin 可以提供 `comic_of(gw, cfg, chapter_url)`：從某一話找回漫畫�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="agent-tw-dark.svg">
-  <img src="agent-tw.svg" alt="架構圖：你開口，AI 程式透過 MCP 叫工具，先過權限，再由 MangaGet 動手，結果回報給 AI" width="960">
+  <img src="agent-tw.svg" alt="MangaGet 架構：AI 程式透過 MCP、指令透過 mangaget-cli 提出要求，先通過連線驗證、分級權限、累計上限與本人確認四道關卡；本人在視窗操作則直接執行。MangaGet 依序排隊、調度、下載、核對，每個網站各走各的連線或代理，AI 的操作寫入稽核紀錄" width="960">
 </picture>
 
 程式之間實際怎麼接：
@@ -477,6 +477,7 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 | `MangaGet.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
 | `tools/icon.py` | 把標誌存成執行檔用的 `assets/icon.ico` |
 | `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
+| `tools/diagram.py` | 產生 README 的架構圖（`docs/agent-*.svg`，三種語言、深淺兩色）。改圖要改這裡，不要直接改 SVG |
 | `tools/guard_check.py` | 一次拿掉一道 AI 的防護，看測試抓不抓得到；編號跟 `docs/AI-SECURITY-TW.md` 一樣 |
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
 | `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release |
