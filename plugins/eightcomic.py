@@ -4,9 +4,10 @@ plugins/eightcomic.py — 無限動漫（8comic.com）
 漫畫頁   https://www.8comic.com/html/<編號>.html               章節在 onclick="cview('<編號>-<話>.html',…)"
 閱讀頁   https://articles.onemoreplace.tw/online/new-<編號>.html?ch=<話>   網站公開的閱讀器
 
-兩個重點：
+三個重點：
 1. 閱讀頁必須帶 Referer: https://www.8comic.com/，否則會回一頁不相干的文章（以前以為的「假頁面」）。
 2. 圖片網址由頁面上一段 JS 組出來，變數名稱每次都隨機。這裡用 core.minijs 照著執行，不猜變數名。
+3. 那段 JS 裡有整部每一話的資料，換一個話數就能算出別話，所以同一部只讀一次閱讀頁（見 _Pages）。
 
 主站的 /view/ 閱讀器是 VIP 會員專用，本 plugin 不使用。
 """
@@ -14,6 +15,8 @@ plugins/eightcomic.py — 無限動漫（8comic.com）
 from __future__ import annotations
 
 import re
+import threading
+import time
 from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
@@ -32,6 +35,7 @@ OLD = "big5hkscs"           # 現在是 UTF-8，舊頁可能是 Big5；伺服器
 
 _CVIEW = re.compile(r"cview\(\s*['\"](\d+)-([0-9]+[a-z]?)\.html['\"]")
 _RENDER = re.compile(r"\$\(\s*['\"]#comics-pics['\"]\s*\)\s*\.html\(\s*([\w$]+)\s*\)")
+KEEP, KEEP_COMICS = 30 * 60, 20      # 讀過的閱讀頁留幾秒、最多留幾部（一頁幾十 KB）
 _AZ = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
@@ -108,13 +112,51 @@ def parse_search(html: str) -> list[SearchHit]:
 
 
 # ---------- 圖片網址 ----------
+class _Pages:
+    """
+    每部漫畫讀過的閱讀頁，整部共用（2026-12 用 3 部真的漫畫比過，跟每一話自己那頁算出來的一樣）。
+    同一話又來問，多半是上次沒抓好，可能這一頁舊了，所以不給，讓它重讀。
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._kept: dict[str, tuple[float, str, set[str]]] = {}      # 漫畫 → (什麼時候讀的, 網頁, 給過哪幾話)
+
+    def get(self, comic: str, chapter: str) -> str:
+        with self._lock:
+            at, html, given = self._kept.get(comic, (0.0, "", set()))
+            if not html or chapter in given or time.monotonic() - at > KEEP:
+                return ""
+            given.add(chapter)
+            return html
+
+    def put(self, comic: str, chapter: str, html: str) -> None:
+        with self._lock:
+            self._kept.pop(comic, None)
+            self._kept[comic] = (time.monotonic(), html, {chapter})
+            while len(self._kept) > KEEP_COMICS:
+                del self._kept[next(iter(self._kept))]
+
+
+_pages = _Pages()
+
+
 def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
+    chapter = parse_qs(urlsplit(chapter_url).query).get("ch", ["1"])[0]
+    comic = chapter_url.split("?")[0]
+    if html := _pages.get(comic, chapter):
+        try:
+            urls = decode_images(html, chapter, chapter_url)
+            gw.log(tr("8comic: 共解析出 {n} 張圖片", n=len(urls)))
+            return ImageList(urls, expected=len(urls))
+        except JsError:
+            pass                    # 那一頁沒有這一話（例如剛出的），重讀一次
     html = read_page(gw, cfg, chapter_url, tr("閱讀頁"), HOME, old=OLD)
     if not html:
         return ImageList()
-    chapter = parse_qs(urlsplit(chapter_url).query).get("ch", ["1"])[0]
     try:
         urls = decode_images(html, chapter, chapter_url)
+        _pages.put(comic, chapter, html)            # 算得出來的才留
     except JsError as exc:
         gw.log(tr("8comic: 圖片網址解不出來，網站可能改版了：{reason}", reason=exc))
         head = between(html, "<title>", "</title>").strip()

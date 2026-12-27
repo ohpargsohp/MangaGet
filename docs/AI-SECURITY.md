@@ -196,7 +196,7 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v65 on Windows 10 with Python 3.14.3, 2026-12-28:
+v66 on Windows 10 with Python 3.14.3, 2026-12-28:
 
 | Check | Result |
 | :--- | :--- |

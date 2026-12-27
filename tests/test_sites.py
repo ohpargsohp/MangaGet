@@ -150,6 +150,9 @@ class EightcomicTest(unittest.TestCase):
         <li><a onclick="cview('321-3.html',410,0);"></a></li><li><a onclick="login()">會員</a></li></ul></div>"""
     READER = eightcomic_reader(("1", "0", 3), ("2", "a", 12), ("2", "b", 2), ("3", "b", 2))
 
+    def setUp(self):
+        eightcomic._pages = eightcomic._Pages()         # 讀過的閱讀頁會留著，每一項從頭來
+
     def test_comic(self):
         for url in (self.PAGE, "https://www.8comic.com/view/321.html?ch=2", self.READ + "2a"):
             gw = FakeWeb(**{"/html/321.html": self.COMIC})
@@ -183,10 +186,66 @@ class EightcomicTest(unittest.TestCase):
                     self.assertEqual(got, images(folder, pages))
                     self.assertEqual(got.expected, pages)
 
+    def ask(self, gw, chapter, comic=321):
+        return list(eightcomic.resolve(gw, self.CFG, self.READ.replace("321", str(comic)) + chapter))
+
+    def test_one_page_is_enough_for_the_whole_manga(self):
+        """閱讀頁裡有整部每一話的資料，讀一次就好；算出來的要跟每一話自己讀一頁一樣。"""
+        gw = FakeWeb(online=self.READER)
+        for chapter in ("1", "2a", "2b", "3"):
+            self.assertEqual(self.ask(gw, chapter), eightcomic.decode_images(self.READER, chapter, self.READ + chapter), chapter)
+        self.assertEqual([a[0] for a in gw.asked], [self.READ + "1"])
+
+    def test_asking_again_reads_a_new_page(self):
+        """同一話又來問，多半是圖片沒抓到：不能一直給同一頁舊的。"""
+        gw = FakeWeb(online=self.READER)
+        self.ask(gw, "1")
+        self.ask(gw, "2a")
+        gw.pages["online"] = eightcomic_reader(("1", "0", 5), ("2", "a", 7))
+        self.assertEqual([len(self.ask(gw, c)) for c in ("1", "2a")], [5, 7])
+        self.assertEqual([a[0] for a in gw.asked], [self.READ + "1"] * 2, "重讀一次，後面的話用新的那一頁")
+
+    def test_a_chapter_that_is_not_on_the_kept_page(self):
+        gw = FakeWeb(online=self.READER)
+        self.ask(gw, "1")
+        gw.pages["online"] = eightcomic_reader(("1", "0", 3), ("4", "0", 6))
+        self.assertEqual(len(self.ask(gw, "4")), 6, "剛出的新話：重讀一次就有了")
+        self.assertEqual(self.ask(gw, "9"), [], "真的沒有的，還是要說沒有")
+        self.assertEqual([a[0] for a in gw.asked], [self.READ + c for c in "149"])
+
+    def test_pages_are_kept_for_a_while_only(self):
+        gw = FakeWeb(online=self.READER)
+        with mock.patch.object(eightcomic.time, "monotonic", return_value=1000.0) as clock:
+            self.ask(gw, "1")
+            clock.return_value += eightcomic.KEEP
+            self.ask(gw, "2a")
+            self.assertEqual(len(gw.asked), 1)
+            clock.return_value += 1
+            self.ask(gw, "2b")
+            self.assertEqual(len(gw.asked), 2, "太久了，重讀")
+
+    def test_each_manga_has_its_own_page(self):
+        gw = FakeWeb(**{"new-321.": self.READER, "new-": lambda url: eightcomic_reader(("1", "0", 4), ("3", "0", 9), comic=re.search(r"new-(\d+)", url)[1])})
+        self.ask(gw, "1")
+        self.assertEqual(len(self.ask(gw, "3", 55)), 9)
+        self.assertEqual(len(self.ask(gw, "3")), 2)
+        self.assertEqual(len(gw.asked), 2)
+        for comic in range(100, 100 + eightcomic.KEEP_COMICS):
+            self.ask(gw, "1", comic)
+        self.assertEqual(len(eightcomic._pages._kept), eightcomic.KEEP_COMICS, "最舊的先丟，不會越留越多")
+
+    def test_a_page_that_cannot_be_read_is_not_kept(self):
+        gw = FakeWeb(online="<html>改版了</html>")
+        self.assertEqual(self.ask(gw, "1"), [])
+        gw.pages["online"] = self.READER
+        self.assertEqual(len(self.ask(gw, "2a")), 12)
+        self.assertEqual(len(gw.asked), 2)
+
     def test_long_series(self):
         """v58、v59 的步數扣太多，超過 600 話左右的漫畫，後面的話就抓不到。"""
         for chapters, pages in ((1200, 40), (2500, 60), (1200, 600)):
             with self.subTest(chapters=chapters, pages=pages):
+                self.setUp()            # 同一個編號換了內容，不能用上一輪留著的
                 page = eightcomic_reader(*((str(n), "0", pages) for n in range(1, chapters + 1)))
                 self.assertEqual(len(eightcomic.resolve(FakeWeb(online=page), self.CFG, self.READ + str(chapters))), pages)
 
