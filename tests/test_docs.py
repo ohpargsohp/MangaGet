@@ -127,7 +127,9 @@ class AiDocsTest(unittest.TestCase):
 
     def test_readme_points_to_it(self):
         for name in ("README.md", "README-TW.md", "README-CN.md"):
-            self.assertIn(RAW, (ROOT / name).read_text(encoding="utf-8"), name)
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn(RAW, text, name)
+            self.assertIn(f"badge/MCP-{len(ai_tools.TOOLS)}_tools", text, "工具數改了，徽章也要改")
 
 
 if __name__ == "__main__":
