@@ -880,8 +880,21 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "會下指令的 AI，例如 Claude Code": "AI that runs commands, such as Claude Code",
     "把說明貼給它，它就會自己接上。": "Paste the instructions to it, and it connects itself.",
     "複製說明": "Copy instructions",
+    "選那個程式，會給它看得懂的寫法。": "Choose the app to get settings in its format.",
+    "一般": "General",
+    "貼到那個程式的 MCP 設定裡。Cherry Studio、Cursor、Windsurf、Trae、Qoder、CodeBuddy、Kimi Code、Qwen Code、Gemini CLI 都是這一種。": "Paste into the app's MCP settings. Cherry Studio, Cursor, Windsurf, Trae, Qoder, CodeBuddy, Kimi Code, Qwen Code, and Gemini CLI all use this one.",
+    "到它的「插件」頁，打開實驗性的「連接器」，新增一個 MCP 伺服器，選本機命令，再填這三格。": "On its Plugins page, turn on Connectors, which is experimental. Add an MCP server, choose a local command, and fill in these three boxes.",
+    "在 VS Code 按 Ctrl+Shift+P，執行「MCP: Open User Configuration」，貼到打開的檔案。": "In VS Code, press Ctrl+Shift+P, run MCP: Open User Configuration, and paste into the file that opens.",
+    "貼到使用者資料夾裡的 .config/opencode/opencode.json。第 1 版和第 2 版都讀得懂。": "Paste into .config/opencode/opencode.json in your user folder. Versions 1 and 2 both read it.",
+    "貼到 config.yaml。Windows 在 %LOCALAPPDATA%\\hermes，其他系統在 ~/.hermes。已經有 mcp_servers 的話，只貼它底下那幾行。": "Paste into config.yaml, in %LOCALAPPDATA%\\hermes on Windows or ~/.hermes elsewhere. If it already has mcp_servers, paste only the lines under it.",
+    "檔案裡已經有別的設定的話，只加 mangaget 這一筆，不要整份蓋掉。": "If the file already has other settings, add only the mangaget entry. Don't replace the whole file.",
+    "寫法照各家的官方文件，還沒有一個一個實際測過。": "These follow each app's documentation and haven't been tried in every app.",
+    "也記得打開「AI」頁最上面的開關。": "Remember to turn on the switch at the top of the AI page.",
+    "參數": "Arguments",
+    "命令": "Command",
+    "複製": "Copy",
+    "複製好了": "Copied",
     "其他 AI 程式": "Other AI apps",
-    "自己貼到它的 MCP 設定裡。": "Paste this into the app's MCP settings yourself.",
     "複製設定": "Copy settings",
     "複製好了。貼給那個 AI，請它照著做": "Copied. Paste it to the AI and ask it to follow along",
     "複製好了。貼給那個 AI，也記得打開最上面的開關": "Copied. Paste it to the AI, and turn on the switch at the top of this page",
@@ -895,7 +908,6 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "{name} 的設定檔改不了，沒有動它。可以複製設定自己貼": "Couldn't change {name}'s settings, so nothing was changed. Copy the settings and paste them",
     "接上了。把 {name} 完全關掉再打開，就可以問它了": "Connected. Quit {name} completely, open it again, and ask away",
     "已經從 {name} 拿掉": "Disconnected from {name}",
-    "複製好了。貼到那個 AI 程式的 MCP 設定裡": "Copied. Paste it into that app's MCP settings",
     "AI 可以做什麼": "What AI may do",
     "「先問我」會先問過你，你允許才做。只有你能改這裡，AI 改不了。":
         "With Ask me, a window opens and nothing happens until you allow it. Only you can change this, not AI.",
@@ -1180,8 +1192,8 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "一直出現的話，把 {file} 附上來回報": "If it keeps happening, report it and attach {file}",
 
     # ---------- v36：接線說明 ----------
-    "請把 MangaGet 接到你自己身上。它是我電腦上的漫畫下載器，提供 MCP 工具。\n\n1. 新增一個 stdio 的 MCP 伺服器，名字叫 mangaget，讓我在每個資料夾都能用：\n   程式：{program}\n   參數：{args}\n2. 你有自己的指令就用指令，例如：\n   Claude Code：claude mcp add --scope user mangaget -- {line}\n   Codex：codex mcp add mangaget -- {line}\n   在 PowerShell 裡，中間單獨的 -- 會被吃掉，要寫成 '--'。\n   沒有指令的話，把這一筆加進你的 MCP 設定檔：\n{json}\n3. 只動 mangaget 這一筆，其他設定不要改。已經有 mangaget、但位置不一樣的話，先移除再加。\n4. 讀一次設定，確認程式和參數跟上面一樣。然後告訴我要不要把你重開。\n5. 重開之後，用 get_status 試一次。它說 AI 的開關沒有打開的話，請我自己到 MangaGet 的「AI」頁打開，不要去改 MangaGet 的檔案。":
-        "Connect MangaGet to yourself. It is a manga downloader on my computer that provides MCP tools.\n\n1. Add a stdio MCP server named mangaget, available to me in every folder:\n   Program: {program}\n   Arguments: {args}\n2. If you have a command for this, use it. For example:\n   Claude Code: claude mcp add --scope user mangaget -- {line}\n   Codex: codex mcp add mangaget -- {line}\n   PowerShell swallows a bare --, so write it as '--' there.\n   Otherwise, add this entry to your MCP settings file:\n{json}\n3. Change only the mangaget entry and leave everything else alone. If mangaget is already there with a different location, remove it first, then add it.\n4. Read the settings back and check that the program and arguments match the ones above. Then tell me whether to restart you.\n5. After the restart, try get_status. If it says AI is turned off, ask me to turn it on myself on MangaGet's AI page. Don't change MangaGet's files.",
+    "請把 MangaGet 接到你自己身上。它是我電腦上的漫畫下載器，提供 MCP 工具。\n\n1. 新增一個 stdio 的 MCP 伺服器，名字叫 mangaget，讓我在每個資料夾都能用：\n   程式：{program}\n   參數：{args}\n2. 你有自己的指令就用指令，例如：\n   Claude Code：claude mcp add --scope user mangaget -- {line}\n   Codex：codex mcp add mangaget -- {line}\n   GitHub Copilot CLI：copilot mcp add mangaget -- {line}\n   Qwen Code：qwen mcp add --scope user mangaget {line}\n   OpenClaw：openclaw mcp add mangaget --command {program_line} {arg_line}\n   在 PowerShell 裡，中間單獨的 -- 會被吃掉，要寫成 '--'。\n   沒有指令的話，把這一筆加進你的 MCP 設定檔。你的格式不是這樣的話，照你自己的格式改寫：\n{json}\n3. 只動 mangaget 這一筆，其他設定不要改。已經有 mangaget、但位置不一樣的話，先移除再加。\n4. 讀一次設定，確認程式和參數跟上面一樣。然後告訴我要不要把你重開。\n5. 重開之後，用 get_status 試一次。它說 AI 的開關沒有打開的話，請我自己到 MangaGet 的「AI」頁打開，不要去改 MangaGet 的檔案。":
+        "Connect MangaGet to yourself. It is a manga downloader on my computer that provides MCP tools.\n\n1. Add a stdio MCP server named mangaget, available to me in every folder:\n   Program: {program}\n   Arguments: {args}\n2. If you have a command for this, use it. For example:\n   Claude Code: claude mcp add --scope user mangaget -- {line}\n   Codex: codex mcp add mangaget -- {line}\n   GitHub Copilot CLI: copilot mcp add mangaget -- {line}\n   Qwen Code: qwen mcp add --scope user mangaget {line}\n   OpenClaw: openclaw mcp add mangaget --command {program_line} {arg_line}\n   PowerShell swallows a bare --, so write it as '--' there.\n   Otherwise, add this entry to your MCP settings file. If your format is different, rewrite it to match:\n{json}\n3. Change only the mangaget entry and leave everything else alone. If mangaget is already there with a different location, remove it first, then add it.\n4. Read the settings back and check that the program and arguments match the ones above. Then tell me whether to restart you.\n5. After the restart, try get_status. If it says AI is turned off, ask me to turn it on myself on MangaGet's AI page. Don't change MangaGet's files.",
 
     # ---------- v41：網站快不快、還要多久 ----------
     "快": "Fast", "普通": "Average", "慢": "Slow", "還不夠準": "Not sure yet", "要慢慢來": "Must go slowly",

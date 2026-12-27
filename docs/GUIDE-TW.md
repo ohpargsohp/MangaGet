@@ -255,8 +255,8 @@ CBZ 是漫畫閱讀器常用的檔案，一話一個檔。MangaGet 會**另外�
 | :--- | :--- |
 | Claude Desktop、Antigravity | 有按鈕，按一下就好 |
 | ChatGPT | 要用桌面版，網頁版碰不到你電腦裡的程式 |
-| Claude Code、Codex 這類會下指令的 AI | 按**複製說明**，貼給它。它會自己把 MangaGet 加進設定，再告訴你要不要重開。上面的開關要你自己打開 |
-| 其他支援 MCP 的程式 | 按**複製設定**，貼到它的 MCP 設定裡 |
+| Claude Code、Codex、GitHub Copilot CLI、Qwen Code、OpenClaw 這類會下指令的 AI | 按**複製說明**，貼給它。它會自己把 MangaGet 加進設定，再告訴你要不要重開。上面的開關要你自己打開 |
+| 其他支援 MCP 的程式，例如 DeepSeek Harness、Cherry Studio、VS Code | 按**複製設定**，選那個程式。看[其他 AI 程式的接法](#其他-ai-程式的接法) |
 
 MangaGet 沒開也沒關係：
 
@@ -264,6 +264,54 @@ MangaGet 沒開也沒關係：
 - **想看進度**：直接打開 MangaGet，或叫 AI「打開 MangaGet 給我看」。正在抓的會接過來繼續，抓好的不會重抓。只是接過來之前，AI 在背後做的那幾件事不能按「復原」。
 - **抓完了會通知你**：AI 程式沒辦法在你沒說話時自己開口，所以抓完是由 MangaGet 在畫面右下角告訴你。剩不到兩分鐘的，AI 會等到完再回報；還要很久的，它會先說大約幾點好。
 - **關掉視窗**：下載會停，不會偷偷在背後繼續。下次打開，或叫 AI 繼續，就接著抓。
+
+### 其他 AI 程式的接法
+
+按**複製設定**，選你用的程式，會給它看得懂的寫法，也會告訴你貼到哪裡。
+
+| 選哪一個 | 適用 | 要注意 |
+| :--- | :--- | :--- |
+| **一般** | Cherry Studio、Cursor、Windsurf、Trae、Qoder、CodeBuddy、Kimi Code、Qwen Code、Gemini CLI | Cherry Studio 在 MCP 設定選「從 JSON 匯入」，它問你信不信任時按確認 |
+| **DeepSeek Harness** | DeepSeek 官方的桌面版和網頁介面 | 它要填表單，所以三格分開複製。「連接器」是實驗功能，要先打開 |
+| **VS Code** | VS Code 的 Copilot | 較新的版本也可以把「一般」貼到 `~/.copilot/mcp-config.json`，跟 Copilot CLI 共用 |
+| **OpenCode** | OpenCode 第 1 版、第 2 版 | 檔案裡已經是第 2 版寫法（`mcp` 底下有 `servers`）的話，把 `mangaget` 那一段放進 `servers` 裡 |
+| **Hermes** | Hermes Agent | 貼好後，在對話裡用 `/reload mcp` 重新載入 |
+
+會下指令的 AI（Claude Code、Codex、GitHub Copilot CLI、Qwen Code、OpenClaw）按**複製說明**比較快。DeepSeek、通義千問這些模型，用 Cherry Studio 這類程式填 API Key 就能用；只有網頁版或手機 App 的 AI 碰不到你電腦裡的程式。
+
+這些都是照各家的官方文件和原始碼做的，還沒有一個一個實際測過。下面三個不在選單裡，路徑換成你自己的：
+
+**Zed**：打開 `settings.json`，加進去；或在它的 MCP 設定頁新增本機伺服器。
+
+```json
+{
+  "context_servers": {
+    "mangaget": { "command": "D:\\MangaGet\\MangaGet.exe", "args": ["--mcp"] }
+  }
+}
+```
+
+**Goose**：Windows 的檔案在 `%APPDATA%\Block\goose\config\config.yaml`，其他系統在 `~/.config/goose/config.yaml`。
+
+```yaml
+extensions:
+  mangaget:
+    type: stdio
+    name: mangaget
+    enabled: true
+    cmd: 'D:\MangaGet\MangaGet.exe'
+    args: ["--mcp"]
+    timeout: 300
+```
+
+**Continue**：檔案在使用者資料夾的 `.continue/config.yaml`。
+
+```yaml
+mcpServers:
+  - name: mangaget
+    command: 'D:\MangaGet\MangaGet.exe'
+    args: ["--mcp"]
+```
 
 ### 可以叫它做什麼
 

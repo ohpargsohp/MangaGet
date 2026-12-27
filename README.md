@@ -51,8 +51,12 @@ Follow https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/llms.txt to in
 | **Antigravity** | One click | Used for real |
 | **Claude Desktop** | One click | Not yet from inside the app |
 | **ChatGPT desktop app** | One click. The website isn't supported | Not yet. Built from OpenAI's documentation |
-| **Claude Code, Codex, and similar** | Click **Copy instructions** and paste them to the AI, which connects itself | The connection commands |
-| **Other apps that support MCP** | Click **Copy settings** and paste into the app's MCP settings | Not individually |
+| **Claude Code, Codex** | Click **Copy instructions** and paste them to the AI, which connects itself | The connection commands |
+| **GitHub Copilot CLI, Qwen Code, OpenClaw** | Same as above | Not yet. Built from their documentation |
+| **DeepSeek Harness, VS Code, OpenCode, Hermes** | Click **Copy settings** and choose the app to get its own format | Not yet. Built from their documentation |
+| **Cherry Studio, Cursor, Trae, Kimi Code, and similar** | Click **Copy settings** and choose **General** | Not yet. Built from their documentation |
+
+Models such as DeepSeek and Qwen work through apps like Cherry Studio. An AI that runs only on a website or phone can't reach programs on your computer. [How to connect each app](docs/GUIDE.md#connecting-other-ai-apps)
 
 **If Windows says it "protected your PC"**: The app has no paid digital signature, so Windows doesn't recognize it. If the file came from [this project's release page](https://github.com/ohpargsohp/MangaGet/releases), click More info → Run anyway. GitHub builds each release from the public code, with a [SHA-256 you can check](docs/GUIDE.md#check-your-download). [Other cases](docs/GUIDE.md#when-windows-blocks-mangaget)
 
@@ -299,14 +303,14 @@ python main.py
 - **Gregory** (author): Sets the direction and design principles, and approves every version
   - Main ideas: assigning work the way Kubernetes does, sites that run independently, going easy on the sites, rescanning and balancing sources in bulk, and built-in MCP with graded permissions. He uses the app on his own shelf and finds design problems that automated tests miss
   - Proxies and security (v47–v55): Set the full requirements for proxies, including a separate order for each site, automatic failover, and adjustment by health, and ruled out rotating IPs to avoid blocks. Insisted that the speed test cover every manga site, that the Simplified Chinese interface use local wording, and that AI safeguards come with evidence others can check and be compared with MCP security benchmarks
-  - Recent (v56–v61): Reported manga on Manhuagui whose chapters couldn't be read, and decided the app should be able to confirm age automatically. Asked for a public step-by-step diagram for adding a site, had tests added for 8comic, and had download efficiency and review comments evaluated before choosing what to change. Asked whether the site code was original and followed best practice, and approved the fixes
+  - Recent (v56–v62): Reported manga on Manhuagui whose chapters couldn't be read, and decided the app should be able to confirm age automatically. Asked for a public step-by-step diagram for adding a site, had tests added for 8comic, and had download efficiency and review comments evaluated before choosing what to change. Asked whether the site code was original and followed best practice, and approved the fixes. Asked for support for DeepSeek and more AI apps, and chose which ones to include
 - **Claude** (Anthropic's AI assistant): Produces the code, tests, packages, documentation, translations, and pictures under his direction
   - Proxies and security (v47–v55): Built proxy failover, per-site speed tests, and daily adjustment, the interface and documents in three languages, the AI audit log, and the security page. Checked the tests by removing 38 safeguards one at a time, and found and fixed flaws such as a way around the hourly limits and unknown arguments being ignored
-  - Recent (v56–v61): Built age confirmation for Manhuagui, a single exit for error messages sent to AI, and the diagram and examples for adding a site. Checked 8comic parsing against Node.js, and fixed a way to use up memory and some silent wrong answers. Measured efficiency from real download records, then shortened the check before resuming, cut reconnections, and let speed recover after a slowdown. Limited the size of pages and images, stopped addresses given by a site from reaching the user's own network, and removed the stalls that hostile pages could cause
+  - Recent (v56–v62): Built age confirmation for Manhuagui, a single exit for error messages sent to AI, and the diagram and examples for adding a site. Checked 8comic parsing against Node.js, and fixed a way to use up memory and some silent wrong answers. Measured efficiency from real download records, then shortened the check before resuming, cut reconnections, and let speed recover after a slowdown. Limited the size of pages and images, stopped addresses given by a site from reaching the user's own network, and removed the stalls that hostile pages could cause. Surveyed how AI apps connect and provided five settings formats
 - **Antigravity** (Google's AI development tool): Reviews the code and makes suggestions
   - Main contributions: found problems in updating and CBZ conversion, and suggested the CBZ format, the windowless and command-line design, and checking all sites for new chapters at once
   - Proxies and security (v47–v55): Suggested the structure of the proxy list and bulk import and what the AI audit log should record, compared MangaGet with the CIS benchmark, pointed out gaps in request numbers, message size, and error messages, and pointed out slow searches and a problem with the packaging list
-  - Recent (v56–v61): Reviewed v55 and pointed out error messages that exposed raw text and incomplete argument checks. Reviewed the download code and pointed out repeated plugin loading, repeated checks of downloaded images, frequent reconnections, and speed that never recovered
+  - Recent (v56–v62): Reviewed v55 and pointed out error messages that exposed raw text and incomplete argument checks. Reviewed the download code and pointed out repeated plugin loading, repeated checks of downloaded images, frequent reconnections, and speed that never recovered
 
 **References and license**
 

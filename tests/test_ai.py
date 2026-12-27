@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 import requests
-from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QLabel, QPlainTextEdit, QPushButton
 
 from tests.helper import JPG, ROOT, Case, qt_app
 from tests.test_window import WindowTest as _Window
@@ -1075,8 +1075,21 @@ class ToolTest(_Window):
             w._ai_connect(ai_apps.find()[0], False)
         self.assertEqual(json.loads((self.dir / "c" / "mcp.json").read_text("utf-8")), {"mcpServers": {}})
         w._ai_copy()
+        box, clip = w.copy_box, self.app.clipboard()
         for code in ("en", "zh"):
             w._set_language(code)
+        for (kind, form), pick in zip(ai_apps.FORMS.items(), box.pick.buttons):
+            pick.click()
+            self.app.processEvents()
+            want = [text for _title, text in ai_apps.fields(kind, w._ai_command())]
+            texts, copies = box.body.findChildren(QPlainTextEdit), [b for b in box.body.findChildren(QPushButton) if b.text() == "複製"]
+            self.assertEqual((box.kind, box.where.text(), len(copies), len(texts)), (kind, form.where, len(want), len(want)))
+            for text, copy in zip(want, copies):
+                copy.click()
+                self.assertEqual((clip.text(), box.said.text()), (text, "複製好了"))
+            for b in (*texts, *copies):
+                self.assertGreaterEqual(b.height(), b.minimumSizeHint().height() if b in copies else b.minimumHeight(), "不能被切掉")
+        box.accept()
         self.app.processEvents()
         w.desk.clear()
         self.app.processEvents()

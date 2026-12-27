@@ -196,11 +196,11 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v61 on Windows 10 with Python 3.14.3, 2026-12-27:
+v62 on Windows 10 with Python 3.14.3, 2026-12-27:
 
 | Check | Result |
 | :--- | :--- |
-| Tests | 115 groups, all passed |
+| Tests | 116 groups, all passed |
 | Safeguards removed | 41 removed, 41 caught |
 | Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v54; the descriptions haven't changed since). It did catch a poisoned tool added as a control |
 

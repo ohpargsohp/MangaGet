@@ -105,6 +105,7 @@ QMenu::item:selected { background: %(accent_soft)s; color: %(accent_ink)s; }
 #muted { color: %(muted)s; font-size: 13px; }
 #card { background: %(surface)s; border: 1px solid %(line)s; border-radius: 14px; }
 #divider { background: %(line)s; }
+#code { background: %(sunken)s; border: none; border-radius: 8px; padding: 6px 8px; font-family: Consolas, Menlo, "DejaVu Sans Mono", %(font)s; font-size: 13px; }
 
 QPushButton { background: %(sunken)s; border: 1px solid transparent; border-radius: 10px; padding: 9px 16px; }
 QPushButton:hover { background: %(hover)s; }

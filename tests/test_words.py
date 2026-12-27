@@ -7,6 +7,7 @@ import shlex
 import unittest
 from unittest import mock
 
+import yaml
 from PySide6.QtWidgets import QApplication
 
 from tests.test_care import CareWindowTest as _Care
@@ -42,11 +43,33 @@ class GuideTest(unittest.TestCase):
             i18n.use(lang)
             text = ai_apps.guide([PROGRAM, "--mcp"])
             lines = [x.split("：", 1)[-1].split(": ", 1)[-1] for x in text.splitlines() if " mcp add " in x]
-            self.assertEqual(len(lines), 2)
-            for line in lines:
-                self.assertEqual(shlex.split(line.replace("\\", "\\\\"))[-3:], ["--", PROGRAM, "--mcp"])
+            ends = {"claude": ["--", PROGRAM, "--mcp"], "codex": ["--", PROGRAM, "--mcp"], "copilot": ["--", PROGRAM, "--mcp"],
+                    "qwen": ["user", "mangaget", PROGRAM, "--mcp"], "openclaw": ["mangaget", "--command", PROGRAM, "--arg=--mcp"]}
+            got = [shlex.split(line.strip().replace("\\", "\\\\")) for line in lines]
+            self.assertEqual({x[0]: x[-len(ends[x[0]]):] for x in got}, ends)
             self.assertEqual(json.loads(text[text.index("{\n"):text.rindex("}\n") + 1]), json.loads(ai_apps.snippet([PROGRAM, "--mcp"])))
             self.assertNotIn("{program}", text)
+
+
+class FormTest(unittest.TestCase):
+    """「複製設定」的每一種寫法，用那種格式讀回來，要跟原本的程式和參數一模一樣。"""
+    COMMANDS = ([r"D:\我的 漫畫\new\MangaGet.exe", "--mcp"], ["/usr/bin/python3", "/home/我/manga get/main.py", "--mcp"])
+
+    def test_every_form_says_the_same_command(self):
+        for command in self.COMMANDS:
+            text = {kind: ai_apps.fields(kind, command) for kind in ai_apps.FORMS}
+            self.assertTrue(all(len(f) == 1 and f[0][0] == "" for k, f in text.items() if k != "dsh"))
+            local = {"command": command[0], "args": command[1:]}
+            self.assertEqual(json.loads(text["json"][0][1]), {"mcpServers": {"mangaget": local}})
+            self.assertEqual(json.loads(text["vscode"][0][1]), {"servers": {"mangaget": {"type": "stdio", **local}}})
+            self.assertEqual(json.loads(text["opencode"][0][1])["mcp"], {"mangaget": {"type": "local", "command": command, "enabled": True}},
+                             "程式和參數要放在同一串，不能有 args")
+            self.assertEqual(yaml.safe_load(text["hermes"][0][1]), {"mcp_servers": {"mangaget": local}})
+            self.assertEqual(text["dsh"], [("名稱", "mangaget"), ("命令", command[0]), ("參數", "\n".join(command[1:]))], "表單要的是原本的樣子，不能多引號和反斜線")
+
+    def test_plain_form_has_only_what_every_app_knows(self):
+        """Cherry Studio 看到不認識的欄位，會整份拒絕。"""
+        self.assertEqual(set(json.loads(ai_apps.snippet(["a", "--mcp"]))["mcpServers"]["mangaget"]), {"command", "args"})
 
 
 class SiteWordsTest(ManageCase):

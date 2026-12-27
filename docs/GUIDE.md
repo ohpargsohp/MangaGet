@@ -255,8 +255,8 @@ Once connected, you can ask an AI app like Claude or Antigravity in your own wor
 | :--- | :--- |
 | Claude Desktop, Antigravity | One click |
 | ChatGPT | Desktop app only. The website can't reach programs on your computer |
-| AI that runs commands, such as Claude Code or Codex | Click **Copy instructions** and paste them to it. It adds MangaGet to its own settings, then tells you whether to restart it. You turn on the switch at the top yourself |
-| Any other app that supports MCP | Click **Copy settings** and paste into its MCP settings |
+| AI that runs commands, such as Claude Code, Codex, GitHub Copilot CLI, Qwen Code, or OpenClaw | Click **Copy instructions** and paste them to it. It adds MangaGet to its own settings, then tells you whether to restart it. You turn on the switch at the top yourself |
+| Any other app that supports MCP, such as DeepSeek Harness, Cherry Studio, or VS Code | Click **Copy settings** and choose the app. See [Connecting Other AI Apps](#connecting-other-ai-apps) |
 
 MangaGet doesn't have to be open:
 
@@ -264,6 +264,54 @@ MangaGet doesn't have to be open:
 - **To see how it's going**: Open MangaGet, or ask the AI to open it for you. Running downloads carry on in the window, and finished chapters aren't downloaded again. Things the AI did before that can't be undone with **Undo**, though.
 - **You're told when it's done**: An AI app can't speak up while you're away, so MangaGet shows a notification at the bottom right of your screen. If less than two minutes are left, the AI stays until it's done and tells you how it went. If it takes longer, the AI tells you about when to expect it.
 - **When you close the window**: Downloads stop. Nothing continues behind your back. Open it again, or ask the AI to resume, and it picks up where it left off.
+
+### Connecting Other AI Apps
+
+Click **Copy settings** and choose your app. You get its own format and are told where to paste it.
+
+| Choose | For | Good to know |
+| :--- | :--- | :--- |
+| **General** | Cherry Studio, Cursor, Windsurf, Trae, Qoder, CodeBuddy, Kimi Code, Qwen Code, Gemini CLI | In Cherry Studio, import from JSON in its MCP settings, then confirm that you trust the server |
+| **DeepSeek Harness** | DeepSeek's own desktop app and web interface | It uses a form, so you copy three boxes one at a time. Connectors is experimental, so turn it on first |
+| **VS Code** | Copilot in VS Code | In newer versions, you can also paste **General** into `~/.copilot/mcp-config.json`, which Copilot CLI shares |
+| **OpenCode** | OpenCode 1 and 2 | If your file already uses the version 2 format, with `servers` under `mcp`, put the `mangaget` part inside `servers` |
+| **Hermes** | Hermes Agent | After pasting, run `/reload mcp` in a chat |
+
+For AI that runs commands (Claude Code, Codex, GitHub Copilot CLI, Qwen Code, OpenClaw), **Copy instructions** is quicker. To use models such as DeepSeek or Qwen, enter an API key in an app like Cherry Studio. An AI that runs only on a website or phone can't reach programs on your computer.
+
+All of these follow each app's documentation and source code and haven't been tried in every app. The three below aren't in the list. Use your own path:
+
+**Zed**: Add this to `settings.json`, or add a local server on its MCP settings page.
+
+```json
+{
+  "context_servers": {
+    "mangaget": { "command": "D:\\MangaGet\\MangaGet.exe", "args": ["--mcp"] }
+  }
+}
+```
+
+**Goose**: The file is `%APPDATA%\Block\goose\config\config.yaml` on Windows and `~/.config/goose/config.yaml` elsewhere.
+
+```yaml
+extensions:
+  mangaget:
+    type: stdio
+    name: mangaget
+    enabled: true
+    cmd: 'D:\MangaGet\MangaGet.exe'
+    args: ["--mcp"]
+    timeout: 300
+```
+
+**Continue**: The file is `.continue/config.yaml` in your user folder.
+
+```yaml
+mcpServers:
+  - name: mangaget
+    command: 'D:\MangaGet\MangaGet.exe'
+    args: ["--mcp"]
+```
 
 ### What It Can Do
 

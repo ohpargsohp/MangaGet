@@ -27,8 +27,11 @@ GUIDE = """請把 MangaGet 接到你自己身上。它是我電腦上的漫畫�
 2. 你有自己的指令就用指令，例如：
    Claude Code：claude mcp add --scope user mangaget -- {line}
    Codex：codex mcp add mangaget -- {line}
+   GitHub Copilot CLI：copilot mcp add mangaget -- {line}
+   Qwen Code：qwen mcp add --scope user mangaget {line}
+   OpenClaw：openclaw mcp add mangaget --command {program_line} {arg_line}
    在 PowerShell 裡，中間單獨的 -- 會被吃掉，要寫成 '--'。
-   沒有指令的話，把這一筆加進你的 MCP 設定檔：
+   沒有指令的話，把這一筆加進你的 MCP 設定檔。你的格式不是這樣的話，照你自己的格式改寫：
 {json}
 3. 只動 mangaget 這一筆，其他設定不要改。已經有 mangaget、但位置不一樣的話，先移除再加。
 4. 讀一次設定，確認程式和參數跟上面一樣。然後告訴我要不要把你重開。
@@ -122,10 +125,44 @@ def snippet(command: list[str]) -> str:
     return json.dumps({"mcpServers": {NAME: entry(command)}}, ensure_ascii=False, indent=2)
 
 
+@dataclass(frozen=True)
+class Form:
+    """「複製設定」的一種寫法。"""
+    name: str
+    where: str                  # 貼到哪裡
+
+
+FORMS = {
+    "json": Form("一般", "貼到那個程式的 MCP 設定裡。Cherry Studio、Cursor、Windsurf、Trae、Qoder、CodeBuddy、Kimi Code、Qwen Code、Gemini CLI 都是這一種。"),
+    "dsh": Form("DeepSeek Harness", "到它的「插件」頁，打開實驗性的「連接器」，新增一個 MCP 伺服器，選本機命令，再填這三格。"),
+    "vscode": Form("VS Code", "在 VS Code 按 Ctrl+Shift+P，執行「MCP: Open User Configuration」，貼到打開的檔案。"),
+    "opencode": Form("OpenCode", "貼到使用者資料夾裡的 .config/opencode/opencode.json。第 1 版和第 2 版都讀得懂。"),
+    "hermes": Form("Hermes", "貼到 config.yaml。Windows 在 %LOCALAPPDATA%\\hermes，其他系統在 ~/.hermes。已經有 mcp_servers 的話，只貼它底下那幾行。"),
+}
+
+
+def fields(kind: str, command: list[str]) -> list[tuple[str, str]]:
+    """[(這一格叫什麼, 內容)]。整段貼的只有一格，沒有名稱。"""
+    program, args = command[0], command[1:]
+    if kind == "dsh":
+        return [("名稱", NAME), ("命令", program), ("參數", "\n".join(args))]        # 參數一行一個
+    if kind == "hermes":                        # 雙引號的 YAML 字串跟 JSON 寫法一樣，路徑裡的反斜線、空格才不會出錯
+        return [("", f"mcp_servers:\n  {NAME}:\n    command: {_quoted(program)}\n    args: {_quoted(args)}\n")]
+    data = {"vscode": {"servers": {NAME: {"type": "stdio"} | entry(command)}},
+            "opencode": {"$schema": "https://opencode.ai/config.json", "mcp": {NAME: {"type": "local", "command": command, "enabled": True}}},
+            }.get(kind)
+    return [("", snippet(command) if data is None else json.dumps(data, ensure_ascii=False, indent=2))]
+
+
+def _quoted(value) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
 def guide(command: list[str]) -> str:
     """貼給會下指令的 AI（Claude Code、Codex…），它照著做就會自己接上。"""
-    return tr(GUIDE, program=command[0], args=" ".join(command[1:]), line=" ".join(f'"{c}"' if c == command[0] or " " in c else c for c in command),
-              json=snippet(command))
+    line = [f'"{c}"' if c == command[0] or " " in c else c for c in command]
+    return tr(GUIDE, program=command[0], args=" ".join(command[1:]), line=" ".join(line), program_line=line[0],
+              arg_line=" ".join(f"--arg={c}" for c in line[1:]), json=snippet(command))
 
 
 def connect(app: App, command: list[str]) -> None:

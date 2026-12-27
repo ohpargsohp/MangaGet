@@ -397,7 +397,7 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
 | `core/ai_args.py` | 參數對不對（v54）：照工具清單檢查，不對就不做 |
 | `core/ai_desk.py` | 權限三段、申請與逾時、紀錄（`ai_log.json`）、復原 |
 | `core/notify.py` | 右下角的通知（v42）。無頭版也要用，所以直接叫 Windows，不用 `QSystemTrayIcon` |
-| `core/ai_apps.py` | 改 Claude Desktop、Antigravity、ChatGPT 的設定檔 |
+| `core/ai_apps.py` | 改 Claude Desktop、Antigravity、ChatGPT 的設定檔；產生「複製設定」的各種寫法（`FORMS`、`fields()`） |
 | `engine/ai_tools.py` | 每個工具真正做的事：查看、下載、任務、書架 |
 | `engine/ai_manage.py` | 工具的後半：核對、換網站、整批重掃、CBZ、刪檔案、設定、管理網站 |
 | `gui/ai_page.py` | AI 頁和「先問我」的視窗 |
@@ -454,6 +454,7 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
   - 不把每個名稱各包一層：書架一次列幾十部，AI 要多讀很多字，而且 JSON 已經把它關在自己那一格裡。
   - 要使用者決定的視窗、在 AI 程式裡問的問題、「AI 做過什麼」，文字都先過 `ai_desk.one_line()`。不然漫畫名裡夾一個換行，就能多寫一行「已確認安全」。
 - **回答要短**：先給總數和範圍（`"1-49, 51-68"`，見 `chapters.spans()`），不要把幾百個話名全倒出去。要等的事先回編號，`check_request` 一次最多等 45 秒，因為很多 AI 程式一分鐘沒回答就放棄。
+- **「複製設定」的寫法（v62）**：`FORMS` 一種寫法一筆，加一種就在這裡加，視窗 `gui/ai_copy.py` 不用改。只收格式真的不一樣的，其他用「一般」；寫法常變的（Zed、Goose、Continue）只寫在使用說明。「一般」不要多加欄位：Cherry Studio 看到不認識的會整份拒絕。OpenCode 給第 1 版的寫法，第 2 版會自己轉換，反過來不行。DeepSeek Harness 還在測試階段，不要自動改它的檔案。
 - **改別人的設定檔**：只動 `mangaget` 那一筆，先備份、寫完重讀比對，不一樣就換回去；看不懂的不碰。其他會下指令的 AI 用 `ai_apps.guide()` 的說明自己接，MangaGet 不去改它們的檔案，因為 Claude Code 那類程式開著時會一直重寫自己的設定。Claude Desktop 的設定檔搬過好幾次家，舊資料夾裡有 `.user-data-left…` 的就是搬走了。
 
 **搜尋不乾等慢站**（v50 起，`_ai_search`）：規定要隔很久的網站（`page_interval`），剛讀過一頁的話下一頁要等。這時別的網站已經找到了，就先回答，沒問到的寫在 `sites_not_asked`；都沒找到才等它，不然 AI 會跟使用者說找不到。答案一個網站一份分開記（`_ai_fresh`），再搜一次同樣的名稱，只會去問還沒問的。

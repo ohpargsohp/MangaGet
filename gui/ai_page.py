@@ -11,6 +11,7 @@ from core import ai_apps
 from core.ai_desk import BIG, DAILY, PERMITS, how, rules
 from core.i18n import language, tr
 from gui import lang
+from gui.ai_copy import CopyDialog
 from gui.widgets import ElidedLabel, Toggle, button, choices, label, put, scroll_area, set_look
 
 SHOWN = 45, 15              # 紀錄一次畫幾筆：做過的事、看過的。太多會拖慢這一頁
@@ -269,7 +270,7 @@ class AiPage:
             button("複製說明", self._ai_copy_guide, name="soft")))
         self.app_rows.addWidget(_line())
         self.app_rows.addLayout(_row(
-            label("其他 AI 程式", "h2"), _wrap(label("自己貼到它的 MCP 設定裡。", "muted")), button("複製設定", self._ai_copy, name="text")))
+            label("其他 AI 程式", "h2"), _wrap(label("選那個程式，會給它看得懂的寫法。", "muted")), button("複製設定", self._ai_copy, name="text")))
 
     def _ai_connect(self, app: ai_apps.App, on: bool) -> None:
         try:
@@ -285,8 +286,8 @@ class AiPage:
         self._ai_show_apps()
 
     def _ai_copy(self) -> None:
-        QApplication.clipboard().setText(ai_apps.snippet(self._ai_command()))
-        self.toast.say("複製好了。貼到那個 AI 程式的 MCP 設定裡")
+        self.copy_box = CopyDialog(self, self._ai_command(), self._ai_on())
+        self.copy_box.open()
 
     def _ai_copy_guide(self) -> None:
         QApplication.clipboard().setText(ai_apps.guide(self._ai_command()))
