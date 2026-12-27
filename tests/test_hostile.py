@@ -26,7 +26,7 @@ def many(text: str) -> str:
 
 
 class SlowPageTest(unittest.TestCase):
-    """以前 200 KB 的這些網頁，每個都要卡 10 秒到好幾分鐘。"""
+    """以前 200 KB 的這些網頁，大多要卡 10 秒以上。"""
 
     def test_nothing_gets_stuck(self):
         def quiet(fn, *args):
