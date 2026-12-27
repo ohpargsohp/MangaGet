@@ -272,6 +272,7 @@ Click **Copy settings** and choose your app. You get its own format and are told
 | Choose | For | Good to know |
 | :--- | :--- | :--- |
 | **General** | Cherry Studio, Cursor, Windsurf, Trae, Qoder, CodeBuddy, Kimi Code, Qwen Code, Gemini CLI | In Cherry Studio, import from JSON in its MCP settings, then confirm that you trust the server |
+| **Codex** | Codex. The ChatGPT desktop app reads the same file | If the file already has `[mcp_servers.mangaget]`, delete that part first. A duplicate stops the file from loading |
 | **DeepSeek Harness** | DeepSeek's own desktop app and web interface | It uses a form, so you copy three boxes one at a time. Connectors is experimental, so turn it on first |
 | **VS Code** | Copilot in VS Code | In newer versions, you can also paste **General** into `~/.copilot/mcp-config.json`, which Copilot CLI shares |
 | **OpenCode** | OpenCode 1 and 2 | If your file already uses the version 2 format, with `servers` under `mcp`, put the `mangaget` part inside `servers` |
@@ -315,8 +316,14 @@ mcpServers:
 
 ### What It Can Do
 
+**Start from an author, a genre, or a plot**: MangaGet can only search by title, but the AI knows what's out there. Try this:
+
+> What manga has this author made? Check my shelf first and mark the ones I have. After I pick, download them with MangaGet.
+
+The AI lists titles for you to pick from, searches for each one, then downloads them together. The list comes from what the AI knows or finds online and can be wrong, so check it before you pick. When it checks your shelf, the titles on it are sent to that AI.
+
 - **Look**: Search, see your shelf, find skipped chapters, check bookmarks for new chapters, and see downloads, including which chapters failed and why. If something seems wrong, ask it for a health check.
-- **Download**: Get the chapters you name, the ones you're missing, or everything new, and check unconfirmed chapters. It never downloads what you already have, and it goes by the files on your disk right now. If you deleted some, just ask for those chapters again.
+- **Download**: Get the chapters you name, the ones you're missing, or everything new, and check unconfirmed chapters. You can name up to 10 manga at a time. If MangaGet has to ask, it asks once and lists the chapters for each one. If one can't be found, it still gets the rest. It never downloads what you already have, and it goes by the files on your disk right now. If you deleted some, just ask for those chapters again.
 - **Manage downloads**: Pause, resume, reorder, and remove.
 - **Shelf and bookmarks**: Add, remove, and follow.
 - **Convert to CBZ**: Start, stop, and turn automatic conversion on or off. Choose the CBZ folder first.

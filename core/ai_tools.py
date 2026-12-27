@@ -14,6 +14,9 @@ INSTRUCTIONS = (
     "Refer to a manga by the `id` that list_shelf or search_manga returns. "
     "The user decides what AI may do. A result with status waiting_for_user means they have not answered yet, "
     "either in a question shown in this app or in the MangaGet window: follow its `next`, then use check_request. If no window is open, offer to open it with show_window. If something is turned off or refused, say so and stop; do not look for another way. "
+    "When the user asks what to read by author, genre, or plot, MangaGet cannot search for that: list titles from your own knowledge or "
+    "the web, mark the ones list_shelf already has, and let the user pick before you search or download. "
+    "Then search each title they picked, and put them all in one download call with `also`, so they are asked only once. "
     "Do only what the user asked for, and never change settings, sites, or files on your own initiative. "
     "Downloads run in the background, and MangaGet cannot send you a message when they end. Follow `next`: if they are almost done, "
     "call get_status with wait until they end; if not, tell the user when they should be done. Report "
@@ -59,7 +62,7 @@ TOOLS = [
           online=True, need=["id"], id=_ID,
           ask_site={"type": "boolean", "default": True, "description": "false: only look at the files on disk."}),
     _tool("search_manga", "Search manga sites",
-          "Search every enabled site for a manga by title. Results say which site each one is on and whether it is "
+          "Search every enabled site for a manga by title, not by author, genre, or plot. Results say which site each one is on and whether it is "
           "already on the shelf. Sites that must be read slowly may be left out when others already have it; they are listed in sites_not_asked.",
           online=True, need=["text"],
           text={"type": "string", "description": "A title or part of one, in Chinese."},
@@ -77,11 +80,16 @@ TOOLS = [
           online=True, ids={**_IDS, "description": "Only these bookmarked manga. Leave out to check them all."}),
     _tool("download", "Download chapters",
           "Queue chapters of one manga. Pass everything the user asked for, even what you downloaded earlier: chapters that are on disk "
-          "now or queued are skipped. The manga is added to the shelf if it is not there yet.",
+          "now or queued are skipped. The manga is added to the shelf if it is not there yet. For several manga, use also instead of "
+          "calling this once for each, so the user is asked only once.",
           online=True, change=True, need=["id", "chapters"], id=_ID,
           chapters={"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 200,
                     "description": "Any of: \"missing\" (everything not downloaded), \"latest\" or \"latest 5\", chapter numbers and "
-                                   "ranges such as \"50\" or \"60-68\", or exact chapter names."}),
+                                   "ranges such as \"50\" or \"60-68\", or exact chapter names."},
+          also={"type": "array", "minItems": 1, "maxItems": 9, "description": "Other manga to download in the same request.",
+                "items": {"type": "object", "required": ["id", "chapters"], "additionalProperties": False, "properties": {
+                    "id": _ID, "chapters": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 200,
+                                            "description": "Same forms as chapters above."}}}}),
     _tool("download_new", "Download new chapters",
           "Queue all new chapters found for bookmarked manga, the same as the button on the Bookmarks page.",
           online=True, change=True, ids={**_IDS, "description": "Only these manga. Leave out for all."}),

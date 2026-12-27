@@ -134,6 +134,7 @@ class Form:
 
 FORMS = {
     "json": Form("一般", "貼到那個程式的 MCP 設定裡。Cherry Studio、Cursor、Windsurf、Trae、Qoder、CodeBuddy、Kimi Code、Qwen Code、Gemini CLI 都是這一種。"),
+    "codex": Form("Codex", "貼到使用者資料夾裡的 .codex/config.toml 最後面。已經有 [mcp_servers.mangaget] 的話，先把舊的那一段刪掉。"),
     "dsh": Form("DeepSeek Harness", "到它的「插件」頁，打開實驗性的「連接器」，新增一個 MCP 伺服器，選本機命令，再填這三格。"),
     "vscode": Form("VS Code", "在 VS Code 按 Ctrl+Shift+P，執行「MCP: Open User Configuration」，貼到打開的檔案。"),
     "opencode": Form("OpenCode", "貼到使用者資料夾裡的 .config/opencode/opencode.json。第 1 版和第 2 版都讀得懂。"),
@@ -146,6 +147,8 @@ def fields(kind: str, command: list[str]) -> list[tuple[str, str]]:
     program, args = command[0], command[1:]
     if kind == "dsh":
         return [("名稱", NAME), ("命令", program), ("參數", "\n".join(args))]        # 參數一行一個
+    if kind == "codex":
+        return [("", _toml("", None, entry(command)))]
     if kind == "hermes":                        # 雙引號的 YAML 字串跟 JSON 寫法一樣，路徑裡的反斜線、空格才不會出錯
         return [("", f"mcp_servers:\n  {NAME}:\n    command: {_quoted(program)}\n    args: {_quoted(args)}\n")]
     data = {"vscode": {"servers": {NAME: {"type": "stdio"} | entry(command)}},

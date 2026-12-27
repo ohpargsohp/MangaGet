@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 from core import chapter_store, net, safe_json
+from core.ai_args import plain
 from core.ai_desk import AiDesk, rules, stricter
 from core.ai_port import AiPort, ToolError, for_ai
 from core.ai_tools import ASK_WAIT, SHELF_MAX
@@ -34,6 +35,7 @@ from core.shelf import record_id
 
 FRESH = 180.0               # 幾秒內問過網站的，直接用上次的答案
 SHORT_WAIT = 2.0            # 搜尋時，要等超過這麼久才能問的網站先跳過
+TOGETHER = 4                # 一次下載好幾部時，同時問幾個網站
 SOME = 40                   # 一份清單最多列幾個話名
 STATES = {TaskState.QUEUED: "waiting", TaskState.RUNNING: "running", TaskState.DONE: "done", TaskState.PARTIAL: "incomplete",
           TaskState.ERROR: "failed", TaskState.STOPPED: "stopped"}
@@ -446,16 +448,89 @@ class AiTools:
 
     # ---------- 下載 ----------
     def _ai_download(self, args: dict, who: str) -> dict:
-        rid, wanted = str(args.get("id") or "").strip(), _texts(args, "chapters")
-        if not wanted:
+        asked = [(str(a.get("id") or "").strip(), _texts(a, "chapters")) for a in (args, *(args.get("also") or ()))]
+        if not all(wanted for _rid, wanted in asked):
             raise ToolError("Say which chapters: \"missing\", \"latest\", numbers, ranges, or exact names.")
+        if len(asked) > 1:
+            return self._ai_download_many(asked, who)
+        rid, wanted = asked[0]
         name = self.ai.ui(lambda: self._ai_find(rid).get("title") or rid)
         self.ai.ui(lambda: self.desk.refuse("download", who, "下載《{title}》", title=name[:100]))
+        plan = self._ai_plan(rid, wanted)
+
+        def go() -> dict:
+            got = plan()
+            if isinstance(got, dict):
+                return got
+            title, todo, run = got
+            return self.desk.act("download", who, run, "下載《{title}》{n} 話", [c.title for c in todo], len(todo), title=title, n=len(todo))
+        return self.ai.ui(go)
+
+    def _ai_download_many(self, asked: list[tuple[str, list[str]]], who: str) -> dict:
+        """好幾部一起：各自去問網站，最後只問使用者一次。有一部不行，其他的照抓，並說是哪一部、為什麼。"""
+        self.ai.ui(lambda: self.desk.refuse("download", who, "下載 {m} 部", m=len(asked)))
+        wants: dict[str, tuple[str, list[str]]] = {}
+        bad: list[dict] = []
+        for rid, wanted in asked:                   # 同一部說了兩次的，合成一次
+            try:
+                url = self.ai.ui(lambda rid=rid: self._ai_find(rid).get("url") or rid)
+            except ToolError as exc:
+                bad.append({"id": rid[:200], "problem": for_ai(exc)})
+                continue
+            first, before = wants.get(url, (rid, []))
+            wants[url] = (first, before + wanted)
+
+        def ask(want: tuple[str, list[str]]):
+            try:
+                return self._ai_plan(*want)
+            except Exception as exc:  # noqa: BLE001  一部不行，不能連累其他部
+                if not isinstance(exc, ToolError):
+                    self._log(tr("AI 的 {what} 沒做：{reason}", what=f"download {plain(want[0], 100)}", reason=type(exc).__name__))
+                return {"id": want[0][:200], "problem": for_ai(exc)}
+        with ThreadPoolExecutor(TOGETHER) as pool:      # 每個網站的速度由各站的 gate 管，這裡只是不同網站不用互相等
+            plans = list(pool.map(ask, wants.values()))
+
+        def go() -> dict:
+            got = [p() if callable(p) else p for p in plans]
+            ready = [g for g in got if isinstance(g, tuple)]
+            rest = _filled({"problems": bad + [g for g in got if isinstance(g, dict) and "problem" in g],
+                            "not_queued": [g for g in got if isinstance(g, dict) and "problem" not in g]})
+            if not ready:
+                return {"status": "failed" if len(rest.get("problems", ())) == len(bad) + len(got) else "nothing_to_do", **rest}
+            n = sum(len(todo) for _title, todo, _run in ready)
+
+            def run() -> tuple:
+                done, back, off = [], [], []
+                for title, _todo, start in ready:
+                    try:
+                        row, undo = start()
+                    except ToolError as exc:
+                        off.append({"title": title, "problem": for_ai(exc)})
+                    else:
+                        done.append(row)
+                        back.append(undo)
+                if not done:
+                    raise ToolError(off[0]["problem"])
+                more = rest | ({"problems": rest.get("problems", []) + off} if off else {})
+                ids = {row["task"] for row in done}
+                gone = GONE if any(row.pop("next") and "earlier_not_on_disk" in row for row in done) else ""     # 每部各說一次太長
+                wait = self._ai_wait_or_leave([t for t in self.dl.tasks if t.task_id in ids])
+                return {"tasks": done, **more, "next": f"{gone} {wait}".strip()}, lambda: [undo() for undo in back]
+            lines = [" · ".join(filter(None, (title, spans([c.title for c in todo], title)[0], tr("{n} 話", n=len(todo)))))
+                     for title, todo, _run in ready]
+            return self.desk.act("download", who, run, "下載 {m} 部，共 {n} 話", lines, n, m=len(ready), n=n)
+        return self.ai.ui(go)
+
+    def _ai_plan(self, rid: str, wanted: list[str]):
+        """
+        背景執行緒用：去問網站、看硬碟，想好一部要抓哪幾話。回傳一個要在主執行緒叫的函式，它會說：
+        不用抓的話是要回答的內容；要抓的話是（名稱, 哪幾話, 真的去排隊的函式）。
+        """
         rec, cfg, folder, result = self._ai_open(rid)
         if result is None:
             raise ToolError("MangaGet does not know this manga's site, or the site is turned off. The user can match a site on the shelf.")
         if not result.chapters:                     # 不能說「沒有要做的」：AI 會以為都抓好了
-            return {"status": "no_chapters", "title": rec.get("title", ""), "site": cfg.name, "next": result.excuse_ai()}
+            return lambda: {"status": "no_chapters", "title": rec.get("title", ""), "site": cfg.name, "next": result.excuse_ai()}
         chapters = reading_order(result.chapters)
         state = self._ai_states(folder, chapters)
         done = {u for u, s in state.items() if s == "done"}
@@ -463,7 +538,7 @@ class AiTools:
         picked, lost = pick(chapters, wanted, done, odd)
         have = _which([c.title for c in chapters if state[c.url]], rec.get("title", "")) or {"count": 0}
 
-        def go() -> dict:
+        def look():
             queued = {c.url for t in self.dl.tasks if t.state != TaskState.DONE and t.source_url == rec["url"] for c in t.chapters}
             todo = [c for c in picked if c.url not in done and c.url not in queued]
             more = _filled({"not_found": lost, "already_downloaded": sum(c.url in done for c in picked) or None,
@@ -479,7 +554,7 @@ class AiTools:
             more = {"on_disk_before_this": have, **({"earlier_not_on_disk": early} if early else {}), **more}
             warn = GONE if early else ""
             if not todo:
-                return {"status": "nothing_to_do", **more, **({"next": warn} if warn else {})}
+                return {"status": "nothing_to_do", "title": title, **more, **({"next": warn} if warn else {})}
 
             def run() -> tuple:
                 if self.registry.resolve(rec["url"]) is None:
@@ -499,8 +574,8 @@ class AiTools:
                     self._refresh_lists()
                 return {"task": task.task_id, "title": title, "queued": _which([c.title for c in todo], title), **more,
                         "next": f"{warn} {self._ai_wait_or_leave([task])}".strip()}, undo
-            return self.desk.act("download", who, run, "下載《{title}》{n} 話", [c.title for c in todo], len(todo), title=title, n=len(todo))
-        return self.ai.ui(go)
+            return title, todo, run
+        return look
 
     def _ai_new(self, args: dict, who: str) -> dict:
         ids = _texts(args, "ids")

@@ -68,8 +68,9 @@ class CopyDialog(QDialog):
 
     def _fit(self) -> None:
         """會折行的說明要先算好幾行高，不然視窗會矮一截，下面的內容被切掉。"""
-        wide = max(self.width() if self.isVisible() else 0, self.minimumWidth())
         margins = self.layout().contentsMargins()
+        names = self.pick.sizeHint().width() + margins.left() + margins.right()         # 選項多了要跟著變寬，不然字會被切掉
+        wide = max(self.width() if self.isVisible() else 0, self.minimumWidth(), names)
         for w in self.wrapped:
             w.setFixedHeight(w.heightForWidth(wide - margins.left() - margins.right()))
         self.body.layout().activate()

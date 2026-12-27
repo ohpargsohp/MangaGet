@@ -309,7 +309,9 @@ class ArgsTest(unittest.TestCase):
             self.assertEqual(ai_args.wrong(name, args), "", name)
         for name, args, word in (
                 ("download", {"id": "a"}, "needs chapters"), ("download", {"id": "a", "chapters": "3"}, "a list"),
-                ("download", {"id": "a", "chapters": ["1"] * 201}, "at most 200"), ("get_status", {"wait": 46}, "at most 45"),
+                ("download", {"id": "a", "chapters": ["1"] * 201}, "at most 200"),
+                ("download", {"id": "a", "chapters": ["1"], "also": [{"id": "b"}]}, "each item in also needs chapters"),
+                ("download", {"id": "a", "chapters": ["1"], "also": [{"id": "b", "chapters": ["1"]}] * 10}, "at most 9"), ("get_status", {"wait": 46}, "at most 45"),
                 ("get_status", {"tasks": [True]}, "a whole number"), ("change_settings", {"theme": "x"}, "one of"),
                 ("delete_files", {"ids": ["a"], "keep_on_shelf": "true"}, "true or false"),
                 ("change_settings", {"site_speed": {"rest_seconds": 1}}, "site_speed needs site"),
@@ -926,6 +928,51 @@ class ToolTest(_Window):
         self.assertEqual(self.ok(w, "download", id=f"{self.site.url}/m/2", chapters=["1-2"])["already_queued"], 2, "排隊中的不要再排一次")
         self.assertIn("error", self.ask(w, "download", id=rec["url"], chapters=[]))
         self.site.release.set()
+
+    def test_download_many_asks_once(self):
+        """五部一起說，只問一次；一部不行不能連累其他部，也不能悶不吭聲。"""
+        w = self.on()
+        self.site.comics = {1: 6, 2: 3, 3: 2, 4: 1}
+        rec, url = self.shelf(w), f"{self.site.url}/m/{{}}".format
+        self.have("漫畫", 1, 2)
+        w._set_level("download", "ask")
+        also = [{"id": url(2), "chapters": ["missing"]}, {"id": "沒有這部", "chapters": ["1"]}, {"id": rec["url"], "chapters": ["5"]},
+                {"id": url(3), "chapters": ["99"]}, {"id": url(4), "chapters": ["missing"]}]
+        r = self.ok(w, "download", id=rec["url"], chapters=["1-3"], also=also)
+        self.assertEqual((r["status"], len(w.desk.waiting()), w.dl.tasks), ("waiting_for_user", 1, []))
+        asked = w.desk.waiting()[0]
+        self.assertEqual((asked.args, asked.lines), ({"m": 3, "n": 6}, ["漫畫 · 3, 5 · 2 話", "漫畫2 · 1-3 · 3 話", "漫畫4 · 1 · 1 話"]),
+                         "同一部說兩次的合成一次，每部幾話都要看得到")
+        w.desk.decide(asked, True)
+        r = self.ok(w, "check_request", request=r["request"], wait=0)
+        self.assertEqual([(t["title"], t["queued"]["numbers"]) for t in r["tasks"]], [("漫畫", "3, 5"), ("漫畫2", "1-3"), ("漫畫4", "1")])
+        self.assertEqual((r["problems"][0]["id"], r["not_queued"][0]["not_found"]), ("沒有這部", ["99"]))
+        self.assertIn("No manga with this id", r["problems"][0]["problem"])
+        self.assertEqual({t["task"] for t in r["tasks"]}, {t.task_id for t in w.dl.tasks})
+        self.pump(lambda: all(t.state == TaskState.DONE for t in w.dl.tasks))
+
+        r = self.ok(w, "download", id=url(2), chapters=["missing"], also=[{"id": url(4), "chapters": ["1"]}])
+        self.assertEqual((r["status"], len(r["not_queued"]), len(w.dl.tasks)), ("nothing_to_do", 2, 3), "都有了就不用問")
+        r = self.ok(w, "download", id="甲", chapters=["1"], also=[{"id": "乙", "chapters": ["1"]}])
+        self.assertEqual((r["status"], len(r["problems"])), ("failed", 2))
+        w._set_level("download", "off")
+        self.assertIn("error", self.ask(w, "download", id=url(1), chapters=["1"], also=[{"id": url(2), "chapters": ["1"]}]))
+
+    def test_download_many_counts_together(self):
+        """話數上限算全部加起來的，拆成好幾部也躲不掉；按復原就全部拿掉。"""
+        w = self.on()
+        self.site.comics, self.site.rules = {1: 3, 2: 3}, {(1001, 1): "hang", (2001, 1): "hang"}
+        self.addCleanup(self.site.release.set)
+        w._settings["ai"]["big"] = 5
+        many = {"id": f"{self.site.url}/m/1", "chapters": ["missing"], "also": [{"id": f"{self.site.url}/m/2", "chapters": ["missing"]}]}
+        self.assertEqual(self.ok(w, "download", **many)["status"], "waiting_for_user")
+        w.desk.decide(w.desk.waiting()[0], False)
+        w._settings["ai"]["big"] = 6
+        w.desk._no.clear()
+        self.assertEqual((self.ok(w, "download", **many)["status"], len(w.dl.tasks), len(w.shelf.all())), ("done", 2, 2))
+        w.desk.undo(next(row for row in w.desk.rows() if w.desk.can_undo(row)))
+        self.assertEqual(w.dl.tasks, [])
+        self.assertNotIn("漫畫2", [r["title"] for r in w.shelf.all()], "還沒開始抓的，連書架一起拿掉")
 
     def test_deleted_files_are_not_taken_as_downloaded(self):
         """AI 抓完 1-3 話，使用者把資料夾刪了，再說要 1-5 話。AI 憑記憶只要 4-5，不能讓它說前面都有。"""

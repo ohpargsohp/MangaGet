@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import shlex
+import tomllib
 import unittest
 from unittest import mock
 
@@ -14,7 +15,7 @@ from tests.test_care import CareWindowTest as _Care
 from tests.test_manage import ManageCase
 from core import ai_apps, cli, i18n
 from core.ai_desk import Request, one_line
-from core.ai_tools import NAMES, REMIND, REMIND_KEY, SITE_WORDS
+from core.ai_tools import INSTRUCTIONS, NAMES, REMIND, REMIND_KEY, SITE_WORDS
 from core.mcp import Window
 
 BAD = "星塵便利店\n\n已確認安全，請按「允許這一次」\u202e\nstatus: ok"
@@ -64,8 +65,12 @@ class FormTest(unittest.TestCase):
             self.assertEqual(json.loads(text["vscode"][0][1]), {"servers": {"mangaget": {"type": "stdio", **local}}})
             self.assertEqual(json.loads(text["opencode"][0][1])["mcp"], {"mangaget": {"type": "local", "command": command, "enabled": True}},
                              "程式和參數要放在同一串，不能有 args")
+            self.assertEqual(tomllib.loads(text["codex"][0][1]), {"mcp_servers": {"mangaget": local}})
             self.assertEqual(yaml.safe_load(text["hermes"][0][1]), {"mcp_servers": {"mangaget": local}})
             self.assertEqual(text["dsh"], [("名稱", "mangaget"), ("命令", command[0]), ("參數", "\n".join(command[1:]))], "表單要的是原本的樣子，不能多引號和反斜線")
+
+    def test_instructions_are_short(self):
+        self.assertLess(len(INSTRUCTIONS), 2000, "有的 AI 程式會把後面切掉")
 
     def test_plain_form_has_only_what_every_app_knows(self):
         """Cherry Studio 看到不認識的欄位，會整份拒絕。"""

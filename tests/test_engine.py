@@ -240,6 +240,8 @@ class CliTest(Case):
         for argv, want in (
                 (["shelf", "龍珠", "--show", "new"], ("list_shelf", {"text": "龍珠", "show": "new"})),
                 (["download", "龍珠", "1-3", "latest 2"], ("download", {"id": "龍珠", "chapters": ["1-3", "latest 2"]})),
+                (["download", "a", "1", "--also", '{"id": "b", "chapters": ["missing"]}', '{"id": "c", "chapters": ["2"]}'],
+                 ("download", {"id": "a", "chapters": ["1"], "also": [{"id": "b", "chapters": ["missing"]}, {"id": "c", "chapters": ["2"]}]})),
                 (["tasks", "pause", "--tasks", "1", "2"], ("manage_downloads", {"action": "pause", "tasks": [1, 2]})),
                 (["set", "--no-check-bookmarks-automatically", "--site-speed", '{"site": "dm5"}'],
                  ("change_settings", {"check_bookmarks_automatically": False, "site_speed": {"site": "dm5"}})),

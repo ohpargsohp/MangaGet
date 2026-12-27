@@ -73,7 +73,8 @@ def parser() -> argparse.ArgumentParser:
             elif kind == "object":
                 more.update(type=json.loads, metavar="JSON")
             elif kind == "array":
-                more.update(nargs="+", type=int if q.get("items", {}).get("type") == "integer" else str)
+                each = q.get("items", {}).get("type")
+                more.update(nargs="+", type={"integer": int, "object": json.loads}.get(each, str), **({"metavar": "JSON"} if each == "object" else {}))
             elif kind == "boolean":
                 more["action"] = argparse.BooleanOptionalAction
             if key in need:
