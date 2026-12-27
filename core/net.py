@@ -13,6 +13,7 @@ from __future__ import annotations
 import socket
 import threading
 import time
+from typing import Callable
 from urllib.parse import urlsplit
 from urllib.request import getproxies
 
@@ -66,8 +67,8 @@ def online() -> bool:
         return _last[1]
 
 
-def wait_back(cancel: threading.Event, most: float = float("inf")) -> bool:
-    """等網路回來。cancel 設定了、或等超過 most 秒，回 False。不等了也要說一聲：沒有人在等，就不再說「網路斷了」。"""
+def wait_back(cancel: threading.Event, most: float = float("inf"), moved: Callable[[], bool] = lambda: False) -> bool:
+    """等網路回來。cancel 設定了、或等超過 most 秒，回 False。moved() 說換了一條路走，就不用等了，回 True。不等了也要說一聲：沒有人在等，就不再說「網路斷了」。"""
     global _waiting
     with _count:
         _waiting += 1
@@ -77,7 +78,7 @@ def wait_back(cancel: threading.Event, most: float = float("inf")) -> bool:
         while (left := end - time.monotonic()) > 0:
             if cancel.wait(min(AGAIN, left)):
                 return False
-            if online():
+            if moved() or online():
                 return True
         return False
     finally:

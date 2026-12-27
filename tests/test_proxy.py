@@ -297,6 +297,25 @@ class WayTest(Case):
                 time.sleep(0.02)
             self.use("socks5", fake.port)
             self.assertEqual(self.end(t).state, TaskState.DONE)
+        self.assertIn("換了一條路走", "\n".join(self.logs))
+        self.assertNotIn("恢復了，接著抓", "\n".join(self.logs), "不是代理恢復，是使用者換的")
+
+    def test_changing_to_a_proxy_while_offline(self):
+        """直接連不通，在等網路回來；這時改成走代理，要馬上接著抓。v49 以前會一直等。"""
+        fake = HttpProxy(self.site)
+        self.addCleanup(fake.close)
+        with mock.patch("core.net.AGAIN", 0.05), mock.patch("core.net.FRESH", 0.0), mock.patch("core.net.look", lambda: False), \
+                mock.patch("core.proxy.Route.check", return_value="ok"):
+            self.addCleanup(setattr, net, "_last", (0.0, True))
+            t = self.start(1)
+            end = time.monotonic() + 20
+            while "網路斷了" not in t.text() and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertTrue(net.down.is_set())
+            self.use("http", fake.port)
+            self.assertEqual(self.end(t).state, TaskState.DONE)
+        self.assertFalse(net.down.is_set(), "沒有人在等了，畫面不能還寫著網路斷了")
+        self.assertIn("換了一條路走", "\n".join(self.logs))
 
     def test_stop_while_the_proxy_is_dead(self):
         self.use("http", free_port())
@@ -458,7 +477,7 @@ class FailoverWayTest(WayTest):
     """真的抓，主要的壞了。"""
     test_http = test_socks = test_wrong_password_stops_and_says_so = test_dead_proxy_waits_and_never_goes_direct = None
     test_changing_the_proxy_while_waiting = test_stop_while_the_proxy_is_dead = test_site_says_wait_even_after_a_new_proxy = None
-    test_direct_ignores_the_system_proxy = None
+    test_direct_ignores_the_system_proxy = test_changing_to_a_proxy_while_offline = None
 
     def setUp(self):
         super().setUp()

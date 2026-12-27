@@ -33,6 +33,7 @@ from core.search import NOT_ALIKE, ask_site, is_searchable, rank
 from core.shelf import record_id
 
 FRESH = 180.0               # 幾秒內問過網站的，直接用上次的答案
+SHORT_WAIT = 2.0            # 搜尋時，要等超過這麼久才能問的網站先跳過
 SOME = 40                   # 一份清單最多列幾個話名
 STATES = {TaskState.QUEUED: "waiting", TaskState.RUNNING: "running", TaskState.DONE: "done", TaskState.PARTIAL: "incomplete",
           TaskState.ERROR: "failed", TaskState.STOPPED: "stopped"}
@@ -163,6 +164,12 @@ class AiTools:
             with self._ai_lock:
                 self._ai_read = {k: v for k, v in self._ai_read.items() if time.monotonic() - v[0] < FRESH} | {key: (time.monotonic(), got)}
         return got
+
+    def _ai_known(self, key: tuple) -> bool:
+        """剛問過、答案還能用。"""
+        with self._ai_lock:
+            at, _got = self._ai_read.get(key, (0.0, None))
+            return bool(at) and time.monotonic() - at < FRESH
 
     def _ai_on(self) -> bool:
         return self._ai_settings().get("on") is True
@@ -318,16 +325,23 @@ class AiTools:
             finally:
                 gw.close()
 
-        def ask_all() -> tuple[dict, dict]:
-            hits, failed = {}, {}
-            with ThreadPoolExecutor(max(1, len(sites))) as pool:
-                for key, job in {k: pool.submit(ask, c) for k, c in sites.items()}.items():
+        hits, failed = {}, {}
+
+        def ask_these(keys: list) -> None:
+            """同一個名稱剛問過的網站直接用上次的答案，所以再搜一次時，只會去問還沒問到的。"""
+            with ThreadPoolExecutor(max(1, len(keys))) as pool:
+                for key, job in {k: pool.submit(self._ai_fresh, ("search", text, k), lambda c=sites[k]: ask(c), lambda _hits: True)
+                                 for k in keys}.items():
                     try:
                         hits[key] = job.result()
                     except Exception as exc:  # noqa: BLE001  一個網站失敗不影響其他的
                         failed[sites[key].name] = str(exc)[:200]
-            return hits, failed
-        hits, failed = self._ai_fresh(("search", text, *sites), ask_all, lambda r: not r[1])
+        # 規定要隔很久的網站，剛讀過一頁的話要等。別的網站已經找到了就先回答，不要讓使用者乾等；都沒找到才等它
+        late = {k: w for k in sites if (w := gates[k].page_wait()) > SHORT_WAIT and not self._ai_known(("search", text, k))}
+        ask_these([k for k in sites if k not in late])
+        if late and not any(f.level < NOT_ALIKE for f in rank(text, hits, sites)):
+            ask_these(list(late))
+            late = {}
         found = rank(text, hits, sites)
         good = [f for f in found if f.level < NOT_ALIKE]
         rows = [_filled({"id": f.hit.url, "title": f.hit.title, "site": f.site.name, "info": f.hit.info,
@@ -336,6 +350,10 @@ class AiTools:
                 for f in good[:limit]]
         return {"found": len(good), "results": rows} | _filled({
             "sites_that_failed": failed,
+            "sites_not_asked": [sites[k].name for k in late],
+            "next": f"The sites in sites_not_asked must be read slowly, so they were left out to answer sooner. Only if the user needs them too, "
+                    f"search for the same text again in about {round(max(late.values())) + 1} seconds: only those sites are asked then."
+                    if late else "",
             "note": "" if good else "Nothing similar was found. Try another name for it, such as the Taiwan, mainland, or Japanese title."})
 
     # ---------- 進度 ----------

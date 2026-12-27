@@ -113,7 +113,7 @@ Exit code 0=通過 1=失敗，可串進批次腳本。
 2. **併發模型**：plugin 一律維持同步阻塞式函式（在 worker 執行緒中被呼叫），**禁止**改寫為 `async/await`。若特定站台需要加速，由核心層以章內執行緒池實作安全並行，不動 plugin 介面。
 3. **plugin 裡絕對不要碰 GUI**：`resolve()` 跑在背景下載執行緒。要輸出訊息一律用 `gw.log(...)`，它已保證執行緒安全（訊息會排隊交給主執行緒顯示）。不要 import PySide6、不要彈視窗。
 
-建置相關：plugin 的 hiddenimports 由 `MangaGet.spec` 於建置期動態掃描產生（`_` 開頭檔案不收錄），`main.py` 與 `build.bat` 在新增 plugin 時**不需要**任何修改。
+建置相關：plugin 的 hiddenimports 由 `MangaGet.spec` 於建置期動態掃描產生（`_` 開頭檔案不收錄），`main.py` 與 `build.bat` 在新增 plugin 時**不需要**任何修改。`core/` 的模組也是掃資料夾收錄（v50 起），新增檔案不用再補清單。
 
 ## 程式當掉時看哪裡
 
@@ -409,6 +409,8 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
   - 要使用者決定的視窗、在 AI 程式裡問的問題、「AI 做過什麼」，文字都先過 `ai_desk.one_line()`。不然漫畫名裡夾一個換行，就能多寫一行「已確認安全」。
 - **回答要短**：先給總數和範圍（`"1-49, 51-68"`，見 `chapters.spans()`），不要把幾百個話名全倒出去。要等的事先回編號，`check_request` 一次最多等 45 秒，因為很多 AI 程式一分鐘沒回答就放棄。
 - **改別人的設定檔**：只動 `mangaget` 那一筆，先備份、寫完重讀比對，不一樣就換回去；看不懂的不碰。其他會下指令的 AI 用 `ai_apps.guide()` 的說明自己接，MangaGet 不去改它們的檔案，因為 Claude Code 那類程式開著時會一直重寫自己的設定。Claude Desktop 的設定檔搬過好幾次家，舊資料夾裡有 `.user-data-left…` 的就是搬走了。
+
+**搜尋不乾等慢站**（v50 起，`_ai_search`）：規定要隔很久的網站（`page_interval`），剛讀過一頁的話下一頁要等。這時別的網站已經找到了，就先回答，沒問到的寫在 `sites_not_asked`；都沒找到才等它，不然 AI 會跟使用者說找不到。答案一個網站一份分開記（`_ai_fresh`），再搜一次同樣的名稱，只會去問還沒問的。
 
 **多加一個工具**：在 `core/ai_tools.py` 加一筆 → 在 `engine/ai_tools.py` 或 `engine/ai_manage.py` 寫 `_ai_xxx(args, who)` 並登記到 `_setup_ai()` 或 `_ai_more()` → 查看類的先 `_ai_look()`，會改東西的走 `desk.act()` → 在 `core/cli.py` 的 `HELP` 加一句說明 → 在 `tests/test_ai.py` 加測試。指令會自己多一個。改東西的方法要先跟對話框分開，AI 才叫得到，例如 `_unshelve()` 問人，`_take_off()` 動手。
 

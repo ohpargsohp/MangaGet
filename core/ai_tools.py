@@ -24,7 +24,7 @@ INSTRUCTIONS = (
     "Site searches match characters, not translations: if a title is not found, try its other names, such as the "
     "Taiwan, mainland China, or Japanese title. If several manga fit what the user said, ask which one they mean."
 )
-# 站台設定裡可以改的文字欄位。跟「站台管理」的編輯視窗一樣，不含網路設定
+# 站台設定裡可以改的文字欄位。跟「網站」頁的編輯視窗一樣，不含網路設定
 SITE_TEXT = {"name": "Display name.", "base_url": "Such as https://example.com", "list_mode": "html or rss",
              "list_container": "The box that holds the chapter list.", "list_item": "A chapter link. For rss: the item tag.",
              "list_title": "For rss: the title tag.", "list_link": "For rss: the link tag.", "title_selector": "The manga title.",
@@ -60,7 +60,7 @@ TOOLS = [
           ask_site={"type": "boolean", "default": True, "description": "false: only look at the files on disk."}),
     _tool("search_manga", "Search manga sites",
           "Search every enabled site for a manga by title. Results say which site each one is on and whether it is "
-          "already on the shelf.",
+          "already on the shelf. Sites that must be read slowly may be left out when others already have it; they are listed in sites_not_asked.",
           online=True, need=["text"],
           text={"type": "string", "description": "A title or part of one, in Chinese."},
           limit={"type": "integer", "minimum": 1, "maximum": 50, "default": 15}),
@@ -189,8 +189,8 @@ TOOLS = [
                                        "description": "Regular expressions that match this site's manga addresses."},
                       "page_interval": {"type": "number", "minimum": 0, "description": "Seconds between page reads that the site asks for."}}}),
     _tool("check_health", "Check MangaGet's health",
-          "Find out why something is not working. Looks at the data files, download folder and free space, internet connection, whether each "
-          "site can be reached, unfinished downloads, held chapters, CBZ, AI connections, scheduled tasks, and recent errors. Changes "
+          "Find out why something is not working. Looks at the data files, download folder and free space, internet connection, proxies and "
+          "their backups, whether each site can be reached, unfinished downloads, held chapters, CBZ, AI connections, scheduled tasks, and recent errors. Changes "
           "nothing and reads no pages from the sites. Use it first when the user says something is wrong."),
     _tool("show_window", "Open the MangaGet window",
           "Bring the MangaGet window up on the user's screen, for example so they can click Allow or look at something. Downloads keep going."),

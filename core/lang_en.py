@@ -255,6 +255,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "代理「{name}」說帳號或密碼不對，改好再按「全部開始」": "The proxy \"{name}\" says the user name or password is wrong. Fix it, then click Start all",
     "代理「{name}」沒反應，恢復了會自己接著抓": "The proxy \"{name}\" isn't responding. The download goes on by itself once it's back",
     "《{title}》代理「{name}」沒反應，先等著": "\"{title}\": the proxy \"{name}\" isn't responding, waiting",
+    "《{title}》換了一條路走，接著抓": "\"{title}\": taking another route, going on",
     "《{title}》代理恢復了，接著抓": "\"{title}\": the proxy is back, going on",
     "到「網站」頁改這個代理的帳號和密碼": "Change the user name and password of this proxy on the Sites page",
     "看看代理軟體有沒有打開，或到「網站」頁換一個。用它的網站會先等著，不會自己改成直接連":

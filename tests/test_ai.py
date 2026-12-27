@@ -22,6 +22,8 @@ from core.ai_tools import NAMES, REMIND, REMIND_KEY, TOOLS
 from core.chapters import holes, spans
 from core.download_manager import TaskState
 from core.parser_engine import Chapter, SearchHit
+from core.search import rank
+from core.site_registry import SiteConfig
 
 NEW = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
                  "io.modelcontextprotocol/clientInfo": {"name": "new-app", "version": "1"},
@@ -690,6 +692,33 @@ class ToolTest(_Window):
             r = self.ask(w, "search_manga", text="龍珠")["result"]
             self.assertEqual((r["found"], r["sites_that_failed"]), (0, {"假站": "斷線"}))
         self.assertIn("error", self.ask(w, "search_manga", text="  "))
+
+    def test_search_does_not_wait_for_slow_sites(self):
+        """規定要隔很久的網站剛讀過一頁：別的網站找到了就先回答，並說還沒問它；都沒找到才等。"""
+        w = self.on()
+        w.registry.sites["slow"] = SiteConfig.from_dict("slow", {"name": "慢站", "url_patterns": ["slow"], "page_interval": 10})
+        asked = []
+
+        def find(_gw, cfg, text):
+            asked.append(cfg.key)
+            return [SearchHit("龙珠", f"{cfg.key}/1")] if text != "沒有的" or cfg.key == "slow" else []
+        gate = w.dl.gate_of("slow")
+        with mock.patch("engine.ai_tools.can_search", return_value=True), mock.patch("engine.ai_tools.ask_site", side_effect=find):
+            self.assertNotIn("sites_not_asked", self.ask(w, "search_manga", text="龍珠")["result"], "不用等的時候，一起問")
+            asked.clear()
+            with mock.patch.object(gate, "page_wait", return_value=8.0):
+                self.assertNotIn("sites_not_asked", self.ask(w, "search_manga", text="龍珠")["result"], "剛問過的有答案，不算沒問")
+                self.assertEqual(asked, [])
+                r = self.ask(w, "search_manga", text="龙珠")["result"]
+                self.assertEqual((asked, r["found"], r["sites_not_asked"]), (["fake"], 1, ["慢站"]))
+                self.assertIn("9 seconds", r["next"])
+            asked.clear()
+            r = self.ask(w, "search_manga", text="龙珠")["result"]
+            self.assertEqual((asked, r["found"], "sites_not_asked" in r), (["slow"], 2, False), "再搜一次，只問剛才沒問的")
+            asked.clear()
+            with mock.patch.object(gate, "page_wait", return_value=8.0), mock.patch("engine.ai_tools.rank", side_effect=lambda t, h, s: rank("龙珠", h, s)):
+                r = self.ask(w, "search_manga", text="沒有的")["result"]
+            self.assertEqual((asked, r["found"], "sites_not_asked" in r), (["fake", "slow"], 1, False), "別站都沒有，就要等它，不能說找不到")
 
     def test_status(self):
         w = self.on()

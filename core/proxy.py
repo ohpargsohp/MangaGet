@@ -244,12 +244,16 @@ class Route:
         """這條路出了問題：有備用的話查清楚，換過去了回 True。沒有備用馬上回 False。"""
         return self.pair is not None and self.pair.settle(self, cancel)
 
-    def wait_back(self, cancel: threading.Event) -> bool:
-        """等它通。cancel 設定了回 False。"""
+    def same(self, other: Route) -> bool:
+        """是不是同一條路。改過設定之後，同一個代理也會是新的物件，不能用 is 比。"""
+        return (self.proxy, self.direct) == (other.proxy, other.direct)
+
+    def wait_back(self, cancel: threading.Event, now: Callable[[], Route]) -> bool:
+        """等它通。now() 是現在該走的路：等的時候使用者（或備用代理）可能換了路，換了就不用再等這一條。cancel 設定了回 False。"""
         if not self.own and (not self.direct or net.proxy() is None):
-            return net.wait_back(cancel)
+            return net.wait_back(cancel, moved=lambda: not self.same(now()))
         while not cancel.wait(net.AGAIN):
-            if self.online():
+            if not self.same(now()) or self.online():
                 return True
         return False
 

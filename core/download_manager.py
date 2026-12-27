@@ -279,7 +279,7 @@ class _TaskRunner(QRunnable):
                         route = self.gate.route()
                         troubles, limits = self.gate.troubles, (self._image_limit, self.gw.lookup_limit)
                         ok = self._try_chapter(chapter, folder)
-                        if not ok and moved < 3 and self.gate.route().proxy != route.proxy:
+                        if not ok and moved < 3 and not route.same(self.gate.route()):
                             moved += 1                  # 抓到一半換了代理：圖片網址可能只給原本那條路用，整話重拿
                             self._say("{title}: 中途換了代理，圖片網址重新拿一次", title=chapter.title)
                             self._fresh(limits)
@@ -394,15 +394,10 @@ class _TaskRunner(QRunnable):
             t.say("網路斷了，回來會自己接著抓")
             self._say("《{title}》網路斷了，先等著", title=t.title)
         self._progress(force=True)
-        if route.own:
-            while not t._cancel.wait(net.AGAIN):
-                if self.gate.route().online():      # 等的時候使用者可能換了代理，每次都重問
-                    break
-            else:
-                raise _Stopped
-        elif not route.wait_back(t._cancel):
+        if not route.wait_back(t._cancel, self.gate.route):
             raise _Stopped
-        self._say("《{title}》代理恢復了，接著抓" if route.own else "《{title}》網路回來了，接著抓", title=t.title)
+        self._say("《{title}》換了一條路走，接著抓" if not route.same(self.gate.route()) else
+                  "《{title}》代理恢復了，接著抓" if route.own else "《{title}》網路回來了，接著抓", title=t.title)
         return self._fresh(limits)
 
     def _fresh(self, limits: tuple[int, int]) -> None:

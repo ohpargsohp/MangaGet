@@ -32,61 +32,19 @@ dynamic_plugins = sorted(
 # core.* 其實都被 main.py / gui 靜態 import 覆蓋，此清單技術上冗餘。
 # 保留是「契約宣告」：外部熱插 plugin 依賴 `from core.xxx import ...`，
 # 這裡明文保證 core 全模組一定在包內，不受未來 gui 端 import 重構影響。
-core_imports = [
-    "core.aes",
-    "core.ai_apps",
-    "core.ai_desk",
-    "core.ai_port",
-    "core.ai_tools",
-    "core.applog",
-    "core.by_name",
-    "core.cbz",
-    "core.chapter_store",
-    "core.chapters",
-    "core.cli",
-    "core.download_manager",
-    "core.hanzi",
-    "core.hanzi_data",
-    "core.http_gateway",
-    "core.i18n",
-    "core.image_check",
-    "core.intros",
-    "core.json_store",
-    "core.lang_en",
-    "core.lanes",
-    "core.lzstring",
-    "core.mcp",
-    "core.minijs",
-    "core.moving",
-    "core.notify",
-    "core.one_copy",
-    "core.packed",
-    "core.parser_engine",
-    "core.safe_json",
-    "core.search",
-    "core.shelf",
-    "core.site_registry",
-    "core.spawn",
-    "core.planner",
-    "core.sources",
-    "core.task_store",
-    "core.trash",
-    "core.updater",
-    "core.updates",
-    "core.verify",
-    "core.version",
-    "engine.headless",
-]
+# v50 起掃資料夾，不再手寫：手寫的那份從 v35 起就漏了好幾個新模組。
+core_imports = sorted(f"core.{p.stem}" for p in (ROOT / "core").glob("*.py") if p.stem != "__init__") + ["engine.headless"]
 
 all_hidden_imports = core_imports + dynamic_plugins
 
 print("=" * 60)
 print(f"[MangaGet.spec] 掃描到 {len(dynamic_plugins)} 個 plugin: {dynamic_plugins}")
+print(f"[MangaGet.spec] core 有 {len(core_imports) - 1} 個模組")
 print("=" * 60)
-if not dynamic_plugins:
+if not dynamic_plugins or len(core_imports) < 2:
     # fail-loud：plugins/ 空掃通常代表路徑錨定壞了，而不是真的沒有 plugin。
     raise SystemExit(
-        f"[MangaGet.spec] 錯誤：{plugin_dir} 下掃不到任何 plugin。"
+        f"[MangaGet.spec] 錯誤：{plugin_dir} 下掃不到任何 plugin，或找不到 core。"
         "若這不是預期行為，請檢查 spec 是否被移動或目錄結構是否變更。"
     )
 
