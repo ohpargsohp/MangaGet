@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 740" width="960" height="740" role="img" aria-label="沒有 AI 和有 AI 的流程比較。沒有 AI：自己上網找作品、記下名稱，再逐部搜尋、選話、按下載，抓 5 部要 12 步。有 AI：問 AI、挑想看的，搜尋和下載由 AI 逐部完成，只要 2 步。兩邊都由 MangaGet 在背景下載" font-family="'Segoe UI','Microsoft JhengHei UI','PingFang TC','Noto Sans CJK TC','Noto Sans TC',Helvetica,Arial,sans-serif">
+<title>沒有 AI 和有 AI 的流程比較。沒有 AI：自己上網找作品、記下名稱，再逐部搜尋、選話、按下載，抓 5 部要 12 步。有 AI：問 AI、挑想看的，搜尋和下載由 AI 逐部完成，只要 2 步。兩邊都由 MangaGet 在背景下載</title><defs><marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="739" rx="14" fill="#15181d" stroke="#363d49" stroke-width="1"/>
+<rect x="18" y="18" width="434" height="704" rx="12" fill="#1e222a" stroke="#363d49" stroke-width="1"/>
+<rect x="508" y="18" width="434" height="704" rx="12" fill="#1e222a" stroke="#63b7ee" stroke-width="1.6"/>
+<rect x="34" y="34" width="77.5" height="24" rx="12" fill="#a3aebc"/>
+<text x="72.75" y="51" font-size="13" fill="#1e222a" font-weight="700" text-anchor="middle">沒有 AI</text>
+<text x="34" y="86" font-size="19" fill="#e8ecf1" font-weight="700" text-anchor="start">每一步自己來</text>
+<text x="415" y="87" font-size="38" fill="#f3c27a" font-weight="700" text-anchor="end">12</text>
+<text x="436" y="87" font-size="15" fill="#f3c27a" font-weight="700" text-anchor="end">步</text>
+<text x="436" y="45" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="end">抓 5 部，你要動手</text>
+<rect x="524" y="34" width="66" height="24" rx="12" fill="#63b7ee"/>
+<text x="557" y="51" font-size="13" fill="#10151b" font-weight="700" text-anchor="middle">有 AI</text>
+<text x="524" y="86" font-size="19" fill="#e8ecf1" font-weight="700" text-anchor="start">問一次，挑一次</text>
+<text x="905" y="87" font-size="38" fill="#9bd3f7" font-weight="700" text-anchor="end">2</text>
+<text x="926" y="87" font-size="15" fill="#9bd3f7" font-weight="700" text-anchor="end">步</text>
+<text x="926" y="45" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="end">抓 5 部，你要動手</text>
+<rect x="34" y="108" width="402" height="62" rx="10" fill="#40301a"/>
+<circle cx="62" cy="139" r="16" fill="#e3a548"/>
+<circle cx="62" cy="134.5" r="4.2" fill="#10151b"/><path d="M54.5 147.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#10151b"/>
+<text x="90" y="135" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">上網找作品</text>
+<text x="90" y="155" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">作品、簡介散在不同網頁</text>
+<text x="422" y="135" font-size="12" fill="#f3c27a" font-weight="700" text-anchor="end">你</text>
+<rect x="34" y="234" width="402" height="62" rx="10" fill="#40301a"/>
+<circle cx="62" cy="265" r="16" fill="#e3a548"/>
+<circle cx="62" cy="260.5" r="4.2" fill="#10151b"/><path d="M54.5 273.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#10151b"/>
+<text x="90" y="261" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">比較之後，記下名稱</text>
+<text x="90" y="281" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">想抓哪幾部，自己寫下來</text>
+<text x="422" y="261" font-size="12" fill="#f3c27a" font-weight="700" text-anchor="end">你</text>
+<rect x="524" y="108" width="402" height="62" rx="10" fill="#40301a"/>
+<circle cx="552" cy="139" r="16" fill="#e3a548"/>
+<circle cx="552" cy="134.5" r="4.2" fill="#10151b"/><path d="M544.5 147.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#10151b"/>
+<text x="580" y="135" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">問 AI</text>
+<text x="580" y="155" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">「這位作者畫過哪些漫畫？」</text>
+<text x="912" y="135" font-size="12" fill="#f3c27a" font-weight="700" text-anchor="end">你</text>
+<rect x="524" y="192" width="402" height="62" rx="10" fill="#1c3c53"/>
+<circle cx="552" cy="223" r="16" fill="#63b7ee"/>
+<path d="M550.5 214.5l2.3 6.2 6.2 2.3-6.2 2.3-2.3 6.2-2.3-6.2-6.2-2.3 6.2-2.3z" fill="#10151b"/><path d="M558.5 225.8l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z" fill="#10151b"/>
+<text x="580" y="219" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">列出清單和簡介</text>
+<text x="580" y="239" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">可以追問：哪幾部完結了？</text>
+<text x="912" y="219" font-size="12" fill="#9bd3f7" font-weight="700" text-anchor="end">AI</text>
+<rect x="524" y="276" width="402" height="62" rx="10" fill="#40301a"/>
+<circle cx="552" cy="307" r="16" fill="#e3a548"/>
+<circle cx="552" cy="302.5" r="4.2" fill="#10151b"/><path d="M544.5 315.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#10151b"/>
+<text x="580" y="303" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">挑想看的</text>
+<text x="580" y="323" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">「抓第 1、3、5 部」</text>
+<text x="912" y="303" font-size="12" fill="#f3c27a" font-weight="700" text-anchor="end">你</text>
+<rect x="34" y="364" width="402" height="178" rx="12" fill="none" stroke="#e3a548" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="120.6" y="352" width="228.8" height="24" rx="12" fill="#e3a548"/>
+<text x="235" y="368.5" font-size="12.5" fill="#10151b" font-weight="700" text-anchor="middle">每一部都要重做，5 部就是 5 遍</text>
+<rect x="524" y="364" width="402" height="178" rx="12" fill="none" stroke="#63b7ee" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="623" y="352" width="204" height="24" rx="12" fill="#63b7ee"/>
+<text x="725" y="368.5" font-size="12.5" fill="#10151b" font-weight="700" text-anchor="middle">AI 一部一部做完，你不用動手</text>
+<rect x="46" y="384" width="378" height="62" rx="10" fill="#40301a"/>
+<circle cx="74" cy="415" r="16" fill="#e3a548"/>
+<circle cx="74" cy="410.5" r="4.2" fill="#10151b"/><path d="M66.5 423.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#10151b"/>
+<text x="102" y="411" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">輸入名稱，搜尋</text>
+<text x="102" y="431" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">找不到時，自己換譯名再試</text>
+<text x="410" y="411" font-size="12" fill="#f3c27a" font-weight="700" text-anchor="end">你</text>
+<rect x="46" y="468" width="378" height="62" rx="10" fill="#40301a"/>
+<circle cx="74" cy="499" r="16" fill="#e3a548"/>
+<circle cx="74" cy="494.5" r="4.2" fill="#10151b"/><path d="M66.5 507.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#10151b"/>
+<text x="102" y="495" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">選話，按下載</text>
+<text x="102" y="515" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">打開漫畫，勾選要的話</text>
+<text x="410" y="495" font-size="12" fill="#f3c27a" font-weight="700" text-anchor="end">你</text>
+<rect x="536" y="384" width="378" height="62" rx="10" fill="#1c3c53"/>
+<circle cx="564" cy="415" r="16" fill="#63b7ee"/>
+<path d="M562.5 406.5l2.3 6.2 6.2 2.3-6.2 2.3-2.3 6.2-2.3-6.2-6.2-2.3 6.2-2.3z" fill="#10151b"/><path d="M570.5 417.8l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z" fill="#10151b"/>
+<text x="592" y="411" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">叫 MangaGet 搜尋</text>
+<text x="592" y="431" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">找不到時，AI 換譯名再試</text>
+<text x="900" y="411" font-size="12" fill="#9bd3f7" font-weight="700" text-anchor="end">AI</text>
+<rect x="536" y="468" width="378" height="62" rx="10" fill="#1c3c53"/>
+<circle cx="564" cy="499" r="16" fill="#63b7ee"/>
+<path d="M562.5 490.5l2.3 6.2 6.2 2.3-6.2 2.3-2.3 6.2-2.3-6.2-6.2-2.3 6.2-2.3z" fill="#10151b"/><path d="M570.5 501.8l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z" fill="#10151b"/>
+<text x="592" y="495" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">叫 MangaGet 下載</text>
+<text x="592" y="515" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">話數太多時，會先問你</text>
+<text x="900" y="495" font-size="12" fill="#9bd3f7" font-weight="700" text-anchor="end">AI</text>
+<path d="M235 173V230" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M235 299V349" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 173V188" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 257V272" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 339V350" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M235 449V464" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M235 544V559" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M235 623V641" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 449V464" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 544V559" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 623V641" stroke="#7d8998" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<rect x="34" y="562" width="892" height="58" rx="10" fill="#173a2a" stroke="#58c08d" stroke-width="1.2"/>
+<circle cx="290" cy="591" r="16" fill="#58c08d"/>
+<path d="M290 583V594M285 589.5l5 5 5-5M283 599H297" stroke="#10151b" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="318" y="587" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">MangaGet 在背景下載</text>
+<text x="318" y="607" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">兩邊用同一套下載方式：檢查缺頁，中斷後接著抓</text>
+<rect x="34" y="644" width="402" height="62" rx="10" fill="#40301a"/>
+<circle cx="62" cy="675" r="16" fill="#e3a548"/>
+<circle cx="62" cy="670.5" r="4.2" fill="#10151b"/><path d="M54.5 683.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#10151b"/>
+<text x="90" y="671" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">自己看「下載任務」頁</text>
+<text x="90" y="691" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">沒抓好的話會標出來</text>
+<text x="422" y="671" font-size="12" fill="#f3c27a" font-weight="700" text-anchor="end">你</text>
+<rect x="524" y="644" width="402" height="62" rx="10" fill="#1c3c53"/>
+<circle cx="552" cy="675" r="16" fill="#63b7ee"/>
+<path d="M550.5 666.5l2.3 6.2 6.2 2.3-6.2 2.3-2.3 6.2-2.3-6.2-6.2-2.3 6.2-2.3z" fill="#10151b"/><path d="M558.5 677.8l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z" fill="#10151b"/>
+<text x="580" y="671" font-size="15.5" fill="#e8ecf1" font-weight="700" text-anchor="start">回報結果</text>
+<text x="580" y="691" font-size="12.5" fill="#a3aebc" font-weight="400" text-anchor="start">問它就會說：哪幾話沒抓好、為什麼</text>
+<text x="912" y="671" font-size="12" fill="#9bd3f7" font-weight="700" text-anchor="end">AI</text>
+<rect x="454" y="126" width="52" height="26" rx="13" fill="#15181d" stroke="#363d49" stroke-width="1"/>
+<text x="480" y="143.5" font-size="12.5" fill="#e8ecf1" font-weight="700" text-anchor="middle">找</text>
+<rect x="454" y="252" width="52" height="26" rx="13" fill="#15181d" stroke="#363d49" stroke-width="1"/>
+<text x="480" y="269.5" font-size="12.5" fill="#e8ecf1" font-weight="700" text-anchor="middle">挑</text>
+<rect x="454" y="402" width="52" height="26" rx="13" fill="#15181d" stroke="#363d49" stroke-width="1"/>
+<text x="480" y="419.5" font-size="12.5" fill="#e8ecf1" font-weight="700" text-anchor="middle">搜尋</text>
+<rect x="454" y="486" width="52" height="26" rx="13" fill="#15181d" stroke="#363d49" stroke-width="1"/>
+<text x="480" y="503.5" font-size="12.5" fill="#e8ecf1" font-weight="700" text-anchor="middle">下載</text>
+<rect x="454" y="662" width="52" height="26" rx="13" fill="#15181d" stroke="#363d49" stroke-width="1"/>
+<text x="480" y="679.5" font-size="12.5" fill="#e8ecf1" font-weight="700" text-anchor="middle">結果</text>
+</svg>

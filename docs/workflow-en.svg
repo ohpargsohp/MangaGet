@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 740" width="960" height="740" role="img" aria-label="Getting manga without AI and with AI. Without AI, you look up titles online, write them down, then search, pick chapters, and download each one: 12 steps for 5 titles. With AI, you ask and pick, and the AI searches and downloads each title: 2 steps. MangaGet downloads in the background either way" font-family="'Segoe UI',Helvetica,Arial,'Noto Sans',sans-serif">
+<title>Getting manga without AI and with AI. Without AI, you look up titles online, write them down, then search, pick chapters, and download each one: 12 steps for 5 titles. With AI, you ask and pick, and the AI searches and downloads each title: 2 steps. MangaGet downloads in the background either way</title><defs><marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="739" rx="14" fill="#f4f6f9" stroke="#d5dbe4" stroke-width="1"/>
+<rect x="18" y="18" width="434" height="704" rx="12" fill="#ffffff" stroke="#d5dbe4" stroke-width="1"/>
+<rect x="508" y="18" width="434" height="704" rx="12" fill="#ffffff" stroke="#1170b4" stroke-width="1.6"/>
+<rect x="34" y="34" width="96" height="24" rx="12" fill="#566070"/>
+<text x="82" y="51" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">Without AI</text>
+<text x="34" y="86" font-size="19" fill="#14181f" font-weight="700" text-anchor="start">You do every step</text>
+<text x="393" y="87" font-size="38" fill="#8a5200" font-weight="700" text-anchor="end">12</text>
+<text x="436" y="87" font-size="15" fill="#8a5200" font-weight="700" text-anchor="end">steps</text>
+<text x="436" y="45" font-size="12.5" fill="#566070" font-weight="400" text-anchor="end">To get 5 titles, you take</text>
+<rect x="524" y="34" width="73.2" height="24" rx="12" fill="#1170b4"/>
+<text x="560.6" y="51" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">With AI</text>
+<text x="524" y="86" font-size="19" fill="#14181f" font-weight="700" text-anchor="start">Ask once, pick once</text>
+<text x="883" y="87" font-size="38" fill="#0f5e96" font-weight="700" text-anchor="end">2</text>
+<text x="926" y="87" font-size="15" fill="#0f5e96" font-weight="700" text-anchor="end">steps</text>
+<text x="926" y="45" font-size="12.5" fill="#566070" font-weight="400" text-anchor="end">To get 5 titles, you take</text>
+<rect x="34" y="108" width="402" height="62" rx="10" fill="#fdf0d9"/>
+<circle cx="62" cy="139" r="16" fill="#c97a08"/>
+<circle cx="62" cy="134.5" r="4.2" fill="#ffffff"/><path d="M54.5 147.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#ffffff"/>
+<text x="90" y="135" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Look up titles online</text>
+<text x="90" y="155" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">Works and summaries are spread across sites</text>
+<text x="422" y="135" font-size="12" fill="#8a5200" font-weight="700" text-anchor="end">You</text>
+<rect x="34" y="234" width="402" height="62" rx="10" fill="#fdf0d9"/>
+<circle cx="62" cy="265" r="16" fill="#c97a08"/>
+<circle cx="62" cy="260.5" r="4.2" fill="#ffffff"/><path d="M54.5 273.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#ffffff"/>
+<text x="90" y="261" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Compare, then write down titles</text>
+<text x="90" y="281" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">Keep your own list of what to get</text>
+<text x="422" y="261" font-size="12" fill="#8a5200" font-weight="700" text-anchor="end">You</text>
+<rect x="524" y="108" width="402" height="62" rx="10" fill="#fdf0d9"/>
+<circle cx="552" cy="139" r="16" fill="#c97a08"/>
+<circle cx="552" cy="134.5" r="4.2" fill="#ffffff"/><path d="M544.5 147.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#ffffff"/>
+<text x="580" y="135" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Ask the AI</text>
+<text x="580" y="155" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">“What manga has this author made?”</text>
+<text x="912" y="135" font-size="12" fill="#8a5200" font-weight="700" text-anchor="end">You</text>
+<rect x="524" y="192" width="402" height="62" rx="10" fill="#e1eff9"/>
+<circle cx="552" cy="223" r="16" fill="#1170b4"/>
+<path d="M550.5 214.5l2.3 6.2 6.2 2.3-6.2 2.3-2.3 6.2-2.3-6.2-6.2-2.3 6.2-2.3z" fill="#ffffff"/><path d="M558.5 225.8l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z" fill="#ffffff"/>
+<text x="580" y="219" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">List titles with summaries</text>
+<text x="580" y="239" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">You can ask more: which ones are finished?</text>
+<text x="912" y="219" font-size="12" fill="#0f5e96" font-weight="700" text-anchor="end">AI</text>
+<rect x="524" y="276" width="402" height="62" rx="10" fill="#fdf0d9"/>
+<circle cx="552" cy="307" r="16" fill="#c97a08"/>
+<circle cx="552" cy="302.5" r="4.2" fill="#ffffff"/><path d="M544.5 315.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#ffffff"/>
+<text x="580" y="303" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Pick what you want</text>
+<text x="580" y="323" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">“Get 1, 3, and 5.”</text>
+<text x="912" y="303" font-size="12" fill="#8a5200" font-weight="700" text-anchor="end">You</text>
+<rect x="34" y="364" width="402" height="178" rx="12" fill="none" stroke="#c97a08" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="83.65" y="352" width="302.7" height="24" rx="12" fill="#c97a08"/>
+<text x="235" y="368.5" font-size="12.5" fill="#ffffff" font-weight="700" text-anchor="middle">Repeat for every title: 5 titles, 5 times</text>
+<rect x="524" y="364" width="402" height="178" rx="12" fill="none" stroke="#1170b4" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="590.4" y="352" width="269.2" height="24" rx="12" fill="#1170b4"/>
+<text x="725" y="368.5" font-size="12.5" fill="#ffffff" font-weight="700" text-anchor="middle">AI works through every title for you</text>
+<rect x="46" y="384" width="378" height="62" rx="10" fill="#fdf0d9"/>
+<circle cx="74" cy="415" r="16" fill="#c97a08"/>
+<circle cx="74" cy="410.5" r="4.2" fill="#ffffff"/><path d="M66.5 423.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#ffffff"/>
+<text x="102" y="411" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Type a title and search</text>
+<text x="102" y="431" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">Not found? Try another name yourself</text>
+<text x="410" y="411" font-size="12" fill="#8a5200" font-weight="700" text-anchor="end">You</text>
+<rect x="46" y="468" width="378" height="62" rx="10" fill="#fdf0d9"/>
+<circle cx="74" cy="499" r="16" fill="#c97a08"/>
+<circle cx="74" cy="494.5" r="4.2" fill="#ffffff"/><path d="M66.5 507.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#ffffff"/>
+<text x="102" y="495" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Pick chapters and download</text>
+<text x="102" y="515" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">Open the manga and select chapters</text>
+<text x="410" y="495" font-size="12" fill="#8a5200" font-weight="700" text-anchor="end">You</text>
+<rect x="536" y="384" width="378" height="62" rx="10" fill="#e1eff9"/>
+<circle cx="564" cy="415" r="16" fill="#1170b4"/>
+<path d="M562.5 406.5l2.3 6.2 6.2 2.3-6.2 2.3-2.3 6.2-2.3-6.2-6.2-2.3 6.2-2.3z" fill="#ffffff"/><path d="M570.5 417.8l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z" fill="#ffffff"/>
+<text x="592" y="411" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Search with MangaGet</text>
+<text x="592" y="431" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">Not found? The AI tries another name</text>
+<text x="900" y="411" font-size="12" fill="#0f5e96" font-weight="700" text-anchor="end">AI</text>
+<rect x="536" y="468" width="378" height="62" rx="10" fill="#e1eff9"/>
+<circle cx="564" cy="499" r="16" fill="#1170b4"/>
+<path d="M562.5 490.5l2.3 6.2 6.2 2.3-6.2 2.3-2.3 6.2-2.3-6.2-6.2-2.3 6.2-2.3z" fill="#ffffff"/><path d="M570.5 501.8l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z" fill="#ffffff"/>
+<text x="592" y="495" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Download with MangaGet</text>
+<text x="592" y="515" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">Asks you first if there are many chapters</text>
+<text x="900" y="495" font-size="12" fill="#0f5e96" font-weight="700" text-anchor="end">AI</text>
+<path d="M235 173V230" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M235 299V349" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 173V188" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 257V272" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 339V350" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M235 449V464" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M235 544V559" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M235 623V641" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 449V464" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 544V559" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<path d="M725 623V641" stroke="#8a97a8" stroke-width="1.8" fill="none" marker-end="url(#h)"/>
+<rect x="34" y="562" width="892" height="58" rx="10" fill="#dcf1e6" stroke="#23905b" stroke-width="1.2"/>
+<circle cx="290" cy="591" r="16" fill="#23905b"/>
+<path d="M290 583V594M285 589.5l5 5 5-5M283 599H297" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="318" y="587" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">MangaGet downloads in the background</text>
+<text x="318" y="607" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">The same either way: it checks for missing pages and resumes</text>
+<rect x="34" y="644" width="402" height="62" rx="10" fill="#fdf0d9"/>
+<circle cx="62" cy="675" r="16" fill="#c97a08"/>
+<circle cx="62" cy="670.5" r="4.2" fill="#ffffff"/><path d="M54.5 683.5c0-5 3.2-7.5 7.5-7.5s7.5 2.5 7.5 7.5z" fill="#ffffff"/>
+<text x="90" y="671" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Check the Tasks page</text>
+<text x="90" y="691" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">Failed chapters are marked</text>
+<text x="422" y="671" font-size="12" fill="#8a5200" font-weight="700" text-anchor="end">You</text>
+<rect x="524" y="644" width="402" height="62" rx="10" fill="#e1eff9"/>
+<circle cx="552" cy="675" r="16" fill="#1170b4"/>
+<path d="M550.5 666.5l2.3 6.2 6.2 2.3-6.2 2.3-2.3 6.2-2.3-6.2-6.2-2.3 6.2-2.3z" fill="#ffffff"/><path d="M558.5 677.8l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z" fill="#ffffff"/>
+<text x="580" y="671" font-size="15.5" fill="#14181f" font-weight="700" text-anchor="start">Report the results</text>
+<text x="580" y="691" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">Just ask which chapters failed, and why</text>
+<text x="912" y="671" font-size="12" fill="#0f5e96" font-weight="700" text-anchor="end">AI</text>
+<rect x="454" y="126" width="52" height="26" rx="13" fill="#f4f6f9" stroke="#d5dbe4" stroke-width="1"/>
+<text x="480" y="143.5" font-size="12" fill="#14181f" font-weight="700" text-anchor="middle">Find</text>
+<rect x="454" y="252" width="52" height="26" rx="13" fill="#f4f6f9" stroke="#d5dbe4" stroke-width="1"/>
+<text x="480" y="269.5" font-size="12" fill="#14181f" font-weight="700" text-anchor="middle">Pick</text>
+<rect x="454" y="402" width="52" height="26" rx="13" fill="#f4f6f9" stroke="#d5dbe4" stroke-width="1"/>
+<text x="480" y="419.5" font-size="12" fill="#14181f" font-weight="700" text-anchor="middle">Search</text>
+<rect x="454" y="486" width="52" height="26" rx="13" fill="#f4f6f9" stroke="#d5dbe4" stroke-width="1"/>
+<text x="480" y="503.5" font-size="12" fill="#14181f" font-weight="700" text-anchor="middle">Get</text>
+<rect x="454" y="662" width="52" height="26" rx="13" fill="#f4f6f9" stroke="#d5dbe4" stroke-width="1"/>
+<text x="480" y="679.5" font-size="12" fill="#14181f" font-weight="700" text-anchor="middle">Result</text>
+</svg>

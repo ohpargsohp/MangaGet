@@ -40,6 +40,40 @@ Follow https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/llms.txt to in
 
 ---
 
+## Why Use It With AI
+
+**The AI knows manga. MangaGet knows the sites. You decide.**
+
+Looking for manga often starts with an author, a genre, or a plot you half remember. A downloader needs an exact title, and these sites need it in Chinese. Without AI, closing that gap is your job: look up the works, write down the titles, try other translations, then search and download them one by one.
+
+With AI, each side does what it's good at. The AI understands your description, lists the works, and tries other names. MangaGet connects to the sites, downloads, and checks every page. You ask and pick.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/workflow-en-dark.svg">
+  <img src="docs/workflow-en.svg" alt="Getting manga without AI and with AI. Without AI, you look up titles online, write them down, then search, pick chapters, and download each one: 12 steps for 5 titles. With AI, you ask and pick, and the AI searches and downloads each title: 2 steps. MangaGet downloads in the background either way" width="960">
+</picture>
+
+<sub>Steps are counted from the workflow, not timed. They leave out retries when a title isn't found, approvals for large downloads, and checking the results.</sub>
+
+| | Without AI | With AI |
+| :--- | :--- | :--- |
+| **Where you start** | You need the Chinese title | An author, a genre, or a plot is enough |
+| **Getting 5 titles** | 12 steps: look up, write down, 5 searches, 5 downloads | 2 steps: ask and pick |
+| **Different translations** | You try another title yourself | The AI tries the Taiwan, mainland China, or Japanese title |
+| **Your role** | Doing every step | Deciding what to read |
+| **What you need** | Nothing else. Just open the app | An AI app connected to MangaGet |
+| **Watch out for** | The title has to be right | The AI's list can be wrong, so check it before you pick |
+
+**Once connected, start like this**: Replace `___` with an author, a genre, or a plot.
+
+```
+List manga that match this: ___. Add a short summary for each and mark the finished ones. After I pick, download them with MangaGet.
+```
+
+AI is optional. Everything also works from the window.
+
+---
+
 ## Install
 
 1. **[Download](https://github.com/ohpargsohp/MangaGet/releases/latest)** `MangaGet-v…-windows-x64.zip`, unzip it, and run `MangaGet.exe`. Avoid `C:\Program Files`, where the app can't save its settings.
