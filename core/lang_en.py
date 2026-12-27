@@ -391,6 +391,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "網站忙線，請我們等 {n} 秒，這個網站的下載全部暫停": "The site is busy and asked us to wait {n}s. All its downloads are paused.",
     "{title}: {failed} 張失敗，改為逐張補抓；之後每話同時抓 {images} 張":
         "{title}: {failed} failed. Retrying one by one, then {images} at once from here on.",
+    "連續 {n} 話順利，之後每話同時抓 {images} 張（最多 {top} 張）": "{n} chapters in a row went well. {images} images at once from here on (up to {top}).",
     "X {title}: 還缺 {n}/{total} 張（第 {pages} 張）": "X {title}: still missing {n} of {total} (page {pages})",
     "! {title}: 網站上沒有第 {pages} 張，其餘 {n} 張齊全":
         "! {title}: the site doesn't have page {pages}. The other {n} are complete.",

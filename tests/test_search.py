@@ -1,9 +1,11 @@
 """用名稱搜尋：簡繁轉換、兩種寫法都問、排序、兩個網站的搜尋頁、畫面（v21）。"""
 
 import hashlib
+import os
 import textwrap
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 from tests.helper import Case, FakeSite, qt_app
@@ -169,6 +171,47 @@ class AskTest(SearchCase):
         with self.assertRaises(OSError):
             self.ask("頭髮", SiteGate(lambda _k: 4))
         self.assertNotIn("頭髮", self.site.searched)
+
+
+class PluginTest(Case):
+    """外掛每一話都要用好幾次：沒改過就用同一份，使用者改了不用重開程式。"""
+
+    def setUp(self):
+        super().setUp()
+        before = parser_engine._plugin_dir
+        parser_engine.set_plugin_dir(self.dir)
+        self.addCleanup(parser_engine.set_plugin_dir, before)
+        self.file = self.dir / "mine.py"
+
+    def test_same_file_is_loaded_once(self):
+        self.file.write_text("V = 1", encoding="utf-8")
+        first = parser_engine._load_plugin("mine")
+        with ThreadPoolExecutor(8) as pool:
+            self.assertTrue(all(m is first for m in pool.map(parser_engine._load_plugin, ["mine"] * 40)))
+
+    def test_changed_file_is_loaded_again(self):
+        for n in (1, 2, 30):
+            self.file.write_text(f"V = {n}", encoding="utf-8")
+            os.utime(self.file, ns=(n * 10**9, n * 10**9))
+            self.assertEqual(parser_engine._load_plugin("mine").V, n)
+        old = self.file.stat()
+        self.file.write_text("V = 31", encoding="utf-8")
+        os.utime(self.file, ns=(old.st_atime_ns, old.st_mtime_ns + 10**9))      # 大小一樣，也看得出改過
+        self.assertEqual(parser_engine._load_plugin("mine").V, 31)
+
+    def test_broken_file_can_be_fixed(self):
+        self.file.write_text("V = ", encoding="utf-8")
+        for _ in range(2):
+            with self.assertRaises(SyntaxError):
+                parser_engine._load_plugin("mine")
+        self.file.write_text("V = 5", encoding="utf-8")
+        self.assertEqual(parser_engine._load_plugin("mine").V, 5)
+
+    def test_deleted_file_falls_back_to_the_built_in_one(self):
+        (self.dir / "dm5.py").write_text("V = 1", encoding="utf-8")
+        self.assertEqual(parser_engine._load_plugin("dm5").V, 1)
+        (self.dir / "dm5.py").unlink()
+        self.assertIs(parser_engine._load_plugin("dm5"), dm5)
 
 
 class WindowSearchTest(SearchCase):

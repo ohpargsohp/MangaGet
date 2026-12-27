@@ -340,6 +340,7 @@ SIMPLIFIED: dict[str, str] = {
     "{title}: 連續 {n} 張都抓不到，這話先放棄": "{title}: 连续 {n} 张都下载不了，先放弃这一话",
     "網站忙線，請我們等 {n} 秒，這個網站的下載全部暫停": "网站繁忙，要求等待 {n} 秒，这个网站的下载全部暂停",
     "{title}: {failed} 張失敗，改為逐張補抓；之後每話同時抓 {images} 張": "{title}: {failed} 张失败，改为逐张补下；之后每话同时下载 {images} 张",
+    "連續 {n} 話順利，之後每話同時抓 {images} 張（最多 {top} 張）": "连续 {n} 话顺利，之后每话同时下载 {images} 张（最多 {top} 张）",
     "X {title}: 還缺 {n}/{total} 張（第 {pages} 張）": "X {title}: 还缺 {n}/{total} 张（第 {pages} 张）",
     "! {title}: 網站上沒有第 {pages} 張，其餘 {n} 張齊全": "! {title}: 网站上没有第 {pages} 张，其余 {n} 张完整",
     "! {title} 第{page}張失敗: {reason}": "! {title} 第{page}张失败: {reason}",

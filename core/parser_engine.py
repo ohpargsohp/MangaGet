@@ -16,6 +16,7 @@ import importlib
 import importlib.util
 import inspect
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin
@@ -30,6 +31,8 @@ from .site_registry import SiteConfig
 # 外部 plugins 目錄（由 main.py 於啟動時設定為 exe 旁邊的 plugins/）。
 # 設定後，image_plugin 優先從此目錄以檔案路徑載入，使用者新增外掛免重打包。
 _plugin_dir: Path | None = None
+_loaded: dict[Path, tuple] = {}         # 載入過的外掛：檔案 → ((修改時間, 大小), 模組)
+_loading = threading.RLock()            # 好幾個下載執行緒會同時來要
 
 
 def set_plugin_dir(path) -> None:
@@ -38,14 +41,25 @@ def set_plugin_dir(path) -> None:
 
 
 def _load_plugin(name: str):
-    """優先從外部 plugins 目錄以檔案路徑載入；失敗則退回打包內的模組匯入。"""
+    """
+    優先從外部 plugins 目錄以檔案路徑載入；失敗則退回打包內的模組匯入。
+    每一話都會來要好幾次，檔案沒動過就用上次那份；使用者改了檔案，下次來要就是新的。
+    """
     if _plugin_dir:
         candidate = _plugin_dir / f"{name}.py"
-        if candidate.exists():
+        with _loading:
+            try:
+                now = candidate.stat()
+            except OSError:
+                return importlib.import_module(f"plugins.{name}")
+            mark = (now.st_mtime_ns, now.st_size)
+            if (old := _loaded.get(candidate)) and old[0] == mark:
+                return old[1]
             spec = importlib.util.spec_from_file_location(f"_ext_plugin_{name}", candidate)
             if spec and spec.loader:
                 module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
+                spec.loader.exec_module(module)         # 寫壞的會丟例外，不會被記住
+                _loaded[candidate] = (mark, module)
                 return module
     return importlib.import_module(f"plugins.{name}")
 

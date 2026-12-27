@@ -129,6 +129,8 @@ MAX_CHECKS = 5                # 檢查新話、重掃來源時，一個網站最
 GIVE_UP_AFTER = 3             # 連續幾話因為網站有狀況而失敗，就先停下來
 IMAGE_GIVE_UP = 5             # 一話裡連續幾張抓失敗（中間沒有任何一張成功），這話就先放棄
 GONE_GIVE_UP = 10             # 同上，但是網站說沒有這張圖（404）
+SMOOTH = 5                    # 降速之後，連續幾話都順利就加回一點
+RESET_EVERY = 100             # 抓幾話換一批新的連線；每換一次，下一話就要重新連，會慢 1 秒左右
 
 
 @dataclass(frozen=True)
@@ -222,7 +224,8 @@ class _TaskRunner(QRunnable):
         super().__init__()
         self._learn = learn                      # 回報抓一話花了幾秒、幾張圖，估時間和評價快慢用
         self._speed = speed                      # 函式：每章開始時讀這個站的最新設定
-        self._image_limit = MAX_IMAGE_WORKERS    # 網站吃不消時會自動調低
+        self._image_limit = MAX_IMAGE_WORKERS    # 網站吃不消時會自動調低，見 _recover()
+        self._smooth = 0                         # 連續幾話順利
         # 每個 task worker 用自己獨立的 HttpGateway（獨立 session）。
         # requests.Session 非執行緒安全，多個並發 worker 共用同一個會 race
         # 而導致底層無聲崩潰。用同樣的 policy 複製一份，彼此隔離。
@@ -274,7 +277,7 @@ class _TaskRunner(QRunnable):
                 else:
                     if online:
                         self._rest(chapter)
-                    moved = 0
+                    moved, before = 0, self._signs()
                     while True:
                         route = self.gate.route()
                         troubles, limits = self.gate.troubles, (self._image_limit, self.gw.lookup_limit)
@@ -296,11 +299,12 @@ class _TaskRunner(QRunnable):
                         incomplete.append(chapter.title)
                         t.why[chapter.title] = self._last_said
                     self._judge_site(ok, troubles)
+                    self._recover(ok and self._signs() == before)
                     t.todo = max(0, t.todo - 1)
                     online += 1
-                    # 每章強制回收；每 20 章重置 session，避免長任務記憶體累積
+                    # 每章強制回收；偶爾重置 session，避免長任務記憶體累積
                     gc.collect()
-                    if online % 20 == 0:
+                    if online % RESET_EVERY == 0:
                         self.gw.reset_session()
                         self.images.reset_sessions()
                         log.info("已重置連線 session（已連網處理 %d 章，釋放累積資源）", online)
@@ -464,6 +468,22 @@ class _TaskRunner(QRunnable):
             raise _SiteTrouble("網站要求等 {n} 分鐘，時間到再繼續", n=int(gate.hold_left() // 60) + 1)
         if gate.streak >= GIVE_UP_AFTER:
             raise _SiteTrouble("連續 {n} 話失敗，網站可能忙線或擋下載，晚點再繼續", n=gate.streak)
+
+    def _signs(self) -> tuple:
+        """這些只要有一個變了，就是中間出過狀況：抓不到、網站喊忙、被降速。"""
+        return self.gate.troubles, self.gate.refused, self._image_limit, self.gw.lookup_limit
+
+    def _recover(self, smooth: bool) -> None:
+        """降速之後慢慢加回來：連續 SMOOTH 話都順利才加 1，又出狀況就重新數。最多到使用者設定的數量。"""
+        self._smooth = self._smooth + 1 if smooth else 0
+        if self._smooth < SMOOTH:
+            return
+        self._smooth = 0
+        if self._image_limit < (top := self._speed().images):
+            self._image_limit += 1
+            self._say("連續 {n} 話順利，之後每話同時抓 {images} 張（最多 {top} 張）", n=SMOOTH, images=self._image_limit, top=top)
+        if self.gw.lookup_limit < self._speed().lookups:
+            self.gw.lookup_limit += 1
 
     # ---------- 章節層 ----------
     def _fetch_chapter(self, chapter, folder: Path) -> bool:

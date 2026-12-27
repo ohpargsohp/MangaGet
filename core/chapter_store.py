@@ -93,7 +93,7 @@ def scan(folder: Path) -> tuple[set[int], set[int]]:
 
 
 def local_images(folder: Path) -> set[int]:
-    """資料夾裡有圖的頁碼。只看檔頭，用在已經仔細檢查過的章節，比較快。"""
+    """資料夾裡有圖的頁碼。只看檔頭，比 scan() 快。"""
     have: set[int] = set()
     for page, f in _image_files(folder):
         try:
@@ -103,6 +103,19 @@ def local_images(folder: Path) -> set[int]:
         except OSError:
             pass
     return have
+
+
+def _present(folder: Path) -> set[int]:
+    """
+    還在、而且不是空檔的頁碼。不打開檔案，用在已經仔細檢查過的章節：接著抓一部幾百話的漫畫時，
+    每一話都要看一次，逐張打開要好幾秒。抓齊之後才壞掉、大小還在的看不出來；
+    把那張圖刪掉再抓一次就會補。
+    """
+    try:
+        with os.scandir(folder) as entries:
+            return {int(m.group(1)) for e in entries if (m := _IMAGE.match(e.name)) and e.stat().st_size}
+    except OSError:
+        return set()
 
 
 def _image_files(folder: Path):
@@ -240,7 +253,7 @@ def is_complete(folder: Path) -> bool:
         return False
     known = set(site_missing(folder))
     if marker.get("checked"):
-        return not missing_pages(local_images(folder) | known, marker["images"])
+        return not missing_pages(_present(folder) | known, marker["images"])
     # v14 以前的標記沒檢查過圖片結尾：補檢查一次，沒問題就升級標記，之後不再重查
     if missing_pages(scan(folder)[0] | known, marker["images"]):
         return False

@@ -1,5 +1,6 @@
 """下載流程：用本機假網站跑真正的下載管理器。"""
 
+import re
 import time
 import unittest
 from unittest import mock
@@ -8,7 +9,7 @@ from PySide6.QtCore import Qt
 
 from tests.helper import JPG, NO_END, Case, FakeSite, qt_app
 from core import chapter_store as cs
-from core import net
+from core import download_manager, net
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy, SiteGate
 from core.parser_engine import Chapter
@@ -77,6 +78,45 @@ class DownloadTest(Case):
         self.assertTrue([m for m in self.logs if "之後每話同時抓 2 張" in m])
         self.site.rules.clear()
         self.assertEqual(self.run_task(t).state, TaskState.DONE)
+
+    def recovered(self):
+        return [int(re.search(r"同時抓 (\d+) 張", m)[1]) for m in self.logs if "話順利" in m]
+
+    def test_speed_comes_back_slowly(self):
+        self.site.rules[(1, 2)] = 404
+        self.site.rules[(2, 2)] = 500
+        t = self.run_task(self.add(*range(1, 19)))          # 第 2 話之後降成 2 張，還有 16 話順利
+        self.assertEqual(t.ok_chapters, 17)
+        self.assertEqual(len([m for m in self.logs if "之後每話同時抓 2 張" in m]), 1)
+        self.assertEqual(self.recovered(), [3, 4], "每 5 話加 1，到使用者設定的 4 張就停")
+
+    def test_speed_stays_down_while_the_site_struggles(self):
+        for chapter in (1, 5, 9):                            # 每隔 3 話又出狀況，永遠湊不到連續 5 話
+            self.site.rules[(chapter, 2)] = 500
+        self.site.rules[(12, 2)] = ("wait", 1, 1)            # 只是請我們等一下，也要重新數
+        self.run_task(self.add(*range(1, 15)))
+        self.assertEqual(self.recovered(), [])
+
+    def test_long_task_keeps_its_connections(self):
+        self.run_task(self.add(*range(1, 31)))
+        self.assertLessEqual(len(self.site.connections), 4)
+        self.site.connections.clear()
+        with mock.patch.object(download_manager, "RESET_EVERY", 10):
+            self.run_task(self.add(*range(31, 61)))
+        self.assertGreater(len(self.site.connections), 4, "到了還是會換一批")
+
+    def test_finished_chapters_are_not_opened_again(self):
+        """接著抓幾百話的漫畫時，已經抓齊的只看檔名和大小；少一張、變成空檔的，照樣補。"""
+        self.run_task(self.add(1, 2, 3))
+        (self.dir / "2話" / "003.jpg").write_bytes(b"")
+        (self.dir / "3話" / "004.jpg").unlink()
+        self.site.hits.clear()
+        opened = []
+        with mock.patch.object(cs, "check_file", side_effect=lambda f, real=cs.check_file: opened.append(f.parent.name) or real(f)), \
+                mock.patch.object(cs, "looks_like_image", side_effect=lambda _h: opened.append("?") or True):
+            t = self.run_task(self.add(1, 2, 3))
+        self.assertEqual((t.state, sorted(self.site.hits)), (TaskState.DONE, [(2, 3), (3, 4)]))
+        self.assertEqual(set(opened), {"2話", "3話"}, "第 1 話不該打開")
 
     def test_connection_cut_is_retried(self):
         self.site.rules[(1, 3)] = ("cut", 1)
