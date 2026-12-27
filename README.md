@@ -358,9 +358,4 @@ python main.py
 - **8comic** also refers to [WLComics](https://github.com/WebberLai/WLComics), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler). **DM5**: Getting a whole chapter's images at once follows [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **Reminders on website text, AI that connects itself, the reply length limit, the decision list, old-data tests, and test protection**: Ideas from [Arroxy](https://github.com/Arroxy/Arroxy), with original code
 - **Holding back unusual new chapters, waiting while offline, health check**: Ideas from [MeManga](https://github.com/meellm/MeManga), with original code
-- **CBZ book details**: The `ComicInfo.xml` format, which originated with ComicRack
-- **MCP**: Implemented from the public [Model Context Protocol](https://modelcontextprotocol.io/) specification and checked with the official [Python SDK](https://github.com/modelcontextprotocol/python-sdk)
-- **SOCKS5 connections**: Uses [PySocks](https://github.com/Anorov/PySocks) (BSD-3-Clause)
-- **What AI Security is compared with**: [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/), [CIS MCP Server Benchmark](https://www.cisecurity.org/benchmark/ai-benchmarks), and [CoSAI MCP Security](https://www.coalitionforsecureai.org/wp-content/uploads/2026/09/model-context-protocol-security-v2.0.pdf). Tool descriptions are scanned with [Cisco MCP Scanner](https://github.com/cisco-ai-defense/mcp-scanner)
-- **Simplified/Traditional tables**: Based on [OpenCC](https://github.com/BYVoid/OpenCC) (Apache License 2.0)
 - **License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses

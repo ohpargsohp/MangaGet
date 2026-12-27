@@ -356,9 +356,4 @@ python main.py
 - **8comic** 另參考 [WLComics](https://github.com/WebberLai/WLComics)、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 與 [ComicCrawler](https://github.com/eight04/ComicCrawler)；**DM5** 一次取得整話圖片的做法參考 [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **網站文字提醒、由 AI 自行接上、回答長度上限、決定清單、舊版資料測試、測試保護**：構想來自 [Arroxy](https://github.com/Arroxy/Arroxy)，程式自行撰寫
 - **新話異常攔截、斷網等待、健檢**：構想來自 [MeManga](https://github.com/meellm/MeManga)，程式自行撰寫
-- **CBZ 書籍資訊**：採用源自 ComicRack 的 `ComicInfo.xml` 格式
-- **MCP**：依 [Model Context Protocol](https://modelcontextprotocol.io/) 公開規格自行實作，並以官方 [Python SDK](https://github.com/modelcontextprotocol/python-sdk) 驗證
-- **SOCKS5 連線**：使用 [PySocks](https://github.com/Anorov/PySocks)（BSD-3-Clause）
-- **AI 安全說明的對照依據**：[OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)、[CIS MCP Server Benchmark](https://www.cisecurity.org/benchmark/ai-benchmarks)、[CoSAI MCP Security](https://www.coalitionforsecureai.org/wp-content/uploads/2026/09/model-context-protocol-security-v2.0.pdf)；工具說明以 [Cisco MCP Scanner](https://github.com/cisco-ai-defense/mcp-scanner) 掃描
-- **簡繁對照表**：整理自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache License 2.0）
 - **授權**：以 [MIT License](LICENSE) 釋出。隨附的第三方套件（包括 PySide6 / Qt）依其各自的授權
