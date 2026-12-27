@@ -18,7 +18,7 @@ from core.http_gateway import Cancelled, HttpPolicy, SiteGate
 from core.download_manager import SiteSpeed, _guess_ext
 from core.intros import IntroBook, IntroFinder
 from core.lzstring import decompress
-from core.parser_engine import About, pick_intro
+from core.parser_engine import AGE, About, pick_intro
 from core.site_registry import SiteConfig, SiteRegistry
 from gui.intro import IntroDialog, tip
 from plugins import copymanga, dm5, goda, mangabz, manhua1234, manhuagui
@@ -242,9 +242,16 @@ class ManhuaguiTest(unittest.TestCase):
         self.assertEqual([u for u, *_ in gw.asked], [self.PAGE], "只讀一頁")
 
     def test_hidden_list_says_so(self):
-        r = manhuagui.list_chapters(FakeWeb(**{"/comic/": '<input id="__VIEWSTATE" value="x">'}), self.CFG, self.PAGE)
-        self.assertEqual(r.chapters, [])
-        self.assertIn("reason", r.debug)
+        """限制級的漫畫：網站只給名稱和簡介，要說出原因，不能像是壞掉了。"""
+        gate = '<input id="__VIEWSTATE" value="x"><div id="erroraudit_show"><a id="checkAdult">x</a></div>'
+        r = manhuagui.list_chapters(FakeWeb(**{"/comic/": '<div class="book-title"><h1>甲</h1></div>' + gate}), self.CFG, self.PAGE)
+        self.assertEqual((r.comic_title, r.chapters, r.why), ("甲", [], AGE))
+        self.assertIn("滿 18 歲", r.excuse())
+        self.assertIn("18 or older", r.excuse_ai())
+        r = manhuagui.list_chapters(FakeWeb(**{"/comic/": "<p>改版了</p>"}), self.CFG, self.PAGE)
+        self.assertEqual((r.why, r.excuse()), ("", "讀不到章節"), "別的原因不能亂說是年齡")
+        r = manhuagui.list_chapters(FakeWeb(**{"/comic/": self.group("单话", [("第1话", 1)]) + gate}), self.CFG, self.PAGE)
+        self.assertEqual((len(r.chapters), r.why), (1, ""), "有章節就照常")
 
     def test_images(self):
         got = manhuagui.resolve(FakeWeb(**{"/7/4.html": self.chapter()}), self.CFG, self.PAGE + "4.html")

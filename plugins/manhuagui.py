@@ -8,7 +8,7 @@ plugins/manhuagui.py — 漫畫櫃（manhuagui.com，網頁是簡體，圖裡的
 三件事要注意：
   1. 網站規定讀網頁要隔 10 秒（yaml 的 page_interval），抓太快會被封 IP，所以圖片也抓慢一點（yaml 的 speed）
   2. 圖片清單是打包過的 JS，字典那一段又用 LZString 壓縮過（core/lzstring.py）
-  3. 有的漫畫網站不直接給清單（頁面上有 __VIEWSTATE，要先按「確定要看」）。不繞過，直接說看不到
+  3. 限制級的漫畫，網站要先確認滿 18 歲才給清單（頁面上有 checkAdult）。不繞過，直接說原因
 2026-12 在實站驗證。
 """
 
@@ -25,7 +25,7 @@ from core.http_gateway import HttpGateway
 from core.i18n import tr
 from core.lzstring import decompress
 from core.packed import unpack
-from core.parser_engine import About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
+from core.parser_engine import AGE, About, Chapter, ImageList, ParseResult, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
 SIMPLIFIED = True
@@ -33,6 +33,7 @@ BOTH_SCRIPTS = True         # 繁體在 search() 裡就轉好了，不用問兩�
 
 HOME = "https://www.manhuagui.com"
 IMAGES = "https://eu1.hamreus.com"
+_GATE = re.compile(r"\bid=.(?:checkAdult|__VIEWSTATE)\b")
 _PATH = re.compile(r"/comic/(\d+)(?:/(\d+)\.html)?")
 _PACKED = re.compile(r"(\}\('.*',\d+,\d+,)'([A-Za-z0-9+/=]+)'\[[^\]]*\]\('\\x7c'\)", re.DOTALL)
 
@@ -65,9 +66,7 @@ def list_chapters(gw: HttpGateway, cfg: SiteConfig, url: str) -> ParseResult:
     html = _fetch(gw, cfg, page, tr("漫畫頁"))
     title, chapters = parse_comic(html, page)
     debug = {"source_url": page, "body_len": len(html)}
-    if not chapters and "__VIEWSTATE" in html:
-        debug["reason"] = tr("網站沒有直接公開這部的章節")
-    return ParseResult(title, chapters, debug, _about(html, page))
+    return ParseResult(title, chapters, debug, _about(html, page), AGE if not chapters and _GATE.search(html) else "")
 
 
 def parse_comic(html: str, page: str) -> tuple[str, list[Chapter]]:

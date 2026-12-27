@@ -59,6 +59,8 @@ class ParseThread(QThread):
         try:
             gate.refuse_if_busy()
             result = parse_chapter_list(gw, cfg, url)
+            if result.why:
+                return result.excuse()
             return result if result.chapters else tr("未解析到章節。診斷: {debug}", debug=result.debug)
         except Exception as exc:  # noqa: BLE001
             return str(exc)

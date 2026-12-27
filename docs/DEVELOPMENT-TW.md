@@ -578,7 +578,8 @@ GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草�
 - 圖片清單直接在章節頁，是 packer 打包的 JS，字典那一段又用 LZString 壓縮。`core/lzstring.py` 是純 Python，只有解壓。圖片網址有期限（`e`）和簽章（`m`），照網頁給的帶上去，不要存起來重用。
 - 搜尋只認得簡體，plugin 先用 `simplified()` 轉好。
 - 話多的時候每 90 話一段，段落舊到新、段落裡新到舊，要把段落倒過來。
-- 頁面有 `__VIEWSTATE` 的是網站沒有直接公開的漫畫，不繞過。
+- 限制級的漫畫：網站要先確認滿 18 歲才給章節，頁面上有 `checkAdult` 和 `__VIEWSTATE`，沒有章節清單。不繞過：滿不滿 18 歲只有使用者自己能回答。
+- **沒有章節時要說原因（v56）**：plugin 在 `ParseResult.why` 填 `parser_engine.WHY` 的代號，畫面、書籤檢查用 `excuse()`，AI 用 `excuse_ai()`。以前 AI 的 `download` 回 `nothing_to_do`，看起來像都抓好了；現在回 `no_chapters`。
 
 ## GoDa（v45 起）
 

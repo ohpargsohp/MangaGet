@@ -292,6 +292,8 @@ class AiTools:
                     "unverified": _which([c.title for c in chapters if state[c.url] == "some"], title),
                     "probably_mislabeled_by_site": [c.title for c in chapters if state[c.url] != "done" and c.url in odd]}
         folders = sorted(chapter_store.chapter_folders(folder), key=lambda f: natural(f.name)) if folder else []
+        if result and not chapters:
+            out["no_chapters_from_site"] = result.excuse_ai()
         if not chapters:
             names = [f.name for f in folders]
             out |= {"chapters_on_disk": _which(names, title) or {"count": 0}, "missing_in_between": holes(names, title)}
@@ -452,6 +454,8 @@ class AiTools:
         rec, cfg, folder, result = self._ai_open(rid)
         if result is None:
             raise ToolError("MangaGet does not know this manga's site, or the site is turned off. The user can match a site on the shelf.")
+        if not result.chapters:                     # 不能說「沒有要做的」：AI 會以為都抓好了
+            return {"status": "no_chapters", "title": rec.get("title", ""), "site": cfg.name, "next": result.excuse_ai()}
         chapters = reading_order(result.chapters)
         state = self._ai_states(folder, chapters)
         done = {u for u, s in state.items() if s == "done"}

@@ -355,6 +355,7 @@ The same details go to `mangaget.log`, along with requests that were turned away
 - **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
 - **If a finished task says pages are missing on the site**: The site itself has lost them. The task tells you which pages.
 - **If a chapter is marked "number may be a typo"**: Sites sometimes mistype a number, such as "第12319話" right after chapter 329. These are not selected for you and don't count as new. To try one, click it and download. If the site has no pages for it, it is skipped instead of staying stuck in your downloads.
+- **If a manga on Manhuagui shows no chapters**: The site restricts it until you confirm there that you are 18 or older. MangaGet doesn't answer that for you, so it can't read the chapters. Nothing is broken. Try another site.
 - **If images suddenly drop to 0**: The site has probably changed its pages, so the plugin needs an update. Diagnostics are written to `mangaget.log`.
 - **If you want a deleted built-in site back**: Delete `sites/_installed.json` and restart the app.
 - **If you edited a site or plugin file**: Upgrading keeps your version and only replaces files you never changed. To go back to the built-in one, delete that file and the `_installed.json` next to it, then restart.

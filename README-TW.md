@@ -201,7 +201,7 @@ mangaget-cli download-new --wait
 | [8comic 無限動漫](https://www.8comic.com/) | 繁體 | 不支援 VIP 專區 |
 | [Mangabz](https://mangabz.com/) | 繁體 | |
 | [拷貝漫畫](https://www.2026copy.com/) | 簡繁皆有 | 依網站規定，每話至少間隔 10 秒 |
-| [漫畫櫃](https://www.manhuagui.com/) | 簡繁皆有 | 備援。至少間隔 10 秒，速度過快會被封鎖 IP |
+| [漫畫櫃](https://www.manhuagui.com/) | 簡繁皆有 | 備援。至少間隔 10 秒，速度過快會被封鎖 IP；需確認年齡的限制級漫畫讀不到章節 |
 | [漫畫1234](https://m.wmh1234.com/) | 簡繁皆有 | 備援。部分為 AI 翻譯；不下載會員與付費內容 |
 | [GoDa G站漫畫](https://godamh.com/) | 簡繁皆有 | 備援。部分漫畫更新較慢，部分圖片帶有網站橫幅 |
 

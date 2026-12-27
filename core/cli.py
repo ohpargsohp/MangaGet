@@ -133,7 +133,7 @@ def _wait(ask: Ask, tool: str, args: dict, got: dict) -> dict:
 def _code(got: dict) -> int:
     if got.get("status") == "waiting_for_user":
         return ASKING
-    if got.get("status") in ("not_allowed", "expired", "failed", "nobody_signed_in"):
+    if got.get("status") in ("not_allowed", "expired", "failed", "nobody_signed_in", "no_chapters"):
         return FAILED
     if got.get("problems") or got.get("not_finished") or (got.get("cbz") or {}).get("failed"):
         return PARTLY

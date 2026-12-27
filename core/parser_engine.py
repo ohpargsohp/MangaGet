@@ -70,6 +70,21 @@ class ParseResult:
     chapters: list[Chapter]
     debug: dict           # 抓不到章節時的診斷資訊（狀態碼、body 長度等）
     about: About | None = None      # 讀章節時本來就讀了漫畫主頁的話，順便帶回來，不用再讀一次
+    why: str = ""         # 網站有這部、但是不給看章節的原因，見 WHY
+
+    def excuse(self) -> str:
+        """沒有章節的時候，給使用者看的一句話。"""
+        return tr(WHY[self.why][0]) if self.why else tr("讀不到章節")
+
+    def excuse_ai(self) -> str:
+        return WHY[self.why][1] if self.why else "MangaGet could not read a chapter list from this page. The site may have changed, or lists none."
+
+
+AGE = "age"
+WHY = {AGE: ("網站把這部列為限制漫畫，要先在網站上確認滿 18 歲才看得到章節，MangaGet 讀不到。可以改找別的網站",
+             "This site marks the manga as restricted and shows its chapters only after the visitor confirms on the site that they are 18 or "
+             "older. MangaGet does not get past that, so it cannot read or download this manga from here. Nothing is broken, and trying "
+             "again will not help. Tell the user the reason, and offer to look on other sites with find_other_sites or search_manga.")}
 
 
 @dataclass

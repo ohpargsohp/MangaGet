@@ -203,7 +203,7 @@ mangaget-cli download-new --wait
 | [8comic 無限動漫](https://www.8comic.com/) | Traditional | The VIP section isn't supported |
 | [Mangabz](https://mangabz.com/) | Traditional | |
 | [CopyManga 拷貝漫畫](https://www.2026copy.com/) | Mixed | The site requires at least 10 seconds between chapters |
-| [Manhuagui 漫畫櫃](https://www.manhuagui.com/) | Mixed | Backup. At least 10 seconds between pages. The site blocks IP addresses that go too fast |
+| [Manhuagui 漫畫櫃](https://www.manhuagui.com/) | Mixed | Backup. At least 10 seconds between pages. The site blocks IP addresses that go too fast. Chapters of manga behind its age check can't be read |
 | [Manhua1234 漫畫1234](https://m.wmh1234.com/) | Mixed | Backup. Some chapters are translated by AI. Member-only and paid chapters aren't downloaded |
 | [GoDa G站漫畫](https://godamh.com/) | Mixed | Backup. Some manga update late, and some images carry a site banner |
 

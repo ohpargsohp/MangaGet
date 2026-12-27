@@ -254,8 +254,8 @@ class UpdateChecker(QThread):
     def _ask(self, cfg, url: str) -> tuple[list[Chapter] | None, str]:
         """（章節, 原因）。連不上是 None；連得上、但是讀不到章節是空的。"""
         try:
-            chapters = parse_chapter_list(self._gw(cfg.key), cfg, url).chapters
-            return chapters, "" if chapters else tr("讀不到章節")
+            got = parse_chapter_list(self._gw(cfg.key), cfg, url)
+            return got.chapters, "" if got.chapters else got.excuse()
         except Cancelled:
             raise
         except Exception as exc:  # noqa: BLE001  一部失敗不影響其他部

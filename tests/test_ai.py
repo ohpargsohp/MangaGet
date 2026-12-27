@@ -25,9 +25,12 @@ from core import ai_args
 from core.ai_tools import NAMES, REMIND, REMIND_KEY, TOOLS
 from core.chapters import holes, spans
 from core.download_manager import TaskState
-from core.parser_engine import Chapter, SearchHit
+from core.http_gateway import HttpPolicy
+from core.parser_engine import AGE, Chapter, ParseResult, SearchHit
 from core.search import rank
 from core.site_registry import SiteConfig
+from core.updates import UpdateChecker
+from gui.parse_thread import ParseThread
 
 NEW = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
                  "io.modelcontextprotocol/clientInfo": {"name": "new-app", "version": "1"},
@@ -791,6 +794,27 @@ class ToolTest(_Window):
         for odd in ("x", -5, True, 5.0, 201):
             self.assertIn("limit must be", self.ask(w, "list_shelf", limit=odd)["error"])
         self.assertIn("manga", self.ask(w, "list_shelf", limit=None, text=None)["result"], "null 就是沒給")
+
+    def test_site_hides_the_chapters(self):
+        """真的回報過：網站要先確認年齡才給章節，AI 只看到 nothing_to_do，以為壞了。每個地方都要說出原因。"""
+        w = self.on()
+        rec = self.shelf(w)
+        self.site.comics = {1: 3}
+        for why, word in ((AGE, "18 or older"), ("", "could not read a chapter list")):
+            hidden = ParseResult("漫畫", [], {}, None, why)
+            with mock.patch("engine.ai_tools.parse_chapter_list", return_value=hidden), \
+                    mock.patch("engine.ai_manage.parse_chapter_list", return_value=hidden):
+                self.assertIn(word, self.ask(w, "get_manga", id=rec["url"])["result"]["no_chapters_from_site"])
+                got = self.ask(w, "download", id=rec["url"], chapters=["missing"])["result"]
+                self.assertEqual((got["status"], word in got["next"]), ("no_chapters", True))
+                self.assertIn(word, self.ask(w, "use_other_site", id=rec["url"], source=f"{self.site.url}/m/2")["error"])
+            with mock.patch("gui.parse_thread.parse_chapter_list", return_value=hidden), \
+                    mock.patch("core.updates.parse_chapter_list", return_value=hidden):
+                said = ParseThread(w.gw, w.registry, rec["url"], w.dl.gate_of)._read(rec["url"], w.registry.resolve(rec["url"]))
+                self.assertEqual("滿 18 歲" in said, why == AGE, said)
+                checker = UpdateChecker([], HttpPolicy())
+                self.assertEqual("滿 18 歲" in checker._ask(w.registry.resolve(rec["url"]), rec["url"])[1], why == AGE)
+        self.assertEqual(self.ask(w, "get_manga", id=rec["url"])["result"]["chapters_on_site"], 3, "沒有讀到的不能記著")
 
     def test_one_manga(self):
         w = self.on()

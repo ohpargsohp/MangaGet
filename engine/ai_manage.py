@@ -147,7 +147,11 @@ class AiManage:
             def how(gw) -> list[dict]:
                 rows = []
                 for hit in same_title(gw, cfg, title)[:3]:
-                    chapters = reading_order(parse_chapter_list(gw, cfg, hit.url).chapters)
+                    got = parse_chapter_list(gw, cfg, hit.url)
+                    if not got.chapters:
+                        rows.append({"source": hit.url, "site": cfg.name, "title_there": hit.title, "chapters": 0, "note": got.excuse_ai()})
+                        continue
+                    chapters = reading_order(got.chapters)
                     offer = compare(cfg, hit.url, chapters, rec["title"], folder)
                     paired = {c.url for _f, c in offer.pairs}
                     odd = typo_urls(chapters)           # 網站打錯號碼的不算，不然最新會變成第12319話
@@ -195,7 +199,7 @@ class AiManage:
             raise ToolError("That is the site it already uses.")
         got = self._ai_ask(cfg, lambda gw: parse_chapter_list(gw, cfg, source))
         if not got.chapters:
-            raise ToolError("No chapters were found there.")
+            raise ToolError(got.excuse_ai())
         title, theirs = rec["title"], reading_order(got.chapters)
         offer = compare(cfg, source, theirs, title, folder)
         same = fold(got.comic_title or "") == fold(title)

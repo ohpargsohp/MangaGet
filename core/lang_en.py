@@ -610,7 +610,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "漫畫1234: {what} HTTP {code} {url}": "Manhua1234: {what} HTTP {code} {url}",
     "漫畫1234: 共解析出 {n} 張圖片": ("Manhua1234: found {n} image", "Manhua1234: found {n} images"),
     "這一話要會員或付費才能看，MangaGet 不抓": "this chapter needs a membership or payment, so MangaGet doesn't download it",
-    "網站沒有直接公開這部的章節": "the site doesn't list this manga's chapters openly",
+    "網站把這部列為限制漫畫，要先在網站上確認滿 18 歲才看得到章節，MangaGet 讀不到。可以改找別的網站": "This site restricts this manga: chapters appear only after you confirm on the site that you are 18 or older, so MangaGet can't read them. Try another site",
     "頁面裡沒有圖片清單": "no image list on the page",
     "資料解不開，網站可能改版了": "couldn't decode the data. The site may have changed",
 
