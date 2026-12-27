@@ -447,8 +447,71 @@ python3 -m venv .venv
 
 ## 添加网站（要懂一点网页）
 
-1. 把 [`sites/_example.yaml`](../sites/_example.yaml) 复制成 `sites/mysite.yaml`。
-2. 填好 `url_patterns`、`list_container`、`list_item`、`image_selector`。
-3. 重新打开程序，或到**网站**页点**重新加载**。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="add-site-cn-dark.svg">
+  <img src="add-site-cn.svg" alt="添加网站的步骤：先确认网站规定，再查看网页源代码。图片网址写在网页里只需配置文件 sites/mysite.yaml，被隐藏时再加上插件 plugins/mysite.py。接着试运行，有误则修正；完成后可自己使用，或补上测试、翻译与说明后加入正式版。读取时依次为网址路由、章节列表、图片网址，再交给共用的下载核心">
+</picture>
 
-如果网站把图片网址藏起来，就写一个 `plugins/mysite.py`，里面放 `resolve(gw, cfg, chapter_url)` 函数，再设置 `image_plugin: mysite`。同一个文件里加上 `search(gw, cfg, text)`，这个网站就能用名称搜索。插件要遵守的规则写在[开发文档](DEVELOPMENT-TW.md)。
+**1. 先看网站准不准**<br>
+打开 `https://网站/robots.txt`，看漫画页、章节页和搜索页有没有被 `Disallow`。要登录、要付费、要通过真人验证的也不要加。有写 `Crawl-delay` 的话记下秒数，等一下填进 `page_interval`。
+
+**2. 看网页源代码**<br>
+在漫画页和章节页按 Ctrl+U，搜索章节名称和图片的扩展名。程序只看得到这里有的东西，F12 里看到的可能是网页自己后来才加上去的。
+
+**3. 写配置文件**<br>
+把 [`sites/_example.yaml`](../sites/_example.yaml) 复制成 `sites/mysite.yaml`，文件名就是这个网站的代号。
+
+```yaml
+name: 我的网站
+enabled: true
+url_patterns:
+  - 'example\.com/comic/'
+base_url: 'https://example.com'
+title_selector: 'h1.comic-title'
+list_container: '#chapter-list'
+list_item: 'a.chapter'
+image_selector: 'div.reader img'
+page_interval: 10
+```
+
+| 字段 | 填什么 |
+|------|--------|
+| `url_patterns` | 哪些网址算这个网站，写成正则 |
+| `list_container` | 章节列表在哪一块，免得读到旁边推荐的漫画 |
+| `list_item` | 每一话的链接 |
+| `image_selector` | 章节页上的漫画图片 |
+| `page_interval` | 网站规定读网页至少隔几秒；没规定就删掉这行 |
+
+**图片网址找不到的话，再写插件**<br>
+新建 `plugins/mysite.py`，并在配置文件加上 `image_plugin: mysite`。只有 `resolve` 一定要有：
+
+```python
+import re
+
+from core.parser_engine import ImageList
+
+
+def resolve(gw, cfg, chapter_url):
+    page = gw.get(chapter_url, overrides=cfg.http, referer=chapter_url, description=cfg.name)
+    images = re.findall(r'"(https?://[^"]+\.(?:jpg|png|webp))"', page.text)
+    total = re.search(r"pageCount\D+(\d+)", page.text)
+    return ImageList(images, expected=int(total[1]) if total else None)
+```
+
+`expected` 是网站自己标的页数，填了才看得出有没有缺页。上面的规则只是示范，要照网站的写法改。
+
+| 函数 | 做什么 | 没写的话 |
+|------|--------|----------|
+| `resolve(gw, cfg, chapter_url)` | 返回一话的图片网址 | 一定要有 |
+| `list_chapters(gw, cfg, url)` | 返回章节列表 | 照配置文件读 |
+| `search(gw, cfg, text)` | 用名称搜索 | 这个网站只能粘贴网址 |
+| `about(gw, cfg, url)` | 简介和封面 | 自动猜常见的写法 |
+| `comic_of(gw, cfg, chapter_url)` | 从一话的网址找回漫画；从硬盘加入书架时会用到 | 要自己配对网址 |
+
+**4. 试运行**<br>
+到**网站**页点**重新加载**，粘贴漫画网址，看话数、顺序对不对，再下载一话看图。用源代码运行的话，先用 `python smoke_test.py <网址> --images` 比较快；它只查网址，不下载图片。
+
+**5. 用起来**<br>
+自己用的话这样就好，更新 MangaGet 不会动到这两个文件。新网站会排在最后面，可以在**网站**页调整顺序。
+
+配置文件也可以请 AI 帮忙写：用 `manage_sites` 添加，点了允许之后才会保存。AI 不能添加插件。插件要遵守的规则、加入正式版还要补什么，都写在[开发文档](DEVELOPMENT-TW.md#新增一個站台)（繁体中文）。

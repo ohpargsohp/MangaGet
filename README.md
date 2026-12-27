@@ -211,6 +211,30 @@ All seven were tested with real downloads in December 2026. A site that changes 
 
 ---
 
+## Adding a Site
+
+A simple site needs only a settings file. If a site hides its image addresses, add a Python plugin as well.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/add-site-en-dark.svg">
+  <img src="docs/add-site-en.svg" alt="Adding a site: check the site's rules, then read the page source. If image addresses are in the page, a settings file, sites/mysite.yaml, is enough. If they are hidden, add a plugin, plugins/mysite.py. Try it and fix what is wrong. Then use it yourself, or add tests, translations, and documents to include it in MangaGet. The app reads a site in three steps, address, chapters, and images, and hands the rest to the shared download engine">
+</picture>
+
+| Step | What to do |
+| :--- | :--- |
+| **1. Check the site's rules** | `robots.txt` must allow the manga, chapter, and search pages, with no login, payment, or human check. If any of these fails, don't add the site |
+| **2. Read the page source** | Press Ctrl+U on a manga page and a chapter page, and find where the chapters and image addresses are. MangaGet doesn't run page scripts, so go by the source |
+| **3. Write a settings file** | Copy [`sites/_example.yaml`](sites/_example.yaml) to `sites/mysite.yaml` and fill in the URL patterns, the chapter list, and the images |
+| **3. Write a plugin if needed** | If the image addresses aren't in the source, create `plugins/mysite.py` and add `image_plugin: mysite` to the settings file. Searching by name also needs a plugin |
+| **4. Try it** | Press **Reload** on the **Sites** page, paste a manga URL, and check the chapters, their order, and the images. When running from source, `python smoke_test.py <URL> --images` checks the chapter list and image addresses |
+| **5. Use it or include it** | For your own use, there is no need to rebuild, and updates keep your files. To include it in MangaGet, add the default order, tests, translations, and documents in three languages |
+
+The shared download engine handles speed limits, proxies, page checks, resuming, and CBZ, so a new site doesn't need its own code for these.
+
+[Settings and plugin examples](docs/GUIDE.md#adding-a-site) · [Checklist for including a site](docs/DEVELOPMENT-TW.md#新增一個站台) (Traditional Chinese)
+
+---
+
 ## FAQ
 
 **Which systems are supported?**<br>
@@ -258,7 +282,7 @@ python main.py
 
 | Topic | Document or command |
 | :--- | :--- |
-| Add a site (simple ones need no code) | [User Guide: Adding a Site](docs/GUIDE.md#adding-a-site) |
+| Add a site (simple ones need no code) | [Adding a Site](#adding-a-site) |
 | Architecture | [Developer Guide](docs/DEVELOPMENT-TW.md) (Traditional Chinese) |
 | Have an AI change the code | [AGENTS.md](AGENTS.md) |
 | Add an MCP tool | [Developer Guide: MCP](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) (Traditional Chinese) |

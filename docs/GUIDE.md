@@ -447,8 +447,71 @@ To move to another computer, copy the whole MangaGet folder. If you save manga s
 
 ## Adding a Site
 
-1. Copy [`sites/_example.yaml`](../sites/_example.yaml) to `sites/mysite.yaml`.
-2. Fill in `url_patterns`, `list_container`, `list_item`, and `image_selector`.
-3. Restart the app, or click **Reload** on the **Sites** page.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="add-site-en-dark.svg">
+  <img src="add-site-en.svg" alt="Adding a site: check the site's rules, then read the page source. If image addresses are in the page, a settings file, sites/mysite.yaml, is enough. If they are hidden, add a plugin, plugins/mysite.py. Try it and fix what is wrong. Then use it yourself, or add tests, translations, and documents to include it in MangaGet. The app reads a site in three steps, address, chapters, and images, and hands the rest to the shared download engine">
+</picture>
 
-If the site hides its image URLs, write `plugins/mysite.py` with a `resolve(gw, cfg, chapter_url)` function and set `image_plugin: mysite`. Add `search(gw, cfg, text)` to the same file to make the site searchable. The [Developer Guide (Traditional Chinese)](DEVELOPMENT-TW.md) covers the plugin rules.
+**1. Check whether the site allows it**<br>
+Open `https://site/robots.txt` and see whether the manga, chapter, or search pages are under `Disallow`. Don't add sites that need a login, a payment, or a human check either. If there is a `Crawl-delay`, note the number of seconds for `page_interval`.
+
+**2. Read the page source**<br>
+Press Ctrl+U on a manga page and a chapter page, and search for a chapter name and for image file extensions. MangaGet sees only what is there. What F12 shows may have been added later by the page's own scripts.
+
+**3. Write the settings file**<br>
+Copy [`sites/_example.yaml`](../sites/_example.yaml) to `sites/mysite.yaml`. The file name becomes the site's key.
+
+```yaml
+name: My site
+enabled: true
+url_patterns:
+  - 'example\.com/comic/'
+base_url: 'https://example.com'
+title_selector: 'h1.comic-title'
+list_container: '#chapter-list'
+list_item: 'a.chapter'
+image_selector: 'div.reader img'
+page_interval: 10
+```
+
+| Field | What to enter |
+|-------|---------------|
+| `url_patterns` | Which addresses belong to this site, as regular expressions |
+| `list_container` | The part of the page with the chapter list, so recommended manga aren't picked up |
+| `list_item` | The link to each chapter |
+| `image_selector` | The manga images on a chapter page |
+| `page_interval` | The shortest time between pages, in seconds, if the site sets one. Otherwise delete this line |
+
+**If the image addresses aren't in the source, write a plugin**<br>
+Create `plugins/mysite.py` and add `image_plugin: mysite` to the settings file. Only `resolve` is required:
+
+```python
+import re
+
+from core.parser_engine import ImageList
+
+
+def resolve(gw, cfg, chapter_url):
+    page = gw.get(chapter_url, overrides=cfg.http, referer=chapter_url, description=cfg.name)
+    images = re.findall(r'"(https?://[^"]+\.(?:jpg|png|webp))"', page.text)
+    total = re.search(r"pageCount\D+(\d+)", page.text)
+    return ImageList(images, expected=int(total[1]) if total else None)
+```
+
+`expected` is the page count shown by the site. With it, MangaGet can tell when pages are missing. The patterns above are only an example. Change them to match the site.
+
+| Function | What it does | Without it |
+|----------|--------------|------------|
+| `resolve(gw, cfg, chapter_url)` | Returns the image addresses of a chapter | Required |
+| `list_chapters(gw, cfg, url)` | Returns the chapter list | The settings file is used |
+| `search(gw, cfg, text)` | Searches by name | You can only paste addresses for this site |
+| `about(gw, cfg, url)` | Summary and cover | Common page layouts are tried |
+| `comic_of(gw, cfg, chapter_url)` | Finds the manga from a chapter address, used when adding a folder to the shelf | You match the address yourself |
+
+**4. Try it**<br>
+On the **Sites** page, press **Reload**. Paste a manga URL, check the chapters and their order, then download one chapter and look at the images. When running from source, `python smoke_test.py <URL> --images` is a quicker first check. It only finds the addresses and doesn't download images.
+
+**5. Use it**<br>
+For your own use, that's all. Updating MangaGet leaves both files alone. A new site goes last, and you can move it on the **Sites** page.
+
+An AI can write the settings file for you with `manage_sites`. It is saved only after you allow it. AI can't add plugins. The rules for plugins, and what else is needed to include a site in MangaGet, are in the [developer guide](DEVELOPMENT-TW.md#新增一個站台) (Traditional Chinese).

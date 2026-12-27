@@ -447,8 +447,71 @@ python3 -m venv .venv
 
 ## 新增網站（要懂一點網頁）
 
-1. 把 [`sites/_example.yaml`](../sites/_example.yaml) 複製成 `sites/mysite.yaml`。
-2. 填好 `url_patterns`、`list_container`、`list_item`、`image_selector`。
-3. 重開程式，或到**網站**頁按**重新載入**。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="add-site-tw-dark.svg">
+  <img src="add-site-tw.svg" alt="新增網站的步驟：先確認網站規定，再查看網頁原始碼。圖片網址寫在網頁裡只需設定檔 sites/mysite.yaml，被隱藏時再加上外掛 plugins/mysite.py。接著試跑，有誤則修正；完成後可自己使用，或補上測試、翻譯與說明後加入正式版。讀取時依序為網址路由、章節清單、圖片網址，再交給共用的下載核心">
+</picture>
 
-如果網站把圖片網址藏起來，就寫一支 `plugins/mysite.py`，裡面放 `resolve(gw, cfg, chapter_url)` 函式，再設定 `image_plugin: mysite`。同一支裡面加上 `search(gw, cfg, text)`，這個網站就能用名稱搜尋。外掛要遵守的規則寫在[開發文件](DEVELOPMENT-TW.md)。
+**1. 先看網站准不准**<br>
+打開 `https://網站/robots.txt`，看漫畫頁、章節頁和搜尋頁有沒有被 `Disallow`。要登入、要付費、要通過真人驗證的也不要加。有寫 `Crawl-delay` 的話記下秒數，等一下填進 `page_interval`。
+
+**2. 看網頁原始碼**<br>
+在漫畫頁和章節頁按 Ctrl+U，搜尋章節名稱和圖片的副檔名。程式只看得到這裡有的東西，F12 裡看到的可能是網頁自己後來才加上去的。
+
+**3. 寫設定檔**<br>
+把 [`sites/_example.yaml`](../sites/_example.yaml) 複製成 `sites/mysite.yaml`，檔名就是這個網站的代號。
+
+```yaml
+name: 我的網站
+enabled: true
+url_patterns:
+  - 'example\.com/comic/'
+base_url: 'https://example.com'
+title_selector: 'h1.comic-title'
+list_container: '#chapter-list'
+list_item: 'a.chapter'
+image_selector: 'div.reader img'
+page_interval: 10
+```
+
+| 欄位 | 填什麼 |
+|------|--------|
+| `url_patterns` | 哪些網址算這個網站，寫成正則 |
+| `list_container` | 章節清單在哪一塊，免得抓到旁邊推薦的漫畫 |
+| `list_item` | 每一話的連結 |
+| `image_selector` | 章節頁上的漫畫圖片 |
+| `page_interval` | 網站規定讀網頁至少隔幾秒；沒規定就刪掉這行 |
+
+**圖片網址找不到的話，再寫外掛**<br>
+新增 `plugins/mysite.py`，並在設定檔加上 `image_plugin: mysite`。只有 `resolve` 一定要有：
+
+```python
+import re
+
+from core.parser_engine import ImageList
+
+
+def resolve(gw, cfg, chapter_url):
+    page = gw.get(chapter_url, overrides=cfg.http, referer=chapter_url, description=cfg.name)
+    images = re.findall(r'"(https?://[^"]+\.(?:jpg|png|webp))"', page.text)
+    total = re.search(r"pageCount\D+(\d+)", page.text)
+    return ImageList(images, expected=int(total[1]) if total else None)
+```
+
+`expected` 是網站自己標的頁數，填了才看得出有沒有少抓。上面的規則只是示範，要照網站的寫法改。
+
+| 函式 | 做什麼 | 沒寫的話 |
+|------|--------|----------|
+| `resolve(gw, cfg, chapter_url)` | 回傳一話的圖片網址 | 一定要有 |
+| `list_chapters(gw, cfg, url)` | 回傳章節清單 | 照設定檔讀 |
+| `search(gw, cfg, text)` | 用名稱搜尋 | 這個網站只能貼網址 |
+| `about(gw, cfg, url)` | 說明和封面 | 自動猜常見的寫法 |
+| `comic_of(gw, cfg, chapter_url)` | 從一話的網址找回漫畫；從硬碟加入書架時會用到 | 要自己配對網址 |
+
+**4. 試跑**<br>
+到**網站**頁按**重新載入**，貼上漫畫網址，看話數、順序對不對，再下載一話看圖。用原始碼跑的話，先用 `python smoke_test.py <網址> --images` 比較快；它只查網址，不下載圖片。
+
+**5. 用起來**<br>
+自己用的話這樣就好，更新 MangaGet 不會動到這兩個檔案。新網站會排在最後面，可以在**網站**頁調整順序。
+
+設定檔也可以請 AI 幫忙寫：用 `manage_sites` 新增，按下允許之後才會存。AI 不能新增外掛。外掛要遵守的規則、加入正式版還要補什麼，都寫在[開發文件](DEVELOPMENT-TW.md#新增一個站台)。

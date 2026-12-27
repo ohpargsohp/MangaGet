@@ -97,13 +97,21 @@ python smoke_test.py <URL> --images       # 連圖片解析一起測
 
 Exit code 0=通過 1=失敗，可串進批次腳本。
 
-## 新增一個站台（無反爬的簡單站）
+## 新增一個站台
 
-1. 複製 `sites/_example.yaml` 為 `sites/mysite.yaml`
-2. 填 `url_patterns`、`list_container`、`list_item`、`image_selector`
-3. `enabled: true`，存檔，重啟或按 GUI「重新載入」
+步驟圖、設定檔和外掛的範例在[使用說明](GUIDE-TW.md#新增網站要懂一點網頁)。自己用到那裡就好；要放進正式版，還要改這些：
 
-需要破解反爬（第 3 層）的站台，另在 `plugins/` 寫一個 `resolve(gw, cfg, chapter_url)` 函式，並在 yaml 設 `image_plugin: mysite`。
+| 改哪裡 | 做什麼 |
+|--------|--------|
+| `sites/<代號>.yaml`、`plugins/<代號>.py` | 設定檔和外掛。沒有規定間隔的網站，`speed` 先寫慢一點 |
+| `core/site_registry.py` 的 `DEFAULT_ORDER` | 預設排第幾個。使用者自己排過順序的話，新網站會接在後面 |
+| `core/planner.py` 的 `TYPICAL` | 還沒有實際速度時，先用幾秒一張來估 |
+| `core/lang_en.py`、`core/lang_cn.py` | 外掛裡每一句 `tr()` 的英文和簡體 |
+| `tests/test_sites.py` | 用存下來的網頁片段測章節、圖片、搜尋，還有網站改版時不會亂猜。測試不連真的網站 |
+| `tests/test_sources.py` | 裡面寫死了預設順序，要一起改 |
+| 三份 README、三份 GUIDE、這份文件 | 支援的網站，還有「七個網站」這類數字 |
+
+`MangaGet.spec` 會自己掃描 `plugins/`，打包不用改。全部改完跑 `python -m tests`，再用 `smoke_test.py` 和實際下載一話確認。
 
 ## ⚠️ 外部熱插 plugin 的開發鐵律
 
@@ -493,7 +501,7 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 | `tools/icon.py` | 把標誌存成執行檔用的 `assets/icon.ico` |
 | `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
 | `tools/screenshots.py` | 重拍 `docs/*.png`，三種語言各一套，用的漫畫、封面、代理都是假的。畫面改了就重跑，要先 `pip install pillow` |
-| `tools/diagram.py` | 產生 README 的架構圖（`docs/agent-*.svg`，三種語言、深淺兩色）。改圖要改這裡，不要直接改 SVG |
+| `tools/diagram.py` | 產生 README 的架構圖和新增網站的步驟圖（`docs/agent-*.svg`、`docs/add-site-*.svg`，三種語言、深淺兩色）。改圖要改這裡，不要直接改 SVG |
 | `tools/guard_check.py` | 一次拿掉一道 AI 的防護，看測試抓不抓得到；編號跟 `docs/AI-SECURITY-TW.md` 一樣 |
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
 | `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release |

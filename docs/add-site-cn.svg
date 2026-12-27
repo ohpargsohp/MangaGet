@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 830" width="960" height="830" role="img" aria-label="添加网站的步骤：先确认网站规定，再查看网页源代码。图片网址写在网页里只需配置文件 sites/mysite.yaml，被隐藏时再加上插件 plugins/mysite.py。接着试运行，有误则修正；完成后可自己使用，或补上测试、翻译与说明后加入正式版。读取时依次为网址路由、章节列表、图片网址，再交给共用的下载核心" font-family="'Segoe UI','Microsoft YaHei UI','PingFang SC','Noto Sans CJK SC','Noto Sans SC',Helvetica,Arial,sans-serif">
+<title>添加网站的步骤：先确认网站规定，再查看网页源代码。图片网址写在网页里只需配置文件 sites/mysite.yaml，被隐藏时再加上插件 plugins/mysite.py。接着试运行，有误则修正；完成后可自己使用，或补上测试、翻译与说明后加入正式版。读取时依次为网址路由、章节列表、图片网址，再交给共用的下载核心</title><defs><marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#1b7047" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="829" rx="14" fill="#f4f6f9" stroke="#d5dbe4"/>
+<rect x="18" y="18" width="452" height="116" rx="12" fill="#ffffff" stroke="#d5dbe4"/>
+<circle cx="46" cy="42" r="12" fill="#1170b4"/>
+<text x="46" y="46.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="66" y="48" font-size="16.5" fill="#14181f" font-weight="700" text-anchor="start">确认网站规定</text>
+<text x="34" y="73" font-size="12.5" fill="#b3261e" font-weight="700" text-anchor="start">任一项不符，就不加入</text>
+<rect x="490" y="18" width="452" height="116" rx="12" fill="#ffffff" stroke="#d5dbe4"/>
+<circle cx="518" cy="42" r="12" fill="#1170b4"/>
+<text x="518" y="46.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="538" y="48" font-size="16.5" fill="#14181f" font-weight="700" text-anchor="start">查看网页源代码</text>
+<text x="506" y="73" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">按 Ctrl+U；程序不会执行网页的 JavaScript</text>
+<rect x="34" y="88" width="136" height="30" rx="8" fill="#dcf1e6"/>
+<text x="102.0" y="107.5" font-size="11.5" fill="#1b7047" font-weight="700" text-anchor="middle">robots.txt 允许读取</text>
+<rect x="176" y="88" width="136" height="30" rx="8" fill="#dcf1e6"/>
+<text x="244.0" y="107.5" font-size="11.5" fill="#1b7047" font-weight="700" text-anchor="middle">无需登录或付费</text>
+<rect x="318" y="88" width="136" height="30" rx="8" fill="#dcf1e6"/>
+<text x="386.0" y="107.5" font-size="11.5" fill="#1b7047" font-weight="700" text-anchor="middle">没有真人验证</text>
+<rect x="506" y="88" width="207" height="30" rx="8" fill="#e1eff9"/>
+<text x="609.5" y="107.5" font-size="12.5" fill="#14181f" font-weight="700" text-anchor="middle">章节列表在哪里</text>
+<rect x="719" y="88" width="207" height="30" rx="8" fill="#e1eff9"/>
+<text x="822.5" y="107.5" font-size="12.5" fill="#14181f" font-weight="700" text-anchor="middle">图片网址在哪里</text>
+<path d="M472 76H486" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<path d="M716 138V190" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<path d="M716 158H244V190" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<text x="256" y="180" font-size="12.5" fill="#1b7047" font-weight="700" text-anchor="start">图片网址写在网页里</text>
+<text x="728" y="180" font-size="12.5" fill="#1170b4" font-weight="700" text-anchor="start">图片网址被隐藏或加密</text>
+<rect x="18" y="196" width="452" height="188" rx="12" fill="#ffffff" stroke="#1b7047"/>
+<circle cx="46" cy="220" r="12" fill="#1b7047"/>
+<text x="46" y="224.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="66" y="226" font-size="16.5" fill="#14181f" font-weight="700" text-anchor="start">只写配置文件</text>
+<text x="454" y="226" font-size="12.5" fill="#1b7047" font-weight="700" text-anchor="end" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">sites/mysite.yaml</text>
+<rect x="34" y="244" width="420" height="28" rx="7" fill="#dcf1e6"/>
+<text x="46" y="262.5" font-size="12.5" fill="#1b7047" font-weight="700" text-anchor="start" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">url_patterns</text>
+<text x="178" y="262.5" font-size="12.5" fill="#14181f" font-weight="400" text-anchor="start">哪些网址属于这个网站</text>
+<rect x="34" y="277" width="420" height="28" rx="7" fill="#dcf1e6"/>
+<text x="46" y="295.5" font-size="12.5" fill="#1b7047" font-weight="700" text-anchor="start" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">list_container</text>
+<text x="178" y="295.5" font-size="12.5" fill="#14181f" font-weight="400" text-anchor="start">章节列表的范围</text>
+<rect x="34" y="310" width="420" height="28" rx="7" fill="#dcf1e6"/>
+<text x="46" y="328.5" font-size="12.5" fill="#1b7047" font-weight="700" text-anchor="start" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">list_item</text>
+<text x="178" y="328.5" font-size="12.5" fill="#14181f" font-weight="400" text-anchor="start">每一话的链接</text>
+<rect x="34" y="343" width="420" height="28" rx="7" fill="#dcf1e6"/>
+<text x="46" y="361.5" font-size="12.5" fill="#1b7047" font-weight="700" text-anchor="start" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">image_selector</text>
+<text x="178" y="361.5" font-size="12.5" fill="#14181f" font-weight="400" text-anchor="start">漫画图片</text>
+<rect x="490" y="196" width="452" height="188" rx="12" fill="#ffffff" stroke="#1170b4"/>
+<circle cx="518" cy="220" r="12" fill="#1170b4"/>
+<text x="518" y="224.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="538" y="226" font-size="16.5" fill="#14181f" font-weight="700" text-anchor="start">配置文件加插件</text>
+<text x="926" y="226" font-size="12.5" fill="#1170b4" font-weight="700" text-anchor="end" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">plugins/mysite.py</text>
+<rect x="506" y="244" width="420" height="28" rx="7" fill="#e1eff9"/>
+<text x="518" y="262.5" font-size="12.5" fill="#1170b4" font-weight="700" text-anchor="start" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">resolve</text>
+<text x="650" y="262.5" font-size="12.5" fill="#14181f" font-weight="400" text-anchor="start">一话的图片网址（必需）</text>
+<rect x="506" y="277" width="420" height="28" rx="7" fill="#e1eff9"/>
+<text x="518" y="295.5" font-size="12.5" fill="#1170b4" font-weight="700" text-anchor="start" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">list_chapters</text>
+<text x="650" y="295.5" font-size="12.5" fill="#14181f" font-weight="400" text-anchor="start">章节列表</text>
+<rect x="506" y="310" width="420" height="28" rx="7" fill="#e1eff9"/>
+<text x="518" y="328.5" font-size="12.5" fill="#1170b4" font-weight="700" text-anchor="start" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">search</text>
+<text x="650" y="328.5" font-size="12.5" fill="#14181f" font-weight="400" text-anchor="start">按名称搜索</text>
+<rect x="506" y="343" width="420" height="28" rx="7" fill="#e1eff9"/>
+<text x="518" y="361.5" font-size="12.5" fill="#1170b4" font-weight="700" text-anchor="start" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">about</text>
+<text x="650" y="361.5" font-size="12.5" fill="#14181f" font-weight="400" text-anchor="start">简介与封面</text>
+<path d="M244 390V420" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<path d="M716 390V420" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<path d="M742 420V390" fill="none" stroke="#1b7047" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#g)"/>
+<text x="752" y="410" font-size="12" fill="#1b7047" font-weight="700" text-anchor="start">有误则修正</text>
+<rect x="18" y="426" width="924" height="100" rx="12" fill="#ffffff" stroke="#d5dbe4"/>
+<circle cx="46" cy="450" r="12" fill="#1170b4"/>
+<text x="46" y="454.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<text x="66" y="456" font-size="16.5" fill="#14181f" font-weight="700" text-anchor="start">试运行</text>
+<text x="926" y="455" font-size="12.5" fill="#566070" font-weight="400" text-anchor="end">确认话数齐全、顺序正确、图片能下载</text>
+<rect x="34" y="474" width="440" height="30" rx="8" fill="#eef1f5"/>
+<text x="254.0" y="493.5" font-size="12.5" fill="#14181f" font-weight="700" text-anchor="middle">网站页点「重新加载」，再粘贴漫画网址</text>
+<rect x="486" y="474" width="440" height="30" rx="8" fill="#eef1f5"/>
+<text x="706.0" y="493.5" font-size="12.5" fill="#14181f" font-weight="700" text-anchor="middle" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">python smoke_test.py &lt;网址&gt; --images</text>
+<path d="M168 532V562" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<path d="M638 532V562" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<rect x="18" y="568" width="300" height="104" rx="12" fill="#ffffff" stroke="#1b7047"/>
+<circle cx="46" cy="592" r="12" fill="#1b7047"/>
+<text x="46" y="596.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<text x="66" y="598" font-size="16.5" fill="#14181f" font-weight="700" text-anchor="start">自己使用</text>
+<text x="34" y="628" font-size="13" fill="#14181f" font-weight="400" text-anchor="start">放在 MangaGet 文件夹即可</text>
+<text x="34" y="650" font-size="12.5" fill="#566070" font-weight="400" text-anchor="start">无需重新打包</text>
+<rect x="334" y="568" width="608" height="104" rx="12" fill="#ffffff" stroke="#1170b4"/>
+<circle cx="362" cy="592" r="12" fill="#1170b4"/>
+<text x="362" y="596.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<text x="382" y="598" font-size="16.5" fill="#14181f" font-weight="700" text-anchor="start">加入正式版</text>
+<text x="926" y="597" font-size="12.5" fill="#566070" font-weight="400" text-anchor="end">再补上这些</text>
+<rect x="350" y="612" width="141" height="46" rx="8" fill="#e1eff9"/>
+<text x="420.5" y="631" font-size="12.5" fill="#14181f" font-weight="700" text-anchor="middle">默认顺序</text>
+<text x="420.5" y="648" font-size="11" fill="#566070" font-weight="400" text-anchor="middle" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">site_registry.py</text>
+<rect x="495" y="612" width="141" height="46" rx="8" fill="#e1eff9"/>
+<text x="565.5" y="631" font-size="12.5" fill="#14181f" font-weight="700" text-anchor="middle">测试</text>
+<text x="565.5" y="648" font-size="11" fill="#566070" font-weight="400" text-anchor="middle" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">test_sites.py</text>
+<rect x="640" y="612" width="141" height="46" rx="8" fill="#e1eff9"/>
+<text x="710.5" y="631" font-size="12.5" fill="#14181f" font-weight="700" text-anchor="middle">翻译</text>
+<text x="710.5" y="648" font-size="11" fill="#566070" font-weight="400" text-anchor="middle" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">lang_en／lang_cn</text>
+<rect x="785" y="612" width="141" height="46" rx="8" fill="#e1eff9"/>
+<text x="855.5" y="631" font-size="12.5" fill="#14181f" font-weight="700" text-anchor="middle">三语说明</text>
+<text x="855.5" y="648" font-size="11" fill="#566070" font-weight="400" text-anchor="middle" font-family="Consolas,Menlo,'DejaVu Sans Mono',monospace">README、GUIDE</text>
+<rect x="18" y="690" width="924" height="122" rx="12" fill="#ffffff" stroke="#d5dbe4"/>
+<text x="34" y="719" font-size="16.5" fill="#14181f" font-weight="700" text-anchor="start">程序如何读取</text>
+<text x="926" y="718" font-size="12.5" fill="#566070" font-weight="400" text-anchor="end">新网站只需提供前三步</text>
+<rect x="34" y="734" width="200" height="62" rx="10" fill="#e1eff9"/>
+<text x="134.0" y="760" font-size="14" fill="#1170b4" font-weight="700" text-anchor="middle">网址路由</text>
+<text x="134.0" y="781" font-size="11.5" fill="#14181f" font-weight="400" text-anchor="middle">判断属于哪个网站</text>
+<rect x="252" y="734" width="200" height="62" rx="10" fill="#e1eff9"/>
+<text x="352.0" y="760" font-size="14" fill="#1170b4" font-weight="700" text-anchor="middle">章节列表</text>
+<text x="352.0" y="781" font-size="11.5" fill="#14181f" font-weight="400" text-anchor="middle">配置文件或 list_chapters</text>
+<path d="M236 765H247" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<rect x="470" y="734" width="200" height="62" rx="10" fill="#e1eff9"/>
+<text x="570.0" y="760" font-size="14" fill="#1170b4" font-weight="700" text-anchor="middle">图片网址</text>
+<text x="570.0" y="781" font-size="11.5" fill="#14181f" font-weight="400" text-anchor="middle">配置文件或 resolve</text>
+<path d="M454 765H465" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<rect x="688" y="734" width="238" height="62" rx="10" fill="#dcf1e6"/>
+<text x="807.0" y="760" font-size="14" fill="#1b7047" font-weight="700" text-anchor="middle">共用下载核心</text>
+<text x="807.0" y="781" font-size="11.5" fill="#14181f" font-weight="400" text-anchor="middle">速度上限・代理・核对・CBZ</text>
+<path d="M672 765H683" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+</svg>

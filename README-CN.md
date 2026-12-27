@@ -209,6 +209,30 @@ mangaget-cli download-new --wait
 
 ---
 
+## 添加网站
+
+结构简单的网站只需一个配置文件；图片网址被隐藏的网站，再加一个 Python 插件。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/add-site-cn-dark.svg">
+  <img src="docs/add-site-cn.svg" alt="添加网站的步骤：先确认网站规定，再查看网页源代码。图片网址写在网页里只需配置文件 sites/mysite.yaml，被隐藏时再加上插件 plugins/mysite.py。接着试运行，有误则修正；完成后可自己使用，或补上测试、翻译与说明后加入正式版。读取时依次为网址路由、章节列表、图片网址，再交给共用的下载核心">
+</picture>
+
+| 步骤 | 内容 |
+| :--- | :--- |
+| **1. 确认网站规定** | `robots.txt` 须允许读取漫画页、章节页与搜索页，且无需登录、付费或通过真人验证。任一项不符就不加入 |
+| **2. 查看网页源代码** | 在漫画页与章节页按 Ctrl+U，找出章节列表与图片网址的位置。程序不会执行网页的 JavaScript，因此以源代码为准 |
+| **3. 编写配置文件** | 将 [`sites/_example.yaml`](sites/_example.yaml) 复制为 `sites/mysite.yaml`，填入网址规则、章节列表与图片的位置 |
+| **3. 视需要编写插件** | 源代码中找不到图片网址时，创建 `plugins/mysite.py`，并在配置文件加上 `image_plugin: mysite`。按名称搜索也需要插件 |
+| **4. 试运行** | 在**网站**页点**重新加载**，粘贴漫画网址，确认话数、顺序与图片。从源代码运行时，可用 `python smoke_test.py <网址> --images` 检查章节列表与图片网址 |
+| **5. 使用或加入正式版** | 自己使用无需重新打包，更新时也会保留。加入正式版须再补上默认顺序、测试、翻译与三种语言的说明 |
+
+速度上限、代理、页数核对、断点续传与 CBZ 由共用的下载核心处理，新网站无需另外编写。
+
+[配置文件与插件示例](docs/GUIDE-CN.md#添加网站要懂一点网页)・[加入正式版还需修改的文件](docs/DEVELOPMENT-TW.md#新增一個站台)（繁体中文）
+
+---
+
 ## 常见问题
 
 **支持哪些系统？**<br>
@@ -256,7 +280,7 @@ python main.py
 
 | 项目 | 文档或命令 |
 | :--- | :--- |
-| 添加网站（结构简单的无需写代码） | [使用说明：添加网站](docs/GUIDE-CN.md#添加网站要懂一点网页) |
+| 添加网站（结构简单的无需写代码） | [添加网站](#添加网站) |
 | 内部架构 | [开发文档](docs/DEVELOPMENT-TW.md)（繁体中文） |
 | 由 AI 修改代码 | [AGENTS.md](AGENTS.md) |
 | 添加 MCP 工具 | [开发文档：让 AI 使用](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) |

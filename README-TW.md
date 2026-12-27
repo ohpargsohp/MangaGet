@@ -209,6 +209,30 @@ mangaget-cli download-new --wait
 
 ---
 
+## 新增網站
+
+結構單純的網站只需一個設定檔；圖片網址被隱藏的網站，再加一支 Python 外掛。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/add-site-tw-dark.svg">
+  <img src="docs/add-site-tw.svg" alt="新增網站的步驟：先確認網站規定，再查看網頁原始碼。圖片網址寫在網頁裡只需設定檔 sites/mysite.yaml，被隱藏時再加上外掛 plugins/mysite.py。接著試跑，有誤則修正；完成後可自己使用，或補上測試、翻譯與說明後加入正式版。讀取時依序為網址路由、章節清單、圖片網址，再交給共用的下載核心">
+</picture>
+
+| 步驟 | 內容 |
+| :--- | :--- |
+| **1. 確認網站規定** | `robots.txt` 須允許讀取漫畫頁、章節頁與搜尋頁，且不需登入、付費或通過真人驗證。任一項不符就不加入 |
+| **2. 查看網頁原始碼** | 在漫畫頁與章節頁按 Ctrl+U，找出章節清單與圖片網址的位置。程式不會執行網頁的 JavaScript，因此以原始碼為準 |
+| **3. 撰寫設定檔** | 將 [`sites/_example.yaml`](sites/_example.yaml) 複製為 `sites/mysite.yaml`，填入網址規則、章節清單與圖片的位置 |
+| **3. 視需要撰寫外掛** | 原始碼中找不到圖片網址時，建立 `plugins/mysite.py`，並在設定檔加上 `image_plugin: mysite`。以名稱搜尋也需要外掛 |
+| **4. 試跑** | 於**網站**頁按**重新載入**，貼上漫畫網址，確認話數、順序與圖片。由原始碼執行時，可用 `python smoke_test.py <網址> --images` 檢查章節清單與圖片網址 |
+| **5. 使用或加入正式版** | 自己使用不需重新打包，更新時也會保留。加入正式版須再補上預設順序、測試、翻譯與三種語言的說明 |
+
+速度上限、代理、頁數核對、續傳與 CBZ 由共用的下載核心處理，新網站不需另外撰寫。
+
+[設定檔與外掛範例](docs/GUIDE-TW.md#新增網站要懂一點網頁)・[加入正式版的檢查清單](docs/DEVELOPMENT-TW.md#新增一個站台)
+
+---
+
 ## 常見問題
 
 **支援哪些系統？**<br>
@@ -256,7 +280,7 @@ python main.py
 
 | 項目 | 文件或指令 |
 | :--- | :--- |
-| 新增網站（結構單純者不需寫程式） | [使用說明：新增網站](docs/GUIDE-TW.md#新增網站要懂一點網頁) |
+| 新增網站（結構單純者不需寫程式） | [新增網站](#新增網站) |
 | 內部架構 | [開發文件](docs/DEVELOPMENT-TW.md) |
 | 由 AI 修改程式 | [AGENTS.md](AGENTS.md) |
 | 新增 MCP 工具 | [開發文件：讓 AI 使用](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) |

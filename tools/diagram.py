@@ -1,9 +1,11 @@
 """
-tools/diagram.py — 產生 README 的架構圖：docs/agent-*.svg，三種語言、深淺兩色
+tools/diagram.py — 產生 README 的兩張圖，三種語言、深淺兩色：
+    docs/agent-*.svg       整體架構（WORDS、draw）
+    docs/add-site-*.svg    怎麼新增網站（SITE_WORDS、draw_site）
 
     python tools/diagram.py
 
-六張圖從這裡產生，不要直接改 SVG，不然下次會被蓋掉。架構改了就改 WORDS 和 draw()，再跑一次。
+圖都從這裡產生，不要直接改 SVG，不然下次會被蓋掉。改了文字或畫法，再跑一次。
 """
 
 from __future__ import annotations
@@ -73,6 +75,58 @@ WORDS = {
         "ways": ("Uses its first choice", "Switches to the next", "Set for one site"), "down": "Down",
         "rule": "If every proxy is down, downloads wait. They never switch to a direct connection",
         "log": "AI audit log", "log2": "On the AI page and in mangaget.log", "logs": ("Who did what, and to which manga", "How it was approved", "Why it failed or was refused"),
+    },
+}
+
+SITE_WORDS = {
+    "tw": {
+        "about": "新增網站的步驟：先確認網站規定，再查看網頁原始碼。圖片網址寫在網頁裡只需設定檔 sites/mysite.yaml，被隱藏時再加上外掛 plugins/mysite.py。"
+                 "接著試跑，有誤則修正；完成後可自己使用，或補上測試、翻譯與說明後加入正式版。讀取時依序為網址路由、章節清單、圖片網址，再交給共用的下載核心",
+        "rules": ("確認網站規定", "任一項不符，就不加入"), "rule": ("robots.txt 允許讀取", "不需登入或付費", "沒有真人驗證"),
+        "look": ("查看網頁原始碼", "按 Ctrl+U；程式不會執行網頁的 JavaScript"), "find": ("章節清單在哪裡", "圖片網址在哪裡"),
+        "open": "圖片網址寫在網頁裡", "hidden": "圖片網址被隱藏或加密",
+        "yaml": "只寫設定檔", "plugin": "設定檔加外掛",
+        "keys": (("url_patterns", "哪些網址屬於這個網站"), ("list_container", "章節清單的範圍"), ("list_item", "每一話的連結"), ("image_selector", "漫畫圖片")),
+        "calls": (("resolve", "一話的圖片網址（必要）"), ("list_chapters", "章節清單"), ("search", "以名稱搜尋"), ("about", "說明與封面")),
+        "try": ("試跑", "確認話數齊全、順序正確、圖片能下載"), "window": "網站頁按「重新載入」，再貼上漫畫網址", "url": "網址", "fix": "有誤則修正",
+        "own": ("自己使用", "放在 MangaGet 資料夾即可", "不需重新打包"),
+        "ship": ("加入正式版", "再補上這些"), "parts": (("預設順序", "site_registry.py"), ("測試", "test_sites.py"), ("翻譯", "lang_en／lang_cn"), ("三語說明", "README、GUIDE")),
+        "run": ("程式如何讀取", "新網站只需提供前三步"),
+        "steps": (("網址路由", "判斷屬於哪個網站"), ("章節清單", "設定檔或 list_chapters"), ("圖片網址", "設定檔或 resolve")),
+        "core": ("共用下載核心", "速度上限・代理・核對・CBZ"),
+    },
+    "cn": {
+        "about": "添加网站的步骤：先确认网站规定，再查看网页源代码。图片网址写在网页里只需配置文件 sites/mysite.yaml，被隐藏时再加上插件 plugins/mysite.py。"
+                 "接着试运行，有误则修正；完成后可自己使用，或补上测试、翻译与说明后加入正式版。读取时依次为网址路由、章节列表、图片网址，再交给共用的下载核心",
+        "rules": ("确认网站规定", "任一项不符，就不加入"), "rule": ("robots.txt 允许读取", "无需登录或付费", "没有真人验证"),
+        "look": ("查看网页源代码", "按 Ctrl+U；程序不会执行网页的 JavaScript"), "find": ("章节列表在哪里", "图片网址在哪里"),
+        "open": "图片网址写在网页里", "hidden": "图片网址被隐藏或加密",
+        "yaml": "只写配置文件", "plugin": "配置文件加插件",
+        "keys": (("url_patterns", "哪些网址属于这个网站"), ("list_container", "章节列表的范围"), ("list_item", "每一话的链接"), ("image_selector", "漫画图片")),
+        "calls": (("resolve", "一话的图片网址（必需）"), ("list_chapters", "章节列表"), ("search", "按名称搜索"), ("about", "简介与封面")),
+        "try": ("试运行", "确认话数齐全、顺序正确、图片能下载"), "window": "网站页点「重新加载」，再粘贴漫画网址", "url": "网址", "fix": "有误则修正",
+        "own": ("自己使用", "放在 MangaGet 文件夹即可", "无需重新打包"),
+        "ship": ("加入正式版", "再补上这些"), "parts": (("默认顺序", "site_registry.py"), ("测试", "test_sites.py"), ("翻译", "lang_en／lang_cn"), ("三语说明", "README、GUIDE")),
+        "run": ("程序如何读取", "新网站只需提供前三步"),
+        "steps": (("网址路由", "判断属于哪个网站"), ("章节列表", "配置文件或 list_chapters"), ("图片网址", "配置文件或 resolve")),
+        "core": ("共用下载核心", "速度上限・代理・核对・CBZ"),
+    },
+    "en": {
+        "about": "Adding a site: check the site's rules, then read the page source. If image addresses are in the page, a settings file, sites/mysite.yaml, is enough. "
+                 "If they are hidden, add a plugin, plugins/mysite.py. Try it and fix what is wrong. Then use it yourself, or add tests, translations, and documents "
+                 "to include it in MangaGet. The app reads a site in three steps, address, chapters, and images, and hands the rest to the shared download engine",
+        "rules": ("Check the site's rules", "If any of these fails, stop here"), "rule": ("robots.txt allows it", "No login or payment", "No human check"),
+        "look": ("Read the page source", "Press Ctrl+U. Page scripts are not run"), "find": ("Where chapters are listed", "Where image addresses are"),
+        "open": "Image addresses are in the page", "hidden": "Image addresses are hidden",
+        "yaml": "Settings file only", "plugin": "Settings and a plugin",
+        "keys": (("url_patterns", "Addresses that belong to the site"), ("list_container", "The part that lists chapters"), ("list_item", "The link to each chapter"), ("image_selector", "The manga images")),
+        "calls": (("resolve", "Images of a chapter (required)"), ("list_chapters", "The chapter list"), ("search", "Search by name"), ("about", "Summary and cover")),
+        "try": ("Try it", "All chapters listed, in the right order, and images download"), "window": "Sites page > Reload, then paste a manga URL", "url": "URL", "fix": "Fix and retry",
+        "own": ("Use it yourself", "Keep it in the MangaGet folder", "No need to rebuild the app"),
+        "ship": ("Include it in MangaGet", "Add these as well"), "parts": (("Default order", "site_registry.py"), ("Tests", "test_sites.py"), ("Translations", "lang_en, lang_cn"), ("Documents", "README, GUIDE")),
+        "run": ("How a site is read", "A new site supplies only the first three steps"),
+        "steps": (("Address", "Finds the matching site"), ("Chapters", "Settings or list_chapters"), ("Images", "Settings or resolve")),
+        "core": ("Shared download engine", "Speed limits, proxies, checks, CBZ"),
     },
 }
 
@@ -213,11 +267,88 @@ def draw(lang: str, dark: bool) -> None:
     p.save(f"agent-{lang}{'-dark' if dark else ''}.svg", 802, t["about"])
 
 
+def draw_site(lang: str, dark: bool) -> None:
+    t, p = SITE_WORDS[lang], Picture(lang, dark)
+    p.box(0.5, 0.5, 959, 829, "back", "edge", 14)
+
+    def head(x, y, number, words, green=False) -> None:
+        p.out.append(f'<circle cx="{x + 12}" cy="{y - 6}" r="12" fill="{p.color("green" if green else "blue")}"/>')
+        p.text(x + 12, y - 1.5, number, 13, "on", True, "middle")
+        p.text(x + 32, y, words, 16.5, bold=True)
+
+    # 1 規定、2 原始碼
+    for x, number, key in ((18, "1", "rules"), (490, "2", "look")):
+        p.box(x, 18, 452, 116, "card", "edge", 12)
+        head(x + 16, 48, number, t[key][0])
+        p.text(x + 16, 73, t[key][1], 12.5, "red" if key == "rules" else "soft", key == "rules")
+    for i, words in enumerate(t["rule"]):
+        p.chip(34 + i * 142, 88, 136, words, "mint", "green", size=11.5)
+    for i, words in enumerate(t["find"]):
+        p.chip(506 + i * 213, 88, 207, words, "sky")
+    p.arrow("M472 76H486")
+
+    # 3 兩種做法
+    p.arrow("M716 138V190")
+    p.arrow("M716 158H244V190")
+    p.text(256, 180, t["open"], 12.5, "green", True)
+    p.text(728, 180, t["hidden"], 12.5, "blue", True)
+    for x, key, file, rows, fill, color in ((18, "yaml", "sites/mysite.yaml", "keys", "mint", "green"), (490, "plugin", "plugins/mysite.py", "calls", "sky", "blue")):
+        p.box(x, 196, 452, 188, "card", color, 12)
+        head(x + 16, 226, "3", t[key], color == "green")
+        p.text(x + 436, 226, file, 12.5, color, True, "end", True)
+        for i, (name, what) in enumerate(t[rows]):
+            y = 244 + i * 33
+            p.box(x + 16, y, 420, 28, fill, r=7)
+            p.text(x + 28, y + 18.5, name, 12.5, color, True, mono=True)
+            p.text(x + 160, y + 18.5, what, 12.5)
+
+    # 4 試跑
+    p.arrow("M244 390V420")
+    p.arrow("M716 390V420")
+    p.arrow("M742 420V390", True)
+    p.text(752, 410, t["fix"], 12, "green", True)
+    p.box(18, 426, 924, 100, "card", "edge", 12)
+    head(34, 456, "4", t["try"][0])
+    p.text(926, 455, t["try"][1], 12.5, "soft", at="end")
+    p.chip(34, 474, 440, t["window"], "plain")
+    p.chip(486, 474, 440, f"python smoke_test.py <{t['url']}> --images", "plain", mono=True)
+
+    # 5 自己用，或加入正式版
+    p.arrow("M168 532V562")
+    p.arrow("M638 532V562")
+    p.box(18, 568, 300, 104, "card", "green", 12)
+    head(34, 598, "5", t["own"][0], True)
+    p.text(34, 628, t["own"][1], 13)
+    p.text(34, 650, t["own"][2], 12.5, "soft")
+    p.box(334, 568, 608, 104, "card", "blue", 12)
+    head(350, 598, "5", t["ship"][0])
+    p.text(926, 597, t["ship"][1], 12.5, "soft", at="end")
+    for i, (name, file) in enumerate(t["parts"]):
+        x = 350 + i * 145
+        p.box(x, 612, 141, 46, "sky", r=8)
+        p.text(x + 70.5, 631, name, 12.5, bold=True, at="middle")
+        p.text(x + 70.5, 648, file, 11, "soft", at="middle", mono=True)
+
+    # 程式怎麼讀
+    p.box(18, 690, 924, 122, "card", "edge", 12)
+    p.text(34, 719, t["run"][0], 16.5, bold=True)
+    p.text(926, 718, t["run"][1], 12.5, "soft", at="end")
+    for i, (name, what) in enumerate((*t["steps"], t["core"])):
+        x, w, last = 34 + i * 218, (238 if i == 3 else 200), i == 3
+        p.box(x, 734, w, 62, "mint" if last else "sky")
+        p.text(x + w / 2, 760, name, 14, "green" if last else "blue", True, "middle")
+        p.text(x + w / 2, 781, what, 11.5, at="middle")
+        if i:
+            p.arrow(f"M{x - 16} 765H{x - 5}")
+    p.save(f"add-site-{lang}{'-dark' if dark else ''}.svg", 830, t["about"])
+
+
 def main() -> int:
     for lang in WORDS:
         for dark in (False, True):
             draw(lang, dark)
-    print(f"{len(WORDS) * 2} pictures in {DOCS}")
+            draw_site(lang, dark)
+    print(f"{len(WORDS) * 4} pictures in {DOCS}")
     return 0
 
 

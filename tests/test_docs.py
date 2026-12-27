@@ -81,8 +81,8 @@ class AiDocsTest(unittest.TestCase):
                     self.assertIn(at, anchors(to.read_text(encoding="utf-8")), f"{name}：{path}#{at}")
         shown = set(SIMPLIFIED.values())
         for name in ("README-CN.md", "docs/GUIDE-CN.md"):
-            for line in texts[name].splitlines():
-                if not any(w in line for w in ("繁體", "鬼滅", "#讓-ai")):      # 語言按鈕、舉例、連到繁體文件的
+            for line in re.sub(r"(DEVELOPMENT-TW\.md)#[^)]+", r"\1", texts[name]).splitlines():       # 連到繁體文件的標題不算
+                if not any(w in line for w in ("繁體", "鬼滅")):      # 語言按鈕、舉例
                     self.assertEqual(simplified(line), line, name)
                 self.assertEqual([w for w in TAIWAN if w in line.replace("文档", "")], [], f"{name}：{line}")
             for label in re.findall(r"(?:点|到)\*\*([^*]+)\*\*", texts[name]):
@@ -128,11 +128,12 @@ class AiDocsTest(unittest.TestCase):
             for lang in diagram.WORDS:
                 for dark in (False, True):
                     diagram.draw(lang, dark)
+                    diagram.draw_site(lang, dark)
             made = {p.name: p.read_bytes() for p in Path(tmp).iterdir()}
-        self.assertEqual(len(made), 6)
+        self.assertEqual(len(made), 12)
         for name, data in made.items():
             self.assertEqual((ROOT / "docs" / name).read_text("utf-8"), data.decode("utf-8"), f"{name}：再跑一次 python tools/diagram.py")
-        for words in diagram.WORDS["cn"].values():
+        for words in (*diagram.WORDS["cn"].values(), *diagram.SITE_WORDS["cn"].values()):
             self.assertEqual(simplified(str(words)), str(words))
 
     def test_readme_points_to_it(self):
