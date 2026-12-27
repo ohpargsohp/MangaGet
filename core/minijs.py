@@ -13,6 +13,7 @@ tests/test_minijs.py 的答案是用 Node.js 算的；加語法時，也要先�
 from __future__ import annotations
 
 import re
+import threading
 from decimal import Decimal
 from urllib.parse import unquote
 
@@ -318,6 +319,21 @@ class _Return(Exception):
         self.value = value
 
 
+_now = threading.local()        # 這條執行緒正在跑哪個 Interpreter
+
+
+def _spend(size: int) -> None:
+    """
+    要處理這麼多字之前先扣步數，免得頁面用幾十步就卡住我們或吃光記憶體。放在這裡而不是各個語法裡，
+    因為會用到長字串的地方很多：陣列比大小、當成數字、當成索引，都會先變成字。
+    只扣真的要看、要複製的部分：8comic 把每一話的資料串成一條，一千多話的漫畫有好幾萬字，每一話都要從裡面切幾個字出來。
+    """
+    if run := getattr(_now, "run", None):
+        run.steps -= 1 + size // 30
+        if run.steps < 0:
+            raise JsError(tr("執行步數超過上限"))
+
+
 def _num(v):
     """JS 的數字都是浮點數，太大的整數會不準；照著來，也免得數字越乘越長。"""
     if isinstance(v, int) and abs(v) > 2 ** 53:
@@ -351,12 +367,28 @@ def to_str(v) -> str:
     if isinstance(v, float):
         return _float_str(v)
     if isinstance(v, list):
-        return ",".join(_items(v))
-    return str(v)
+        return _join(v, ",")
+    if v is undefined or isinstance(v, int):
+        return str(v)
+    raise JsError(tr("不支援的運算：{name}", name="toString"))        # 函式、正則：JS 會給原始碼，我們沒有
 
 
-def _items(v: list) -> list[str]:
-    return ["" if x is None or x is undefined else to_str(x) for x in v]
+def _join(v: list, sep: str) -> str:
+    """一層包一層的陣列，寫起來很短，展開卻可能有幾億個字，所以每一個都要扣。"""
+    parts = []
+    for x in v:
+        _spend(0)
+        parts.append("" if x is None or x is undefined else to_str(x))
+    _spend(sum(map(len, parts)) + len(sep) * len(parts))
+    return sep.join(parts)
+
+
+def _index(key) -> int | None:
+    """這是第幾個？要剛好寫成 0、1、12 才算；true、""、"01"、" 1" 在 JS 裡都只是別的名字。"""
+    if isinstance(key, bool) or key is None or key is undefined:
+        return None
+    name = to_str(key)
+    return int(name) if re.fullmatch(r"0|[1-9][0-9]{0,15}", name) else None
 
 
 _DECIMAL = re.compile(r"[-+]?(?:Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)", re.ASCII)
@@ -371,6 +403,7 @@ def to_num(v):
     if isinstance(v, list):
         v = to_str(v)
     if isinstance(v, str):
+        _spend(len(v))
         s = v.strip()
         if not s:
             return 0
@@ -390,6 +423,7 @@ def _loose_eq(a, b) -> bool:
     if a is None or a is undefined or b is None or b is undefined:
         return (a is None or a is undefined) and (b is None or b is undefined)
     if isinstance(a, str) and isinstance(b, str):
+        _spend(min(len(a), len(b)))
         return a == b
     if callable(a) or callable(b):
         return a is b
@@ -399,18 +433,21 @@ def _loose_eq(a, b) -> bool:
 
 
 def js_parse_int(v=undefined, base=undefined):
-    b = _int(base)
+    b, v = _int(base), to_str(v)
     if b and not 2 <= b <= 36:
         return float("nan")
-    m = re.match(r"\s*([-+]?)(0[xX])?", to_str(v)) if b in (0, 16) else re.match(r"\s*([-+]?)()", to_str(v))
+    _spend(len(v))
+    m = re.match(r"\s*([-+]?)(0[xX])?", v) if b in (0, 16) else re.match(r"\s*([-+]?)()", v)
     b = b or (16 if m.group(2) else 10)
     digits = "0123456789abcdefghijklmnopqrstuvwxyz"[:b]
-    n = re.compile(f"[{digits}]+", re.IGNORECASE | re.ASCII).match(to_str(v), m.end())
+    n = re.compile(f"[{digits}]+", re.IGNORECASE | re.ASCII).match(v, m.end())
     return _num(int(m.group(1) + n.group(), b)) if n else float("nan")
 
 
 def js_unescape(v=undefined) -> str:
-    s = re.sub(r"%u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), to_str(v))
+    v = to_str(v)
+    _spend(len(v))
+    s = re.sub(r"%u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), v)
     return unquote(s, encoding="latin-1")
 
 
@@ -467,6 +504,7 @@ class Interpreter:
 
     def run(self, source: str) -> dict:
         """執行整段程式，回傳全域變數。"""
+        before, _now.run = getattr(_now, "run", None), self
         try:
             self._body(_Parser(source).program(), self.globals)
         except (_Break, _Continue, _Return) as exc:
@@ -475,13 +513,9 @@ class Interpreter:
             raise JsError(tr("巢狀太深")) from None
         except (TypeError, ValueError, ArithmeticError, LookupError, AttributeError, re.error) as exc:      # 例如拿奇怪的東西去叫 host 的函式
             raise JsError(tr("不支援的運算：{name}", name=f"{type(exc).__name__}: {exc}")) from None
+        finally:
+            _now.run = before
         return self.globals
-
-    def _spend(self, size: int) -> None:
-        """做出一個這麼長的字串之前先扣步數，免得頁面用幾十步就把記憶體吃光。"""
-        self.steps -= 1 + size // 30
-        if self.steps < 0:
-            raise JsError(tr("執行步數超過上限"))
 
     # --- 敘述 ---
     def _body(self, body: list, env: _Env) -> None:
@@ -492,7 +526,7 @@ class Interpreter:
             self._stmt(node, env)
 
     def _stmt(self, n, env) -> None:
-        self._spend(0)
+        _spend(0)
         kind = n[0]
         if kind == "expr":
             self._eval(n[1], env)
@@ -562,7 +596,7 @@ class Interpreter:
         return True if isinstance(v, list) else bool(v) and v == v
 
     def _eval(self, n, env):
-        self._spend(0)
+        _spend(0)
         kind = n[0]
         if kind == "lit":
             return n[1]
@@ -619,8 +653,8 @@ class Interpreter:
             (env.find(target[1]) or self.globals)[target[1]] = value
             return value
         obj, key = self._eval(target[1], env), self._eval(target[2], env)
-        if isinstance(obj, list) and isinstance(key, int) and 0 <= key <= len(obj):
-            obj[key:key + 1] = [value]
+        if isinstance(obj, list) and (i := _index(key)) is not None and i <= len(obj):
+            obj[i:i + 1] = [value]
             return value
         raise JsError(tr("不支援的指派目標"))
 
@@ -638,7 +672,9 @@ class Interpreter:
             same = _loose_eq(a, b) and (type(a) is type(b) or {type(a), type(b)} == {int, float})
             return same == (op == "===")
         if op in ("<", ">", "<=", ">="):
-            if not (isinstance(a, str) and isinstance(b, str)):
+            if isinstance(a, str) and isinstance(b, str):
+                _spend(min(len(a), len(b)))
+            else:
                 a, b = to_num(a), to_num(b)
             return a < b if op == "<" else a > b if op == ">" else a <= b if op == "<=" else a >= b
         return self._arith(op, a, b)
@@ -648,7 +684,7 @@ class Interpreter:
             raise JsError(tr("不支援的運算：{name}", name=op))
         if op == "+" and (isinstance(a, (str, list)) or isinstance(b, (str, list))):
             a, b = to_str(a), to_str(b)
-            self._spend(len(a) + len(b))
+            _spend(len(a) + len(b) if a and b else 0)       # 加上空字串只是原來那一串，不會複製
             return a + b
         a, b = to_num(a), to_num(b)
         if op == "+":
@@ -682,14 +718,18 @@ class Interpreter:
         if isinstance(obj, (str, list)):
             if key == "length":
                 return len(obj)
-            i = to_num(key)
-            if i == i and int(i) == i:
-                return obj[int(i)] if 0 <= i < len(obj) else undefined
+            if (i := _index(key)) is not None:
+                return obj[i] if i < len(obj) else undefined
         if isinstance(obj, dict) and key in obj:
             return obj[key]
         if obj is None or obj is undefined:
             raise JsError(tr("無法讀取 {owner} 的屬性 {name}", owner=to_str(obj), name=key))
         return undefined
+
+    @staticmethod
+    def _cut(text: str, start: int, end: int) -> str:
+        _spend(max(0, min(end, len(text)) - start))
+        return text[start:end]
 
     def _method(self, obj, name, args):
         if isinstance(obj, dict) and callable(obj.get(name)):
@@ -700,23 +740,23 @@ class Interpreter:
             return to_str(obj)
         if isinstance(obj, list):
             if name == "join":
-                sep, parts = "," if a is undefined else to_str(a), _items(obj)
-                self._spend(sum(map(len, parts)) + len(sep) * len(parts))
-                return sep.join(parts)
+                return _join(obj, "," if a is undefined else to_str(a))
             if name == "push":
                 obj.extend(args)
                 return len(obj)
         if isinstance(obj, str):
             size = len(obj)
+            if name not in ("charAt", "charCodeAt", "substring", "substr", "slice"):       # 其他的都要看過整串
+                _spend(size)
             if name == "substring":
                 s, e = (max(0, min(size, v)) for v in (_int(a), _int(b, size)))
-                return obj[min(s, e):max(s, e)]
+                return self._cut(obj, min(s, e), max(s, e))
             if name == "substr":
                 s = _int(a)
                 s = max(0, size + s) if s < 0 else s
-                return obj[s:] if b is undefined else obj[s:s + max(0, _int(b))]
+                return self._cut(obj, s, size if b is undefined else s + max(0, _int(b)))
             if name == "slice":
-                return obj[_int(a):_int(b, size)]
+                return self._cut(obj, *slice(_int(a), _int(b, size)).indices(size)[:2])
             if name == "charAt":
                 i = _int(a)
                 return obj[i] if 0 <= i < size else ""
@@ -728,16 +768,19 @@ class Interpreter:
             if name == "lastIndexOf" and b is undefined:
                 return obj.rfind(to_str(a))
             if name == "split" and b is undefined:
-                self._spend(size)
                 if a is undefined:
                     return [obj]
-                return list(obj) if a == "" else obj.split(to_str(a))
+                a = to_str(a)
+                _spend(60 * (obj.count(a) if a else size))         # 切得越碎越佔記憶體，一小塊大約 60 bytes
+                return obj.split(a) if a else list(obj)
             if name in ("toLowerCase", "toUpperCase"):
                 return obj.lower() if name == "toLowerCase" else obj.upper()
             if name == "match" and isinstance(a, re.Pattern):
+                # 正則裡的 * + { ? | 每多一個，最壞的情況就多一層迴圈
+                _spend((size + 1) ** (1 + min(30, len(re.findall(r"[*+{?|]", a.pattern)))))
                 m = a.search(obj)
                 return [m.group(), *(undefined if g is None else g for g in m.groups())] if m else None
             if name == "replace" and isinstance(a, str) and isinstance(b, str) and "$" not in b:       # $ 開頭的有特別意思
-                self._spend(size + len(b))
+                _spend(len(a) + len(b))
                 return obj.replace(a, b, 1)
         raise JsError(tr("不支援的方法：{name}", name=name))

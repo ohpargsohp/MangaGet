@@ -7,6 +7,7 @@ import json
 import math
 import shutil
 import subprocess
+import tracemalloc
 import unittest
 
 from core.minijs import Interpreter, JsError, js_unescape, undefined
@@ -43,6 +44,11 @@ VALUES = [
     ('"x/y".match(/[/]/)', ["/"]), ('"aXbX".replace("X","-")', "a-bX"), ("(1.5).toString()", "1.5"),
     # 陣列
     ('[1,2,3].join("-")', "1-2-3"), ('[1,null,undefined,2].join("-")', "1---2"), ("[1,2].join()", "1,2"), ("[1,2][5]", undefined), ("[1,2].push(3)", 3), ("[1,]", [1]),
+    # 第幾個：要剛好寫成 0、1、12 才算，其他都只是別的名字
+    *((f"[10,20][{key}]", want) for key, want in (
+        ('"1"', 20), ("1.0", 20), ("[1]", 20), ("-0", 10), ("0.5", undefined), ("true", undefined), ("false", undefined), ("null", undefined), ("undefined", undefined), ('""', undefined),
+        ('"01"', undefined), ('" 1"', undefined), ('"1.0"', undefined), ('"+1"', undefined), ('"-0"', undefined), ('"1e0"', undefined), ('"0x1"', undefined), ('"length"', 2))),
+    *((f'"xy"[{key}]', want) for key, want in (('"1"', "y"), ("[1]", "y"), ("true", undefined), ("null", undefined), ('""', undefined), ('"01"', undefined), ('" 1"', undefined), ('"length"', 2))),
     # 寫法
     (r'"\x41\u4e2d\n\t\\\'\"\0\q"', "A中\n\t\\'\"\0q"), ('"a\\\nb"', "ab"), ("0x1F", 31), ('unescape("%41%2f%u4e2d")', "A/中"), ('unescape("%zz%4")', "%zz%4"), ('unescape("%E4")', "ä"),
     ('unescape("%2525")', "%25"), ("[1,2,3,/* 註解 */4].length", 4),
@@ -58,6 +64,7 @@ PROGRAMS = [
     ("else if", "var r=1;if(r==2)r=2;else if(r==1){r=7}else r=3", 7),
     ("每一種指派", "var r=1;r+=2;r-=1;r*=6;r/=4;r%=2", 1),
     ("改陣列", "var a=[1,2];var b=a;b[0]+=5;b[1]++;b[2]=4;var r=a", [6, 3, 4]),
+    ("用字或小數指定第幾個", 'var a=[10,20];a["1"]=7;a[0.5*2]+=1;a[4/2]=9;var r=a', [10, 8, 9]),
     ("遞迴，函式可以寫在後面", "var r=f(3);function f(x){if(x>0)return f(x-1)+2;return 0}", 6),
     ("少給、多給參數", 'function f(a,b){return b==null?"none":b}var r=[f(1),f(1,2),f(1,2,3)]', ["none", 2, 2]),
     ("沒有 return", "function f(){}var r=typeof f()", "undefined"),
@@ -74,8 +81,8 @@ PROGRAMS = [
 ]
 
 REFUSED = ["1e3", "010", "`a`", "1<<2", "5&3", "~5", "({a:1}).a", "2**3", "zzz", "zzz()", "(5)()", "null.x", "undefined.x", '"abc".foo()', "(255).toString(16)", '"a-b".split("-",1)',
-           '"a1b2".match(/\\d/g)', '"aaaa".match(/(a+)+$/)', '"aX".replace("X","$&")', '"aX".replace(/X/,"-")', "[3,1].reverse()", "[,1]", "parseInt+1", "[1,2", "(1", '"abc', "1=2", "f(1)"]
-REFUSED_PROGRAMS = ["return 5", "break", "var a=[1];a[3]=4", 'var a="abc";a[0]="x"', "switch(1){case 1:}", "try{r=1}catch(e){}", "for(var k in [1])r=k", "function(){", "if(1", "{", "var 1", "a.5", "@",
+           '"a1b2".match(/\\d/g)', '"aaaa".match(/(a+)+$/)', '"aX".replace("X","$&")', '"aX".replace(/X/,"-")', "[3,1].reverse()", "[,1]", "parseInt+1", "String(parseInt)", '"a"[parseInt]', '"aaaaaaaaaaaaaaaaaaaaaaaa".match(/a?a?a?a?a?a?a?a?a?a?a?a?a?a?b/)', "[1,2", "(1", '"abc', "1=2", "f(1)"]
+REFUSED_PROGRAMS = [*(f"var a=[10,20];a[{key}]=99" for key in ("true", "false", "null", '""', '"01"', '"x"', "-1", "9")), "return 5", "break", "var a=[1];a[3]=4", 'var a="abc";a[0]="x"', "switch(1){case 1:}", "try{r=1}catch(e){}", "for(var k in [1])r=k", "function(){", "if(1", "{", "var 1", "a.5", "@",
                     "var e3=7;var r=1e3", "var x=1;x.y=2"]
 
 
@@ -134,6 +141,37 @@ class LimitTest(unittest.TestCase):
         for source in ('var s="abcdefgh";for(;;)s+=s', 'var s="abcdefgh";for(;;)s=[s,s].join(s)', 'var s="abcdefgh";for(;;)s=s.replace("a",s)', 'var a=["abcdefgh"];for(;;)a=[a+a]'):
             with self.subTest(source), self.assertRaises(JsError):
                 Interpreter(max_steps=100_000).run(source)
+
+    def test_nested_arrays_stop(self):
+        """[a,a] 包 30 層只要跑 30 圈，展開卻有 100 億個字。只要會把陣列變成字的地方，都要擋。"""
+        for use in ("String(a)", "a.toString()", '""+a', 'a+""', 'a.join("-")', 'a=="x"', "a==1", "a<1", '"x"<a', "+a", "-a", "a*2", "Number(a)", "parseInt(a)", 'parseInt("1",a)', "unescape(a)",
+                    '"x"[a]', "[1][a]", '"x".indexOf(a)', '"x".split(a)', '"x".substring(a)', '"x".charAt(a)', "[1].join(a)", "nn(String(a))"):
+            with self.subTest(use), self.assertRaises(JsError):
+                Interpreter({"nn": lambda n=0: n}, max_steps=100_000).run(f'var a=["abcdefgh"];for(var i=0;i<30;i++)a=[a,a];var r={use}')
+
+    def test_copies_do_not_fill_the_memory(self):
+        """一直從同一條長字串做出新的一條，全部留著。預設的步數上限就要擋得住。"""
+        for use in ("s.substring(1)", "s.substr(1)", "s.slice(1)", "s.toLowerCase()", "s.toUpperCase()", 's.replace("a","b")', "unescape(s)", 's.split("")', 's.split("a")', '[s,1].join("")', "s+1"):
+            with self.subTest(use):
+                tracemalloc.start()
+                try:
+                    with self.assertRaises(JsError):
+                        Interpreter().run(f'var s="abcdefgh";while(s.length<400000)s+=s;var k=[];for(;;)k.push({use})')
+                    self.assertLess(tracemalloc.get_traced_memory()[1], 200_000_000)
+                finally:
+                    tracemalloc.stop()
+
+    def test_slow_reads_stop(self):
+        for use in ('s.indexOf("z")', 's.lastIndexOf("z")', "s==t", "s<t", "+s", "parseInt(s)", "s.match(/z/)", "s.match(/a*z/)"):
+            with self.subTest(use), self.assertRaises(JsError):
+                Interpreter(max_steps=100_000).run(f'var s="aaaaaaaa";while(s.length<100000)s+=s;var t=s+"b";s+="c";for(;;)r={use}')
+
+    def test_looking_at_a_long_text_is_cheap(self):
+        """8comic 把每一話的資料串成一條，每一話都從裡面切幾個字。這種正常的用法不能被擋。"""
+        i = Interpreter()
+        r = i.run('var s="abcdefgh";while(s.length<100000)s+=s;var r="";for(var i=0;i<5000;i++)r=(s+"").substring(i,i+2)+s.substr(i,2)+s.charAt(i)+s[i]+s.slice(i,i+2)')["r"]
+        self.assertEqual(len(r), 8)
+        self.assertGreater(i.steps, 2_500_000)
 
     def test_huge_numbers_stay_small(self):
         self.assertEqual(Interpreter().run("var r=3;for(var i=0;i<60;i++)r=r*r")["r"], INF)

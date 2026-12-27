@@ -183,6 +183,13 @@ class EightcomicTest(unittest.TestCase):
                     self.assertEqual(got, images(folder, pages))
                     self.assertEqual(got.expected, pages)
 
+    def test_long_series(self):
+        """v58、v59 的步數扣太多，超過 600 話左右的漫畫，後面的話就抓不到。"""
+        for chapters, pages in ((1200, 40), (2500, 60), (1200, 600)):
+            with self.subTest(chapters=chapters, pages=pages):
+                page = eightcomic_reader(*((str(n), "0", pages) for n in range(1, chapters + 1)))
+                self.assertEqual(len(eightcomic.resolve(FakeWeb(online=page), self.CFG, self.READ + str(chapters))), pages)
+
     def test_first_chapter_when_the_address_has_no_number(self):
         self.assertEqual(len(eightcomic.resolve(FakeWeb(online=self.READER), self.CFG, self.READ.split("?")[0])), 3)
 
