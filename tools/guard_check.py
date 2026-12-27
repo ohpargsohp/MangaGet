@@ -57,6 +57,8 @@ GUARDS = (
           "tests.test_ai.GuardTest.test_shelf_cannot_be_emptied_in_pieces"),
     Guard("C2", "Large deletions always ask", DESK, "if ask or big or heap:", "if ask or big:", "tests.test_ai.DeskTest.test_deleting_many_always_asks"),
     Guard("C3", "A refused request cannot be repeated at once", DESK, "NAG = 600.0", "NAG = 0.0", "tests.test_ai.DeskTest.test_no_means_no"),
+    Guard("C4", "Clearing the log does not reset the hourly count", DESK, "if (rest := n - self.alone(p)) > 0:", "if (rest := 0) > 0:",
+          "tests.test_ai.DeskTest.test_count_survives_clearing_and_crowding_out"),
     Guard("D1", "Deleting files and managing sites are asked only in MangaGet's window", DESK, 'WINDOW_ONLY = ("delete", "sites")', "WINDOW_ONLY = ()",
           "tests.test_ai.DeskTest.test_what_is_never_asked_there"),
     Guard("D2", "An answer from an AI app needs its one-time key", DESK,
@@ -85,6 +87,14 @@ GUARDS = (
           '"uses_proxy": self.proxies.route(c.key).own and self.proxies.route(c.key).proxy.url()', "tests.test_proxy.PageTest.test_ai_only_sees_whether"),
     Guard("G2", "An update that does not match its SHA-256 is not installed", "core/updater.py", "if digest.hexdigest() != new.sha256:", "if False:",
           "tests.test_updater.PrepareTest.test_nothing_is_left_when_it_fails"),
+    Guard("H1", "The log says who allowed an action and why it failed", DESK,
+          'r.row.update({"state": state, **({"by": r.by} if r.by else {}), **({"error": why} if why else {})})', 'r.row.update({"state": state})',
+          "tests.test_ai.DeskTest.test_log_says_which_ones_who_and_why"),
+    Guard("H2", "The log says which manga were affected", DESK, 'row |= {"lines": list(lines[:KEEP_LINES])', 'row |= {"lines": []',
+          "tests.test_ai.DeskTest.test_log_says_which_ones_who_and_why"),
+    Guard("H3", "Requests that were turned away are logged", PORT, "if not call.logged:", "if False:",
+          "tests.test_ai.GuardTest.test_what_was_not_done_is_logged_too"),
+    Guard("H4", "Attempts with a wrong token are logged", PORT, "port._knock()", "pass", "tests.test_ai.ToolTest.test_door"),
 )
 
 

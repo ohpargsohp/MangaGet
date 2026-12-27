@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWidget
 
 from core import ai_apps
-from core.ai_desk import BIG, DAILY, PERMITS, rules
+from core.ai_desk import BIG, DAILY, PERMITS, how, rules
 from core.i18n import language, tr
 from gui import lang
 from gui.widgets import ElidedLabel, Toggle, button, choices, label, put, scroll_area, set_look
@@ -317,12 +317,15 @@ class AiPage:
             word, tone = STATE_WORDS.get(r.get("state"), ("", ""))
             at = time.strftime("%m-%d %H:%M", time.localtime(r.get("at", 0)))
             state = tr(word) + (f" ×{r['times']}" if r.get("times", 1) > 1 else "")
+            state += f" · {way}" if (way := how(r.get("by"), r.get("state"))) else ""
             sub = _plain(QLabel(f"{at} · {r.get('who', '')} · {state}"))
             sub.setObjectName("muted")
             set_look(sub, "tone", tone)
             btn = button("復原", lambda row=r: self.desk.undo(row), name="text") if self.desk.can_undo(r) else \
                 button("可以再問", lambda row=r: self.desk.ask_again(row), name="text") if self.desk.can_ask_again(r) else None
-            self.log_rows.addLayout(_row(what, sub, btn))
+            names = [str(x) for x in r.get("lines") or []] + ([tr("…還有 {n} 個", n=r["more"])] if r.get("more") else [])
+            more = " · ".join(x for x in (tr("、").join(names), str(r.get("error") or "")) if x)
+            self.log_rows.addLayout(_row(what, sub, btn, ElidedLabel(more, "muted") if more else None))
             if i < len(rows) - 1:
                 self.log_rows.addWidget(_line())
 
@@ -345,7 +348,7 @@ def _line() -> QFrame:
     return line
 
 
-def _row(title: QWidget, sub: QWidget | None = None, right: QWidget | None = None) -> QHBoxLayout:
+def _row(title: QWidget, sub: QWidget | None = None, right: QWidget | None = None, more: QWidget | None = None) -> QHBoxLayout:
     h = QHBoxLayout()
     h.setContentsMargins(0, 10, 0, 10)
     h.setSpacing(12)
@@ -354,6 +357,8 @@ def _row(title: QWidget, sub: QWidget | None = None, right: QWidget | None = Non
     text.addWidget(title)
     if sub is not None:
         text.addWidget(sub)
+    if more is not None:
+        text.addWidget(more)
     h.addLayout(text, 1)
     if right is not None:
         h.addWidget(right, 0, Qt.AlignVCenter)

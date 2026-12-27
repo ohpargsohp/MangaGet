@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from html import escape
+
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QRectF, QSize, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -329,11 +331,12 @@ class Toast(QFrame):
 
 
 class ElidedLabel(QLabel):
-    """放不下就用「…」收尾的單行文字，滑鼠停留可看全文。"""
+    """放不下就用「…」收尾的單行文字，滑鼠停留可看全文。裡面常常是網站寫的漫畫名，一律當成純文字。"""
 
     def __init__(self, text: str = "", name: str = ""):
         super().__init__()
         self._full = ""
+        self.setTextFormat(Qt.PlainText)
         if name:
             self.setObjectName(name)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -342,7 +345,8 @@ class ElidedLabel(QLabel):
     def set_full(self, text: str) -> None:
         if text != self._full:
             self._full = text
-            self.setToolTip(text)
+            # 提示框會自己猜是不是 HTML，所以要先轉好；太長的當成 HTML 才會自動換行
+            self.setToolTip(f"<span>{escape(text)}</span>" if "<" in text or len(text) > 100 else text)
             self._elide()
 
     def full(self) -> str:

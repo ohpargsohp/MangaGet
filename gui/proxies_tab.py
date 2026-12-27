@@ -374,7 +374,9 @@ class ProxiesTab:
         old = self.proxies.get(pid)
         dlg = ProxyDialog(old, self)
         if dlg.exec() == QDialog.Accepted:
-            if self.proxies.put(**dlg.result_args).url() != old.url():      # 只改名稱的，測過的還算數
+            new = self.proxies.put(**dlg.result_args)
+            self._log(tr("已修改代理：{name}", name=new.name))
+            if new.url() != old.url():              # 只改名稱的，測過的還算數
                 self._forget_test(pid)
                 QTimer.singleShot(3000, self._proxy_day)
             self._save_proxies()
@@ -396,6 +398,7 @@ class ProxiesTab:
             self.proxies.drop(pid)
             self._forget_test(pid)
             self._save_proxies()
+            self._log(tr("已刪除代理：{name}", name=p.name))
             self._later()
 
     def _forget_test(self, pid: str) -> None:

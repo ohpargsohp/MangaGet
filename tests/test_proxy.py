@@ -1003,6 +1003,19 @@ class PageTest(Case):
         self.settle()
         return [x.full() if hasattr(x, "full") else x.text() for x in w.site_stack.currentWidget().findChildren(QLabel) if x.isVisibleTo(w)]
 
+    def test_changes_are_logged_by_name_only(self):
+        from PySide6.QtWidgets import QDialog, QMessageBox
+        w = self.open()
+        p = w.proxies.put("家裡", "http", "10.9.8.7", 4321, "somebody", WORD)
+        said = []
+        w._log = said.append
+        new = {"name": "公司", "kind": "http", "host": "10.9.8.6", "port": 4322, "user": "somebody", "password": None, "pid": p.id}
+        with mock.patch("gui.proxies_tab.ProxyDialog", return_value=mock.Mock(exec=lambda: QDialog.Accepted, result_args=new)), \
+                mock.patch("gui.proxies_tab.QMessageBox.question", return_value=QMessageBox.Yes):
+            w._on_edit_proxy(p.id)
+            w._on_drop_proxy(p.id)
+        self.assertEqual(said, ["已修改代理：公司", "已刪除代理：公司"])
+
     def test_down_is_told_and_shown(self):
         w = self.open()
         a, b = (w.proxies.put(n, "http", n, 1).id for n in ("家裡", "公司"))

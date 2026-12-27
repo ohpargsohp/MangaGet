@@ -329,9 +329,11 @@ The computer has to be on and you have to be signed in (locked is fine). A small
 
 ### What AI Has Done
 
-The log is at the bottom of the same page: when, which AI, and what it did. **Undo** appears where it's possible, until you close MangaGet.
+The log is at the bottom of the same page: when, which AI, what it did, and to which manga. It also says who allowed it, or that it was set to Allow, and why something failed. **Undo** appears where it's possible, until you close MangaGet.
 
-It keeps the last 300 things the AI did, and separately the last 100 things it looked at, so a lot of looking never pushes out what was done.
+It keeps the last 300 things the AI did, and separately the last 100 things it looked at, so a lot of looking never pushes out what was done. **Clear** empties the list, but not the hourly count under [Permissions](#permissions).
+
+The same details go to `mangaget.log`, along with requests that were turned away and programs that tried to connect with a wrong token. **Clear** doesn't touch that file.
 
 ## Troubleshooting
 

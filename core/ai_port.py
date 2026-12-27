@@ -27,6 +27,7 @@ from .mcp import PORT_FILE
 
 BIGGEST = 1 << 20           # 一句話最多多長
 UI_WAIT = 20.0              # 等主執行緒最多幾秒
+KNOCK = 600.0               # 通關碼不對的，幾秒內合成一筆，不然一直敲會洗掉日誌
 
 
 NAMES = (("claude", "Claude"), ("antigravity", "Antigravity"), ("codex", "ChatGPT"), ("chatgpt", "ChatGPT"), ("openai", "ChatGPT"))
@@ -50,6 +51,7 @@ class Call:
     number: int | None = None       # 重新問的時候，沿用原本的申請編號
     chat: bool = False              # 那個 AI 程式能不能當場問使用者
     ask: dict | None = None         # 要在那邊問的話，問什麼（AiDesk 填）
+    logged: bool = False            # 結果 AiDesk 已經寫進日誌了
 
 
 class _Http(ThreadingHTTPServer):
@@ -78,6 +80,7 @@ class AiPort(QObject):
         self.told: Callable[[str, str, str, dict], dict] | None = None      # 使用者在 AI 程式裡回答了，見 AiDesk.told
         self._local = threading.local()                     # 這條執行緒在做哪一件（Call）
         self.current: Call | None = None                   # ui() 裡正在做的那一件，見 AiDesk.context
+        self._knocks, self._knocked = 0, -KNOCK             # 還沒寫進日誌的有幾次、上次寫是什麼時候
         self._asked.connect(lambda job: job(), Qt.QueuedConnection)
 
     @property
@@ -113,6 +116,7 @@ class AiPort(QObject):
             pass                            # 刪不掉也沒關係：門關了，那個通關碼就沒用了
         http.shutdown()
         http.server_close()
+        self._tell_knocks()
 
     def ui(self, fn: Callable[[], object]) -> object:
         """在主執行緒做一件很快的事，等它做完。"""
@@ -141,8 +145,9 @@ class AiPort(QObject):
                 self.leave.emit()
                 return {"result": "leaving"}
             return {"result": "headless" if self.headless else "here"}
-        tool = self.tools.get(name)
+        tool = self.tools.get(name) if isinstance(name, str) else None
         if tool is None:
+            self.log(tr("AI（{who}）：沒有「{what}」這個工具，沒做", who=nice_name(ask.get("who")), what=" ".join(str(name).split())[:60]))
             return {"error": f"This version of MangaGet cannot do {name}. Restart the AI app after updating MangaGet."}
         who = nice_name(ask.get("who"))
         self.log(tr("AI（{who}）：{what}", who=who, what=name))
@@ -163,14 +168,33 @@ class AiPort(QObject):
             got = {"result": do()}
             return {**got, "ask": call.ask} if call.ask else got
         except ToolError as exc:
+            if not call.logged:                 # 沒開放、剛被拒絕過、參數不對：沒做的也要查得到
+                self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=" ".join(str(exc).split())[:300]))
             return {"error": str(exc)}
         except Exception as exc:  # noqa: BLE001  網站連不上之類的
+            self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=type(exc).__name__))         # 原文可能有代理的位址
             return {"error": f"{type(exc).__name__}: {exc}"[:500]}
         finally:
             self._local.call = None
             with self._count:
                 self.asking -= 1
             self.used = time.monotonic()
+
+    def _knock(self) -> None:
+        """有人拿錯的通關碼來。第一次馬上記，之後的合在一起。"""
+        with self._count:
+            self._knocks += 1
+            now = time.monotonic()
+            if now - self._knocked < KNOCK:
+                return
+            self._knocked = now
+        self._tell_knocks()
+
+    def _tell_knocks(self) -> None:
+        with self._count:
+            n, self._knocks = self._knocks, 0
+        if n:
+            self.log(tr("[警告] 有程式想連進 AI 功能，但通關碼不對，已經擋下（{n} 次）", n=n))
 
     def again(self, name: str, args: dict, who: str, number: int, done: Callable[[dict], None]) -> None:
         """上一個程式沒問到使用者的那一件，在這裡重新問一次。done(回答) 在主執行緒叫。"""
@@ -195,6 +219,7 @@ class AiPort(QObject):
                     return self._say(400, {})
                 raw = self.rfile.read(int(size))        # 不管要不要理它都先聽完，不然 Windows 會直接斷線，對方收不到回答
                 if not hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8", "replace"), want):
+                    port._knock()
                     return self._say(403, {})
                 try:
                     ask = json.loads(raw)

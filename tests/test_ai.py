@@ -12,6 +12,8 @@ import tomllib
 import unittest
 from unittest import mock
 
+from PySide6.QtWidgets import QLabel
+
 from tests.helper import JPG, ROOT, Case, qt_app
 from tests.test_window import WindowTest as _Window
 from core import ai_apps, ai_desk, chapter_store, mcp
@@ -274,11 +276,12 @@ class DeskTest(Case):
         super().setUp()
         qt_app()
         self.ai: dict = {}
+        self.said: list = []
         self.desk = self.new()
         self.did: list = []
 
     def new(self):
-        return AiDesk(self.dir / "log.json", lambda: self.ai)
+        return AiDesk(self.dir / "log.json", lambda: self.ai, self.said.append)
 
     def act(self, size=1, bad=None, name="甲"):
         def run():
@@ -431,6 +434,49 @@ class DeskTest(Case):
         with self.assertRaises(ToolError):
             self.act(name="再一件")
         self.assertEqual(len(self.desk.waiting()), ai_desk.QUEUE)
+
+    def test_log_says_which_ones_who_and_why(self):
+        """真的試過：刪了兩部，紀錄只寫「2 部」；失敗了只寫「沒做成」。"""
+        self.desk.act("delete", "Claude", lambda: ({}, None), "刪 {n} 部", ["書A", "書B\n假的一行"], 0, 2, n=2)
+        self.ai = {"allow": {"delete": "do", "download": "ask"}}
+        self.desk.act("delete", "Claude", lambda: ({}, None), "刪 {n} 部", ["書A", "書B\n假的一行"], 0, 2, n=2)
+        row = self.desk.rows()[0]
+        self.assertEqual((row["lines"], row["by"], row["state"]), (["書A", "書B 假的一行"], "auto", "done"))
+        self.assertEqual(self.said[-1], "AI（Claude）：刪 2 部 · 完成 · 直接做 · 書A、書B 假的一行")
+        with self.assertRaises(ToolError):
+            self.desk.act("tasks", "Claude", mock.Mock(side_effect=ToolError("disk is full")), "暫停", ["書C"])
+        self.assertEqual((self.desk.rows()[0]["error"], self.said[-1]), ("disk is full", "AI（Claude）：暫停 · 沒做成 · 直接做 · 書C · disk is full"))
+        for by, yes, said in (("window", True, "完成 · 你在 MangaGet 允許"), ("chat", False, "你不允許 · 在 AI 程式裡回答")):
+            r = self.desk.requests[self.act(name=by)["request"]]
+            self.desk.decide(r, yes, by)
+            self.assertEqual((r.row["by"], r.row["lines"]), (by, ["第1話"]))
+            self.assertIn(said, self.said[-1])
+        self.desk.act("tasks", "Claude", lambda: ({}, None), "暫停", [str(n) for n in range(ai_desk.KEEP_LINES + 7)])
+        self.assertEqual((len(self.desk.rows()[0]["lines"]), self.desk.rows()[0]["more"]), (ai_desk.KEEP_LINES, 7))
+
+    def test_count_survives_clearing_and_crowding_out(self):
+        """真的試過：清空之後，一小時加起來的數字變回 0。做幾百件小事把舊紀錄擠掉，也一樣。"""
+        self.ai = {"allow": dict.fromkeys(ai_desk.PERMITS, "do"), "big": 0}
+        for how in ("清空", "擠掉"):
+            self.desk = AiDesk(self.dir / f"{how}.json", lambda: self.ai)
+            self.assertEqual(self.heap(4)["status"], "done")
+            if how == "清空":
+                self.desk.clear()
+                self.assertEqual(self.desk.rows(), [], "看起來是空的")
+                self.desk.clear()
+            else:
+                for _ in range(ai_desk.KEEP + 5):
+                    self.desk.act("tasks", "Claude", lambda: ({}, None), "暫停")
+                self.assertEqual(len(self.desk.rows()), ai_desk.KEEP)
+            self.assertEqual(self.desk.alone("delete"), 4, how)
+            self.desk.save()
+            self.desk = AiDesk(self.dir / f"{how}.json", lambda: self.ai)
+            self.assertEqual((self.desk.alone("delete"), self.heap(4)["status"]), (4, "waiting_for_user"), how)
+            self.assertNotIn("甲", json.dumps([x for x in self.desk._store.items if x.get("hidden")], ensure_ascii=False), "只留數字")
+            self.desk.decide(self.desk.waiting()[0], True)
+            self.assertEqual(self.desk.alone("delete"), 0, "使用者看過了，重新算")
+            self.desk.clear()
+            self.assertEqual(self.desk.alone("delete"), 0)
 
     def test_looking_does_not_push_out_what_was_done(self):
         self.act()
@@ -611,6 +657,7 @@ class ToolTest(_Window):
         w = self.open()
         self.addCleanup(w.close)
         self.assertFalse((self.dir / ".ai.json").exists(), "預設是關的")
+        said, w.ai.log = [], lambda m: said.append(m)
         w._set_ai(True)
         door = json.loads((self.dir / ".ai.json").read_text("ascii"))
         self.assertEqual(w.ai._http.server_address[0], "127.0.0.1", "別台電腦連不到")
@@ -621,6 +668,9 @@ class ToolTest(_Window):
             con.close()
         self.assertIn("downloads", self.ask(w, "get_status")["result"])
         w._set_ai(False)
+        log = "\n".join(said)
+        self.assertEqual((log.count("通關碼不對"), "（1 次）" in log, "（3 次）" in log), (2, True, True), "第一次馬上記，其他的合成一筆")
+        self.assertNotIn(door["token"], log)
         self.assertFalse((self.dir / ".ai.json").exists())
         with self.assertRaises(OSError):
             http.client.HTTPConnection("127.0.0.1", door["port"], timeout=2).connect()
@@ -922,6 +972,32 @@ class GuardTest(ToolTest):
         got = self.ask(w, name, **args)
         self.assertEqual(got.get("result", got).get("status"), "waiting_for_user", got)
         return w.desk.requests[got["result"]["request"]]
+
+    def test_what_was_not_done_is_logged_too(self):
+        w, said = self.on(), []
+        w.ai.log = said.append
+        w._set_level("delete", "off")
+        self.ask(w, "delete_files", ids=["漫1"])
+        self.ask(w, "get_manga", id="沒有這部")
+        w.ai._answer({"tool": "run\ncommand", "who": "x"})
+        with mock.patch.dict(w.ai.tools, {"get_status": mock.Mock(side_effect=OSError("http://me:secret@10.0.0.1"))}):
+            self.ask(w, "get_status")
+        log = "\n".join(said)
+        for word in ("AI 的 delete_files 沒做：The user has turned this off", "AI 的 get_manga 沒做：", "「run command」這個工具", "AI 的 get_status 沒做：OSError"):
+            self.assertIn(word, log)
+        self.assertNotIn("secret", log)
+        self.assertEqual(log.count("delete_files 沒做"), 1)
+
+    def test_page_shows_which_ones(self):
+        w = self.on()
+        for n in (1, 2):
+            self.shelf(w, n, f"漫{n}")
+        self.ask(w, "edit_shelf", action="remove", ids=["漫1", "漫2"])
+        w._go(5)
+        w._ai_show_log()
+        texts = [x.full() if hasattr(x, "full") else x.text() for x in w.pages.currentWidget().findChildren(QLabel)]
+        self.assertIn("漫1、漫2", texts)
+        self.assertTrue(any("完成 · 直接做" in t for t in texts))
 
     def test_shelf_cannot_be_emptied_in_pieces(self):
         w = self.on()

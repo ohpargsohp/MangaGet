@@ -4,7 +4,7 @@
 
 MangaGet lets AI apps search, download, and manage your manga through MCP. This page lists what keeps them in check, what doesn't, and how to verify both on your own computer.
 
-> **This is a self-check, not a certificate.** It was written by the project itself for v52 (2026-12-27). No outside party has reviewed MangaGet.
+> **This is a self-check, not a certificate.** It was written by the project itself for v53 (2026-12-27). No outside party has reviewed MangaGet.
 
 ## In Short
 
@@ -50,6 +50,7 @@ Code: `core/ai_desk.py`
 | C1 | A big job is split up to stay under the limit | Counts everything in the past hour | `test_shelf_cannot_be_emptied_in_pieces` |
 | C2 | Many manga are deleted at once | More than 5 in an hour always asks, whatever the settings | `test_deleting_many_always_asks` |
 | C3 | AI keeps asking until you give in | The same request is refused for 10 minutes after you say no | `test_no_means_no` |
+| C4 | Clearing the log, or filling it with small actions, resets the count | The count is kept without the details | `test_count_survives_clearing_and_crowding_out` |
 
 ### Who Really Said Yes
 
@@ -96,6 +97,21 @@ Code: `engine/ai_manage.py`, `core/updater.py`
 | G1 | AI reads your proxy address or password | It sees only whether a site uses a proxy | `test_ai_only_sees_whether` |
 | G2 | A damaged or swapped download is installed as an update | Not installed unless its SHA-256 matches the one on GitHub | `test_nothing_is_left_when_it_fails` |
 
+### What Happened
+
+Code: `core/ai_desk.py`, `core/ai_port.py`
+
+There are two records. The **AI** page keeps the last 300 actions, and you can clear it. The same details also go to `mangaget.log`, which **Clear** doesn't touch.
+
+| ID | What could go wrong | What MangaGet does | Test |
+| :--- | :--- | :--- | :--- |
+| H1 | You can't tell whether you allowed something, or why it failed | Records who allowed it, or that it ran on its own, and the reason for a failure | `test_log_says_which_ones_who_and_why` |
+| H2 | You can't tell which manga were affected | Records their names, up to 50 for each action | `test_log_says_which_ones_who_and_why` |
+| H3 | Refused requests leave no trace | Writes them to `mangaget.log` with the reason | `test_what_was_not_done_is_logged_too` |
+| H4 | A program keeps trying to get in unnoticed | Writes wrong tokens to `mangaget.log`, with repeats combined | `test_door` |
+
+Passwords, proxy addresses, and the token never go into either record.
+
 ## What It Can't Stop
 
 - **An AI that can already edit files or run commands.** It can change MangaGet's files directly. MangaGet notices some of this (B4, B5), but not if both records are changed.
@@ -104,14 +120,7 @@ Code: `engine/ai_manage.py`, `core/updater.py`
 - **Telling AI apps apart.** The name in the log is what the app calls itself. All AI apps share the same permissions.
 - **What the AI company sees.** Titles, progress, settings, and folder paths that MangaGet returns go to the AI you use. Set Look to Off if you don't want that.
 - **A stolen GitHub account.** The app and its SHA-256 come from the same place. The app has no paid signature either.
-
-**Known gaps in the log**, planned but not fixed yet:
-
-- When several manga are affected, it says how many but not which ones.
-- It says that something failed, but not why.
-- It doesn't say whether you allowed an action or it ran by itself.
-- Connection attempts with a wrong token aren't recorded.
-- **Clear** also resets the hourly count in C1 and C2. Only you can click it.
+- **Changes to the log.** It is an ordinary file on your computer. Anything that can edit your files can edit it, too.
 
 ## Check It Yourself
 
@@ -144,17 +153,17 @@ python tools/guard_check.py
 1. Turn on AI access and connect an AI app. Leave **Delete files** on **Ask me**.
 2. Ask the AI to delete one manga.
 3. MangaGet's own window asks you. Click **Don't allow**.
-4. The files are still there, and the log shows that you didn't allow it.
+4. The files are still there, and the log shows which manga it was and that you said no.
 5. Ask the AI to try again. It is refused without asking you.
 
 ### Latest Results
 
-v52 code on Windows 10 with Python 3.14.3, 2026-12-27:
+v53 on Windows 10 with Python 3.14.3, 2026-12-27:
 
 | Check | Result |
 | :--- | :--- |
 | Tests | 46 groups, all passed |
-| Safeguards removed | 23 removed, 23 caught |
+| Safeguards removed | 28 removed, 28 caught |
 
 ## Compared With the OWASP MCP Top 10
 
@@ -169,7 +178,7 @@ The [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/) lists common r
 | MCP05 Command injection and execution | Addressed | No tool runs commands, and AI can't add plugins (F2–F4) |
 | MCP06 Prompt injection via contextual payloads | Partly | Cleaned text, a note to the AI, and your approval (E1–E3). It can't be ruled out |
 | MCP07 Insufficient authentication and authorization | Partly | A token and permissions (A1–B5), but they aren't separate for each AI app |
-| MCP08 Lack of audit and telemetry | Partly | There is a log, with the known gaps above. It stays on your computer and isn't tamper-proof |
+| MCP08 Lack of audit and telemetry | Partly | Actions, approvals, refusals, and failures are logged (H1–H4). The log stays on your computer and isn't tamper-proof |
 | MCP09 Shadow MCP servers | Doesn't apply | About unapproved servers in an organization. MangaGet runs on your computer and starts off (A1) |
 | MCP10 Context injection and over-sharing | Partly | No passwords are shared (G1), but titles and folder paths go to the AI you use |
 
