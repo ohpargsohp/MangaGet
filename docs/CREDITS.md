@@ -1,0 +1,72 @@
+# Roles
+
+**English** | [繁體中文](CREDITS-TW.md) | [简体中文](CREDITS-CN.md)
+
+MangaGet is made by one person and two AI tools. This page records what each of them did.
+
+For the projects it refers to and the license, see the [README](../README.md#credits--license).
+
+| Who | Role |
+| :--- | :--- |
+| **Gregory** (author) | Sets the direction and design principles, and approves every version |
+| **Claude** (Anthropic's AI assistant) | Produces the code, tests, packages, documentation, translations, and pictures under Gregory's direction |
+| **Antigravity** (Google's AI development tool) | Reviews the code and makes suggestions |
+
+## Gregory
+
+### Main ideas
+
+- Assigning work the way Kubernetes does, sites that run independently, going easy on the sites, rescanning and balancing sources in bulk, and built-in MCP with graded permissions
+- Uses the app on his own shelf, and finds design problems that automated tests miss
+
+### Proxies and security (v47–v55)
+
+- Set the full requirements for proxies, including a separate order for each site, automatic failover, and adjustment by health, and ruled out rotating IPs to avoid blocks
+- Insisted that the speed test cover every manga site, that the Simplified Chinese interface use local wording, and that AI safeguards come with evidence others can check and be compared with MCP security benchmarks
+
+### Recent (v56–v65)
+
+- Reported manga on Manhuagui whose chapters couldn't be read, and decided the app should be able to confirm age automatically
+- Asked for a public step-by-step diagram for adding a site, had tests added for 8comic, and had download efficiency and review comments evaluated before choosing what to change
+- Asked whether the site code was original and followed best practice, and approved the fixes
+- Asked for support for DeepSeek and more AI apps, and chose which ones to include
+- Came up with the workflow where the AI finds titles, the user picks, and MangaGet downloads
+- Decided to provide the skill as a single file, with no button in the app
+
+## Claude
+
+### Proxies and security (v47–v55)
+
+- Built proxy failover, per-site speed tests, and daily adjustment, the interface and documents in three languages, the AI audit log, and the security page
+- Checked the tests by removing 38 safeguards one at a time, and found and fixed flaws such as a way around the hourly limits and unknown arguments being ignored
+
+### Recent (v56–v65)
+
+- Built age confirmation for Manhuagui, a single exit for error messages sent to AI, and the diagram and examples for adding a site
+- Checked 8comic parsing against Node.js, and fixed a way to use up memory and some silent wrong answers
+- Measured efficiency from real download records, then shortened the check before resuming, cut reconnections, and let speed recover after a slowdown
+- Limited the size of pages and images, stopped addresses given by a site from reaching the user's own network, and removed the stalls that hostile pages could cause
+- Surveyed how AI apps connect and provided six settings formats
+- Drew the workflow comparison, guided the AI to follow it, and made one request cover several manga with a single approval
+- Capped the length of replies to AI, and added a decision list, upgrade tests on data from old versions, and a check that tests aren't removed
+- Wrote the skill file
+
+## Antigravity
+
+### Main contributions
+
+- Found problems in updating and CBZ conversion, and suggested the CBZ format, the windowless and command-line design, and checking all sites for new chapters at once
+
+### Proxies and security (v47–v55)
+
+- Suggested the structure of the proxy list and bulk import and what the AI audit log should record
+- Compared MangaGet with the CIS benchmark, and pointed out gaps in request numbers, message size, and error messages
+- Pointed out slow searches and a problem with the packaging list
+
+### Recent (v56–v65)
+
+- Reviewed v55 and pointed out error messages that exposed raw text and incomplete argument checks
+- Reviewed the download code and pointed out repeated plugin loading, repeated checks of downloaded images, frequent reconnections, and speed that never recovered
+- Suggested checking the shelf before recommending titles
+- Studied the Arroxy project and proposed the decision list, the old-data tests, and the protection for tests
+- Pointed out that commands didn't answer in JSON when AI access was off

@@ -71,10 +71,10 @@ class AiDocsTest(unittest.TestCase):
                 self.assertIn(line, text, guide)
 
     def test_user_documents(self):
-        """三種語言的首頁和使用說明：連結都通，簡體的沒有混進繁體字，按鈕的名字跟畫面上一樣。"""
-        texts = {n: (ROOT / n).read_text(encoding="utf-8") for g in ("README*.md", "docs/GUIDE*.md") for n in
+        """三種語言的首頁、使用說明和分工：連結都通，簡體的沒有混進繁體字，按鈕的名字跟畫面上一樣。"""
+        texts = {n: (ROOT / n).read_text(encoding="utf-8") for g in ("README*.md", "docs/GUIDE*.md", "docs/CREDITS*.md") for n in
                  (p.relative_to(ROOT).as_posix() for p in ROOT.glob(g))}
-        self.assertEqual(len(texts), 6)
+        self.assertEqual(len(texts), 9)
         for name, text in texts.items():
             for path, at in re.findall(r"(?:\]\(|src=\"|srcset=\")(?!http)([\w./-]*)(?:#([^)\"]+))?", text):
                 to = ((ROOT / name).parent / path).resolve() if path else ROOT / name
@@ -82,7 +82,7 @@ class AiDocsTest(unittest.TestCase):
                 if at:
                     self.assertIn(at, anchors(to.read_text(encoding="utf-8")), f"{name}：{path}#{at}")
         shown = set(SIMPLIFIED.values())
-        for name in ("README-CN.md", "docs/GUIDE-CN.md"):
+        for name in ("README-CN.md", "docs/GUIDE-CN.md", "docs/CREDITS-CN.md"):
             for line in re.sub(r"(DEVELOPMENT-TW\.md)#[^)]+", r"\1", texts[name]).splitlines():       # 連到繁體文件的標題不算
                 if not any(w in line for w in ("繁體", "鬼滅")):      # 語言按鈕、舉例
                     self.assertEqual(simplified(line), line, name)

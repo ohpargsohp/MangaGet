@@ -12,7 +12,7 @@ Read [docs/DECISIONS.md](docs/DECISIONS.md) before you suggest or change anythin
 - Do not push to `main`, create a tag, or publish a release unless the maintainer asked for exactly that.
 - Never run tests on GitHub. `.github/workflows/` only packages the app. Run tests on your own machine.
 - Do not raise the speed limits in `core/download_manager.py` or shorten the waits. Being gentle on the manga sites matters more than speed.
-- In the README credits, list only projects whose code or ideas were really used. If you are not sure, ask.
+- In the README credits, list only projects whose code or ideas were really used. If you are not sure, ask. Who did what goes in `docs/CREDITS-TW.md`, `docs/CREDITS-CN.md`, and `docs/CREDITS.md`, not in the README.
 
 ## Check your work
 
