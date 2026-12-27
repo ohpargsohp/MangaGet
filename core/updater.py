@@ -114,9 +114,9 @@ class Updater(QThread):
         except UpdateError as exc:
             why = str(exc)
         except requests.RequestException as exc:
-            pair = self.route.pair
-            if not self._moved and self.route.settle(self.cancel):      # 換到備用的代理了，從頭再來一次
-                self._moved, self.route = True, pair.now()
+            chain = self.route.chain
+            if not self._moved and self.route.settle(self.cancel):      # 換到下一個代理了，從頭再來一次
+                self._moved, self.route = True, chain.now()
                 clean(self.base)
                 return self.run()
             why = str(self.route.blame(exc) or tr("連不上 GitHub，或下載到一半斷線"))

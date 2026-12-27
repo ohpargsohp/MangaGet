@@ -23,7 +23,7 @@ from core import chapter_store, notify, safe_json, task_store
 from core.ai_desk import one_line
 from core.chapter_store import safe_name
 from core.download_manager import DownloadManager, DownloadTask, SiteSpeed, TaskState, group_of
-from core.failover import BOTH, MAIN, SPARE
+from core.failover import ALL, BACK, NEXT
 from core.health import Facts, address
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.i18n import tr
@@ -31,10 +31,11 @@ from core.intros import IntroBook
 from core.json_store import JsonListStore
 from core.parser_engine import Chapter, reading_order
 from core.planner import Pace, fastest_first
-from core.proxy import ProxyBook
+from core.proxy import NONE, SAME, SYSTEM, ProxyBook
 from core.shelf import Shelf, record_id
 from core.site_registry import SiteRegistry, site_domain
 from core.sources import SourceBook
+from core.speedtest import rank
 from core.trash import to_trash
 from core.updates import UpdateBook, UpdateChecker
 from engine.saved import SavedCounts
@@ -61,15 +62,15 @@ def done_text(tasks: list) -> str:
 
 
 _PROXY_MOVED = {
-    SPARE: "代理「{name}」壞了，先改用備用的「{spare}」。它恢復了會自己換回來",
-    MAIN: "代理「{name}」恢復了，已經換回來",
-    BOTH: "代理「{name}」和備用的「{spare}」都沒反應。用它們的網站先等著，恢復了會自己接著抓",
+    NEXT: "代理「{names}」壞了，有排別的代理的網站先換下一個。它恢復了會自己換回來",
+    BACK: "代理「{names}」恢復了，已經換回來",
+    ALL: "代理 {names} 都沒反應。用它們的網站先等著，恢復了會自己接著抓",
 }
 
 
 class _ProxySignal(QObject):
-    """代理換到備用、換回來是在背景發生的，用 signal 送回主執行緒。"""
-    moved = Signal(str, str, str)       # 發生什麼（failover.SPARE 等）、原本的名稱、備用的名稱
+    """代理換下一個、換回來是在背景發生的，用 signal 送回主執行緒。"""
+    moved = Signal(str, list)           # 發生什麼（failover.NEXT 等）、代理的名稱
 
 
 class Engine:
@@ -128,8 +129,7 @@ class Engine:
             self.registry.order = [str(k) for k in order]
         self._proxy_signal = _ProxySignal()
         self._proxy_signal.moved.connect(self._on_proxy_moved, Qt.QueuedConnection)
-        self.proxies = ProxyBook(self._settings.get("proxy"), lambda pair, what: self._proxy_signal.moved.emit(
-            what, pair.main.proxy.name, pair.spare.proxy.name))
+        self.proxies = ProxyBook(self._settings.get("proxy"), self._proxy_signal.moved.emit)
         self.gw = HttpGateway(HttpPolicy(), logger=self._log, route=self.proxies.route)
         self.dl = DownloadManager(self.gw)
         self.dl.route_of = lambda key: self.proxies.route(key)
@@ -319,18 +319,48 @@ class Engine:
         self._settings["proxy"] = self.proxies.dump()
         self._save_settings()
 
-    def _pick_proxy(self, key: str, value: str) -> None:
-        """key 是空字串：整體；"github"：檢查新版和更新。"""
-        self.proxies.pick(key, value)
+    def _pick_proxy(self, key: str, value) -> None:
+        """key 是空字串：整體；"github"：檢查新版和更新。value 是 proxy.py 的 SYSTEM 等，或一串排好的代理。"""
+        if isinstance(value, list):
+            self.proxies.arrange(key, value)
+        else:
+            self.proxies.pick(key, value)
         self._save_proxies()
-        p = self.proxies.get(value)
-        site = self.registry.sites[key].name if key in self.registry.sites else tr("MangaGet 更新" if key else "整體設定")
-        self._log(tr("{site} 的代理改成：{what}", site=site, what=p.name if p else tr({"system": "跟著 Windows 的設定", "none": "不用代理"}.get(value, "跟整體一樣"))))
+        what = [self.proxies.get(i).name for i in self.proxies.line(key)] or tr(
+            {SYSTEM: "跟著 Windows 的設定", NONE: "不用代理"}.get(self.proxies.choice(key), "跟整體一樣"))
+        self._log(tr("{site} 的代理改成：{what}", site=self._proxy_place(key), what=what))
 
-    def _on_proxy_moved(self, what: str, name: str, spare: str) -> None:
+    def _proxy_place(self, key: str) -> str:
+        return self.registry.sites[key].name if key in self.registry.sites else tr("MangaGet 更新" if key else "整體設定")
+
+    def _rank_proxies(self, took: dict[str, dict[str, float | None]]) -> int:
+        """
+        照測速的結果，每一站各自排：took 是 {網站: {代理: 幾秒或 None}}。清單裡的全部排進去，連不上的在最後。
+        說了不用代理的不動；整個都連不上的（多半是網站掛了）也不動。回傳排了幾站。
+        """
+        everyone, n = [p.id for p in self.proxies.list], 0
+        for key, got in took.items():
+            mode = self.proxies.choice(key)
+            if key not in self.registry.sites or (self.proxies.choice() if mode == SAME else mode) == NONE or not any(
+                    got.get(p) is not None for p in everyone):
+                continue
+            now = self.proxies.line(key) or self.proxies.line()
+            self.proxies.arrange(key, rank([*now, *(p for p in everyone if p not in now)], got))
+            n += 1
+        if n:
+            self._save_proxies()
+            self._log(tr("照測速的結果排好 {n} 站的代理順序", n=n))
+        return n
+
+    def _put_proxy_choices(self, saved: dict) -> None:
+        """復原。"""
+        self.proxies.load_choices(saved)
+        self._save_proxies()
+
+    def _on_proxy_moved(self, what: str, names: list) -> None:
         if self._closing:
             return
-        text, args = _PROXY_MOVED[what], {"name": name, "spare": spare}
+        text, args = _PROXY_MOVED[what], {"names": names}
         self._log(tr(text, **args))
         self._refresh_sites()
         if self._watching():
@@ -630,9 +660,10 @@ class Engine:
         return {c.key: hosts.get(c.key) or c.base_url or site_domain(c) for c in self.registry.all_sites()}
 
     def _site_addresses(self) -> list[tuple[str, str, int]]:
-        """開著的網站（名稱, 主機, 埠號），測速用。"""
+        """要測速的網站（代號, 主機, 埠號）：開著的。正在喊忙、要我們等的不去吵它。"""
         hosts = self._hosts()
-        return [(c.name, *address(hosts[c.key])) for c in self.registry.all_sites() if c.enabled and hosts[c.key]]
+        return [(c.key, *address(hosts[c.key])) for c in self.registry.all_sites()
+                if c.enabled and hosts[c.key] and not self.dl.gate_of(c.key).hold_left()]
 
     def _health_facts(self) -> Facts:
         """主執行緒用：把狀況抄一份，交給 core/health.py 在背景慢慢看。"""

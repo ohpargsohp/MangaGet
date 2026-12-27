@@ -36,6 +36,14 @@ def label(text: str = "", name: str = "") -> QLabel:
     return w
 
 
+def note(text: str = "", /, **args) -> QLabel:
+    w = label("", "muted")
+    if text:
+        put(w, text, **args)
+    w.setWordWrap(True)         # 英文比較長；不換行會把整頁撐寬，右邊的按鈕就看不到
+    return w
+
+
 ICON_TINT = {"primary": "on_accent", "soft": "accent_ink", "link": "accent_ink", "heroMain": "#1170b4", "hero": "#ffffff"}
 
 

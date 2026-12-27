@@ -7,8 +7,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QVBoxLayout, QW
 
 from gui import theme
 from gui.health_dialog import HealthDialog
-from gui.sites_page import note
-from gui.widgets import ElidedLabel, Toggle, UrlBar, button, choices, label, scroll_area
+from gui.widgets import ElidedLabel, Toggle, UrlBar, button, choices, label, note, scroll_area
 
 
 def _scroll(page_layout) -> QVBoxLayout:

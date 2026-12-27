@@ -382,11 +382,11 @@ class _TaskRunner(QRunnable):
     def _wait_for_net(self, limits: tuple[int, int]) -> None:
         """自己的網路斷了，或代理沒反應：等它回來。剛才因為連不上而調低的速度也還原。"""
         t, route = self.task, self.gate.route()
-        if not (route.pair and route.pair.both) and route.settle(t._cancel):         # 換到備用的了，不用等
+        if not route.hopeless and route.settle(t._cancel):         # 換到下一個代理了，不用等
             return self._fresh(limits)
         if route.own:                       # 不會自己改成直接連
-            if route.pair:
-                t.say("代理「{name}」和備用的都沒反應，恢復了會自己接著抓", name=route.pair.main.proxy.name)
+            if route.chain and len(route.chain.routes) > 1:
+                t.say("排好的 {n} 個代理都沒反應，恢復了會自己接著抓", n=len(route.chain.routes))
             else:
                 t.say("代理「{name}」沒反應，恢復了會自己接著抓", name=route.proxy.name)
             self._say("《{title}》代理「{name}」沒反應，先等著", title=t.title, name=route.proxy.name)

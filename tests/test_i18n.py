@@ -285,16 +285,20 @@ class SwitchTest(Case):
                     for area in w.pages.widget(page).findChildren(QScrollArea):
                         self.assertEqual(area.horizontalScrollBar().maximum(), 0, "右邊被切掉了")
             p = w.proxies.put("A proxy with quite a long name", "socks5", "a.very.long.host.name.example.com", 65535, "me", "x")
-            w._pick_proxy("", p.id)
-            w._tested = {p.id: Result(0.12, 4, sites=dict.fromkeys(("One site", "Another site", "A third site"), False))}
+            w._pick_proxy("", [p.id])
+            w._tested = {"none": Result(0.12, 5), p.id: Result(0.12, 4)}
+            w._took = {k: {"none": 0.1, p.id: None} for k in ("fake", "wide")}
             w._go(PAGE_SITES)
-            for key in ("", "wide", GITHUB):
+            for key in ("", "wide", GITHUB, "代理"):
                 with self.subTest(language=code, site=key):
-                    w._show_site(key)
+                    w._show_tab("proxies" if key == "代理" else "sites")
+                    if key != "代理":
+                        w._show_site(key)
                     for _ in range(4):
                         self.app.processEvents()
-                    self.assertEqual(w.site_scroll.horizontalScrollBar().maximum(), 0, "右邊被切掉了")
-                    for x in w.site_scroll.widget().findChildren(QLabel):
+                    area = w.site_scroll if key != "代理" else w.proxy_scroll
+                    self.assertEqual(area.horizontalScrollBar().maximum(), 0, "右邊被切掉了")
+                    for x in area.widget().findChildren(QLabel):
                         if x.isVisible() and x.wordWrap():
                             self.assertGreaterEqual(x.height(), x.heightForWidth(x.width()), f"字被切掉了：{x.text()}")
             w.dl.tasks.clear()

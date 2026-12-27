@@ -13,11 +13,11 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import Qt
 
 from tests.helper import Case, FakeSite, qt_app
-from core import failover, health, net, proxy, secret, speedtest
+from core import health, net, proxy, secret, speedtest
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
 from core.parser_engine import Chapter
-from core.proxy import DIRECT, FOLLOW, GITHUB, NONE, SAME, SYSTEM, ProxyBook, ProxyTrouble, Route, parse
+from core.proxy import DIRECT, FOLLOW, GITHUB, MOST, NONE, OWN, SAME, SYSTEM, ProxyBook, ProxyTrouble, Route, parse, parse_many
 from core.site_registry import SiteConfig
 
 WORD = "s3cret:pa/ss@word"
@@ -158,29 +158,69 @@ class BookTest(unittest.TestCase):
     def test_whole_and_one_site(self):
         b = ProxyBook()
         p, q = b.put("家", "socks5", "a", 1), b.put("公司", "http", "b", 2)
-        b.pick("", p.id)
+        b.arrange("", [p.id])
         self.assertEqual([b.route(k).proxy for k in ("dm5", GITHUB)], [p, p], "沒另外選的跟整體一樣")
-        b.pick("dm5", q.id)
+        b.arrange("dm5", [q.id])
         b.pick("x", NONE)
         self.assertEqual((b.route("dm5").proxy, b.route("x"), b.route("y").proxy), (q, DIRECT, p))
         again = ProxyBook(json.loads(json.dumps(b.dump())))
-        self.assertEqual((again.list, again.all, again.sites), (b.list, b.all, b.sites))
+        self.assertEqual((again.list, again.choices()), (b.list, b.choices()))
         b.pick("dm5", SAME)
         self.assertEqual((b.choice("dm5"), b.route("dm5").proxy), (SAME, p))
         for key, wrong in (("", SAME), ("dm5", SYSTEM), ("dm5", "沒有")):
             with self.assertRaises(ValueError):
                 b.pick(key, wrong)
+        for wrong in ([], ["沒有"]):
+            with self.assertRaises(ValueError):
+                b.arrange("dm5", wrong)
+
+    def test_order(self):
+        b = ProxyBook()
+        ids = [b.put(n, "http", n, 1).id for n in "甲乙丙"]
+        b.pick("", OWN)
+        self.assertEqual(b.line(), ids, "第一次選：清單的全部排進去，第一個是主要的，其他備援")
+        b.pick("dm5", OWN)
+        self.assertEqual(b.line("dm5"), ids, "抄整體的")
+        b.arrange("dm5", [ids[2], ids[0]])
+        self.assertEqual((b.route("dm5").proxy.name, b.route("x").proxy.name, b.used_by(ids[0])), ("丙", "甲", [("", 1), ("dm5", 2)]))
+        new = b.put("丁", "http", "d", 1).id
+        self.assertEqual((b.line(), b.line("dm5")), ([*ids, new], [ids[2], ids[0]]), "新的排在整體的最後；自己排過的網站不動")
+        kept = b.choices()
+        b.pick("dm5", SAME)
+        b.pick("", NONE)
+        b.load_choices(kept)
+        self.assertEqual(b.choices(), kept, "可以復原")
+
+    def test_v50_settings_move_over(self):
+        """v48～v50：一個代理綁一個備用。"""
+        rows = [{"id": i, "name": i, "kind": "http", "host": i, "port": 1, "user": "", "password": ""} | ({"backup": "b"} if i == "a" else {}) for i in "abc"]
+        b = ProxyBook({"list": rows, "all": "a", "sites": {"dm5": "c", "x": NONE}})
+        self.assertEqual((b.line(), b.line("dm5"), b.choice("x")), (["a", "b"], ["c"], NONE))
+
+    def test_old_version_can_read_it(self):
+        """更新失敗會退回舊版。舊版只認得 all、sites、backup 這幾欄的字串，讀不懂就會變成直接連，甚至打不開。"""
+        b = ProxyBook()
+        ids = [b.put(n, "http", n, 1).id for n in "甲乙丙"]
+        b.arrange("", ids)
+        b.arrange("dm5", [ids[2], ids[1]])
+        b.pick("x", NONE)
+        d = b.dump()
+        self.assertEqual((d["all"], d["sites"]), (ids[0], {"dm5": ids[2], "x": NONE}))
+        self.assertEqual([r.get("backup") for r in d["list"]], [ids[1], None, ids[1]])
+        d["sites"]["dm5"] = ids[0]                      # 在舊版改過，再更新回來：聽舊版改的
+        self.assertEqual(ProxyBook(d).line("dm5"), [ids[0], ids[1]])
 
     def test_delete_and_edit(self):
         b = ProxyBook()
-        p = b.put("家", "http", "a", 1, "me", WORD)
-        b.pick("", p.id)
-        b.pick("dm5", p.id)
-        self.assertEqual(b.used_by(p.id), ["", "dm5"])
+        p, q = b.put("家", "http", "a", 1, "me", WORD), b.put("公司", "http", "c", 1)
+        b.arrange("", [p.id, q.id])
+        b.arrange("dm5", [p.id])
         b.put("新家", "socks5", "b", 2, "me", None, p.id)
-        self.assertEqual((len(b.list), b.route("dm5").proxy.password, b.route("dm5").proxy.name), (1, WORD, "新家"), "沒改密碼就留著")
+        self.assertEqual((len(b.list), b.route("dm5").proxy.password, b.route("dm5").proxy.name), (2, WORD, "新家"), "沒改密碼就留著")
         b.drop(p.id)
-        self.assertEqual((b.list, b.all, b.sites), ([], SYSTEM, {}))
+        self.assertEqual((b.line(), b.choice("dm5")), ([q.id], SAME), "整體還有別的就往前遞補；只有它的，改回跟整體一樣")
+        b.drop(q.id)
+        self.assertEqual((b.list, b.all, b.sites, b.order), ([], SYSTEM, {}, {}))
 
     def test_password_is_not_shown(self):
         b = ProxyBook()
@@ -198,6 +238,46 @@ class BookTest(unittest.TestCase):
         self.assertEqual(parse("127.0.0.1:7890"), {"host": "127.0.0.1", "port": 7890})
         self.assertEqual(parse("a:99999999"), {})
         self.assertTrue(proxy.Proxy("1", "n", "socks5", "h", 1).url().startswith("socks5h://"), "網址要由代理去查")
+
+    def test_import_lines(self):
+        got = parse_many("""# 我的
+http://u:p%40x@1.2.3.4:8080 # 日本
+socks5h://h.example:1080
+5.6.7.8:3128
+5.6.7.8:3128:me:pa:s#s
+me:pw@9.9.9.9:80
+
+vmess://abc
+這行看不懂 s3cret
+1.2.3.4
+ftp://1.2.3.4:21
+""", "socks5")
+        self.assertEqual([(i["kind"], i["host"], i["port"], i["user"], i["password"], i["name"]) for i in got.items], [
+            ("http", "1.2.3.4", 8080, "u", "p@x", "日本"), ("socks5", "h.example", 1080, "", "", ""), ("socks5", "5.6.7.8", 3128, "", "", ""),
+            ("socks5", "5.6.7.8", 3128, "me", "pa:s#s", ""), ("socks5", "9.9.9.9", 80, "me", "pw", "")])
+        self.assertEqual((got.bad, got.other), ([9, 10, 11], 1))
+        for word in ("s3cret", "pa:s#s", "p@x"):
+            self.assertNotIn(word, repr(got), "印出來也不能有密碼")
+
+    def test_import_clash(self):
+        got = parse_many("mixed-port: 7890\nproxies:\n  - {name: a, type: vmess, server: x, port: 1}\n  - {name: 公司, type: socks5, server: h, port: 1080, username: u, password: 123}\n  - 壞的\n")
+        self.assertEqual([(i["name"], i["kind"], i["host"], i["port"], i["password"]) for i in got.items],
+                         [("Clash", "http", "127.0.0.1", 7890, ""), ("公司", "socks5", "h", 1080, "123")], "先加 Clash 在這台電腦上開的那一個")
+        self.assertEqual((got.other, got.clash), (2, True))
+        for odd in ("port: [", "proxies: 5", "port: 99999999", "socks-port: 1080\n"):
+            parse_many(odd)             # 怪檔案不能讓程式停掉
+
+    def test_import_adds_only_new_ones(self):
+        b = ProxyBook()
+        old = b.put("原本的", "http", "Host.example", 80, "me", WORD)
+        b.arrange("", [old.id])
+        n = b.add_many(parse_many("http://me:other@host.example:80 # 換了名稱\nhost.example:80\nhost.example:80\n1.1.1.1:1").items)
+        self.assertEqual((n, len(b.list), b.get(old.id)), (2, 3, old), "重複的不加，原本的不動")
+        self.assertEqual(len(b.line()), 3, "整體是照順序用的，新的排在後面備援")
+        self.assertEqual(len({p.name for p in b.list}), 3)
+        self.assertFalse(any("1.1.1.1" in p.name or "example" in p.name for p in b.list), "沒取名字不能拿位址當名字")
+        b.add_many([{"kind": "http", "host": f"h{i}", "port": 1} for i in range(200)])
+        self.assertEqual(len(b.list), MOST)
 
 
 class WayTest(Case):
@@ -217,7 +297,7 @@ class WayTest(Case):
 
     def use(self, kind, port, **word):
         p = self.book.put("我的", kind, "127.0.0.1", port, **word)
-        self.book.pick("fake", p.id)
+        self.book.arrange("fake", [p.id])
         return p
 
     def start(self, *chapters):
@@ -362,13 +442,13 @@ class FailoverTest(unittest.TestCase):
 
     def setUp(self):
         self.said = []
-        self.book = ProxyBook(tell=lambda pair, what: self.said.append(what))
+        self.book = ProxyBook(tell=lambda what, names: self.said.append((what, *names)))
         self.addCleanup(self.book.close)
-        b = self.book.put("備用", "http", "b", 2)
-        a = self.book.put("主要", "http", "a", 1, backup=b.id)
-        self.book.pick("", a.id)
-        self.pair, self.state, self.asked = self.book.pair(a.id), {"主要": "ok", "備用": "ok"}, []
-        for p in (mock.patch.object(Route, "check", lambda r: self.look(r.proxy.name)), mock.patch("core.failover.GAP", 0.01)):
+        self.ids = [self.book.put(n, "http", n, 1).id for n in ("一", "二", "三")]
+        self.book.arrange("", self.ids)
+        self.state, self.asked = {"一": "ok", "二": "ok", "三": "ok"}, []
+        for p in (mock.patch.object(Route, "check", lambda r: self.look(r.proxy.name)), mock.patch("core.failover.GAP", 0.01),
+                  mock.patch("core.failover.JUST", 0.0)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -377,100 +457,106 @@ class FailoverTest(unittest.TestCase):
         got = self.state[name]
         return got.pop(0) if isinstance(got, list) else got
 
-    def way(self):
-        return self.book.route("dm5").proxy.name
+    def way(self, key="dm5"):
+        return self.book.route(key).proxy.name
 
-    def settle(self):
-        return self.book.route("dm5").settle(threading.Event())
+    def settle(self, key="dm5"):
+        return self.book.route(key).settle(threading.Event())
+
+    def node(self, at):
+        return self.book._nodes[self.ids[at]][1]
+
+    def idle(self, key=""):
+        self.assertTrue(self.book._routes[key]._idle.wait(5))
 
     def test_switch_only_after_three_times(self):
-        self.state["主要"] = ["dead", "dead", "ok"]
+        self.state["一"] = ["dead", "dead", "ok"]
         self.assertFalse(self.settle())
-        self.assertEqual((self.way(), self.asked, self.said), ("主要", ["主要"] * 3, []), "一時不通不能換")
+        self.assertEqual((self.way(), self.asked, self.said), ("一", ["一"] * 3, []), "一時不通不能換")
         self.assertFalse(self.settle())
         self.assertEqual(len(self.asked), 3, "剛查過是好的，不要一直查")
-        self.pair._fine = 0
-        self.state["主要"] = "dead"
+        self.node(0).fine = 0
+        self.state["一"] = "dead"
         self.assertTrue(self.settle())
-        self.assertEqual((self.way(), self.said), ("備用", [failover.SPARE]))
+        self.assertEqual((self.way(), self.said), ("二", [("next", "一")]))
 
-    def test_wrong_password_switches_too(self):
-        self.state["主要"] = "auth"
+    def test_skips_the_broken_ones(self):
+        self.state.update({"一": "dead", "二": "auth"})
         self.assertTrue(self.settle())
+        self.assertEqual((self.way(), self.said), ("三", [("next", "一")]), "第二個也壞，直接用第三個")
+        self.assertTrue(self.book.down(self.ids[1]))
+
+    def test_every_site_knows_at_once(self):
+        """一站發現壞了，別站不用再等、再查一次。"""
+        self.book.arrange("dm5", [self.ids[0], self.ids[2]])
+        self.state["一"] = "dead"
+        self.assertTrue(self.settle())
+        asked = len(self.asked)
+        self.assertEqual((self.way("dm5"), self.way("別站"), len(self.asked), self.said), ("三", "二", asked, [("next", "一")]))
 
     def test_whole_network_blinked(self):
-        self.state["主要"] = ["dead", "dead", "dead", "ok"]
+        self.state["一"] = ["dead", "dead", "dead", "ok"]
         self.assertFalse(self.settle())
-        self.assertEqual((self.way(), self.said), ("主要", []), "整個網路斷了一下，不是代理的事")
+        self.assertEqual((self.way(), self.said), ("一", []), "整個網路斷了一下，不是代理的事")
 
-    def test_both_down_stays_and_says_once(self):
-        self.state.update({"主要": "dead", "備用": "dead"})
-        self.assertFalse(self.settle())
-        self.assertFalse(self.settle())
-        self.assertEqual((self.way(), self.said), ("主要", [failover.BOTH]))
-        self.state["備用"] = "ok"
+    def test_all_down_stays_and_says_once(self):
+        self.book.arrange("dm5", self.ids)
+        self.state.update({"一": "dead", "二": "dead", "三": "dead"})
+        for key in ("dm5", "別站", "dm5"):
+            self.assertFalse(self.settle(key))
+            self.assertTrue(self.book.route(key).hopeless)
+        self.assertEqual((self.way(), self.said), ("一", [("all", "一", "二", "三")]), "順序一樣的網站只說一次")
+        self.state["三"] = "ok"
         self.assertTrue(self.settle())
-        self.assertEqual(self.way(), "備用")
+        self.assertEqual((self.way(), self.book.route("dm5").hopeless), ("三", False), "哪一個先好就先用哪一個")
 
     def test_back_after_a_while(self):
-        self.state["主要"] = "dead"
+        self.state["一"] = "dead"
         self.settle()
-        self.state["主要"] = "ok"
+        self.state["一"] = "ok"
         self.asked.clear()
         self.way()
         self.assertEqual(self.asked, [], "10 分鐘內不看")
         for n in range(3):
-            self.pair._look = 0
-            self.assertTrue(self.pair.on_spare)
+            self.node(0).look = 0
+            self.assertTrue(self.node(0).down)
             self.way()
-            self.assertTrue(self.pair._idle.wait(5))
+            self.idle()
             if n == 0:
-                self.assertGreater(self.pair._look, time.monotonic() + 30, "每次要隔開")
-        self.assertEqual((self.way(), self.said), ("主要", [failover.SPARE, failover.MAIN]))
+                self.assertGreater(self.node(0).look, time.monotonic() + 30, "每次要隔開")
+        self.assertEqual((self.way(), self.said), ("一", [("next", "一"), ("back", "一")]))
 
     def test_not_back_if_it_wobbles(self):
-        self.state["主要"] = "dead"
+        self.state["一"] = "dead"
         self.settle()
-        self.state["主要"] = ["ok", "ok", "dead", "ok", "ok"]
+        self.state["一"] = ["ok", "ok", "dead", "ok", "ok"]
         for _ in range(5):
-            self.pair._look = 0
+            self.node(0).look = 0
             self.way()
-            self.pair._idle.wait(5)
-        self.assertEqual(self.way(), "備用", "要連續三次")
+            self.idle()
+        self.assertEqual(self.way(), "二", "要連續三次")
 
-    def test_spare_breaks(self):
-        self.state["主要"] = "dead"
+    def test_the_next_one_breaks(self):
+        self.state["一"] = "dead"
         self.settle()
-        self.state.update({"主要": "ok", "備用": "dead"})
-        self.assertTrue(self.settle(), "備用的也壞了、原本的好了：馬上換回來，不用等")
-        self.assertEqual(self.way(), "主要")
+        self.state.update({"一": "ok", "二": "dead"})
+        self.assertTrue(self.settle())
+        self.assertEqual(self.way(), "一", "第二個也壞了、第一個好了：馬上換回第一個，不用等")
 
     def test_other_changes_keep_the_state(self):
-        self.state["主要"] = "dead"
+        self.state["一"] = "dead"
         self.settle()
         self.book.pick("dm5", NONE)
         self.book.put("別的", "http", "c", 3)
-        self.assertEqual(self.book.route("x").proxy.name, "備用")
-        self.pair.back()
-        self.assertEqual(self.book.route("x").proxy.name, "主要", "使用者自己換回來")
+        self.assertEqual(self.way("x"), "二")
+        self.book.back(self.ids[0])
+        self.assertEqual(self.way("x"), "一", "使用者自己換回來")
 
-    def test_saved_and_deleted(self):
-        saved = json.loads(json.dumps(self.book.dump()))
-        again = ProxyBook(saved)
-        self.addCleanup(again.close)
-        a = next(p for p in again.list if p.name == "主要")
-        self.assertEqual(again.pair(a.id).spare.proxy.name, "備用")
-        again.put("主要", "http", "a", 1, pid=a.id)
-        self.assertIsNotNone(again.pair(a.id), "沒說要改備用就留著")
-        again.drop(a.backup)
-        self.assertEqual((again.pair(a.id), again.list[0].backup), (None, ""))
-        saved["list"][1]["backup"] = saved["list"][1]["id"]
-        self.assertIsNone(ProxyBook(saved).pair(a.id), "不能拿自己當備用")
-
-    def test_no_backup_is_instant(self):
-        self.assertFalse(Route(proxy.Proxy("1", "x", "http", "h", 1)).settle(threading.Event()))
+    def test_only_one_is_instant(self):
+        self.book.arrange("dm5", self.ids[:1])
+        self.assertFalse(self.settle())
         self.assertFalse(FOLLOW.settle(threading.Event()))
-        self.assertEqual(self.asked, [])
+        self.assertEqual(self.asked, [], "沒得換就不用查，照舊等它")
 
 
 class FailoverWayTest(WayTest):
@@ -489,9 +575,9 @@ class FailoverWayTest(WayTest):
 
     def both(self, main, spare):
         b = self.book.put("備用", "http", "127.0.0.1", spare)
-        a = self.book.put("主要", "http", "127.0.0.1", main, backup=b.id)
-        self.book.pick("fake", a.id)
-        return self.book.pair(a.id)
+        a = self.book.put("主要", "http", "127.0.0.1", main)
+        self.book.arrange("fake", [a.id, b.id])
+        return lambda: self.book.down(a.id)
 
     def test_main_is_down(self):
         spare = HttpProxy(self.site)
@@ -505,7 +591,7 @@ class FailoverWayTest(WayTest):
         """抓到一半壞了，而且圖片網址只給原本那條路：換過去之後整話重新問一次。"""
         main, spare = HttpProxy(self.site), HttpProxy(self.site)
         self.addCleanup(spare.close)
-        pair = self.both(main.port, spare.port)
+        down = self.both(main.port, spare.port)
         real, first = FakeSite._answer, []
 
         def answer(site, h):
@@ -524,7 +610,7 @@ class FailoverWayTest(WayTest):
         self.mark = 1
         with mock.patch.object(FakeSite, "_answer", answer):
             t = self.end(self.start(1))
-        self.assertEqual((t.state, pair.on_spare), (TaskState.DONE, True))
+        self.assertEqual((t.state, down()), (TaskState.DONE, True))
         self.assertGreaterEqual(sum(p == "/c/1" for _, p in self.site.times), 2, "圖片網址要重新拿")
         self.assertIn("中途換了代理", "\n".join(self.logs))
 
@@ -532,11 +618,11 @@ class FailoverWayTest(WayTest):
         main, spare = HttpProxy(self.site), HttpProxy(self.site)
         self.addCleanup(main.close)
         self.addCleanup(spare.close)
-        pair = self.both(main.port, spare.port)
+        down = self.both(main.port, spare.port)
         for code in (403, 429, 503):
             self.site.rules.update({(1, n): code for n in range(1, 6)})
             self.end(self.start(1))
-            self.assertEqual((pair.on_spare, spare.asked), (False, []), f"{code} 是網站的意思，不能換條路再敲門")
+            self.assertEqual((down(), spare.asked), (False, []), f"{code} 是網站的意思，不能換條路再敲門")
 
     def test_both_down_then_spare_comes_back(self):
         port = free_port()
@@ -545,7 +631,7 @@ class FailoverWayTest(WayTest):
         end = time.monotonic() + 20
         while "都沒反應" not in t.text() and time.monotonic() < end:
             time.sleep(0.02)
-        self.assertIn("代理「主要」和備用的都沒反應", t.text())
+        self.assertIn("排好的 2 個代理都沒反應", t.text())
         self.assertNotIn("後重試", "\n".join(self.logs), "兩個都查過是壞的，就不要再重試")
         self.assertEqual(self.site.requests, 0)
         spare = HttpProxy(self.site, port=port)
@@ -592,26 +678,89 @@ class BlameTest(Case):
         self.assertEqual([f.args["site"] for f in got if f.what == "site"], ["甲", "丙"], "代理壞了就不要怪網站")
         self.assertNotIn("10.9.8.7", str(got))
 
+    def test_health_looks_at_the_whole_line(self):
+        """排在後面的平常沒在用，壞了也要早點知道。"""
+        b = ProxyBook()
+        ids = [b.put(n, "http", n, 1).id for n in ("一", "二", "三")]
+        b.arrange("", ids)
+        b._nodes[ids[0]][1].sink()
+        facts = health.Facts(base=self.dir, root=self.dir, routes={"甲": b.route("甲"), "乙": b.route("乙")}, sites=[("甲", "a.test", 1, 0)])
+        with mock.patch("core.proxy.Route.check", lambda r: "dead" if r.proxy.name == "三" else "ok"), mock.patch("core.health._reach", return_value=True), \
+                mock.patch("core.health._tasks_xml", return_value=""), mock.patch("core.ai_apps.find", return_value=[]):
+            got = [(f.level, f.args["name"]) for f in health.check(facts) if f.what == "proxy"]
+        self.assertEqual(got, [("ok", "一"), ("warn", "一"), ("ok", "二"), ("bad", "三")])
+
 
 class SpeedTestTest(unittest.TestCase):
     def test_result(self):
-        steps = iter([0.2, OSError(), 0.4, 0.3, 0.1, 0.1, OSError()])
+        steps = iter([0.2, OSError(), 0.4, 0.3, 0.1])
 
         def dial(_self, *_a, **_k):
             x = next(steps)
             if isinstance(x, Exception):
                 raise x
             return x
-        with mock.patch.object(Route, "dial", dial), mock.patch("core.speedtest.ThreadPoolExecutor") as pool:
-            pool.return_value.__enter__.return_value.map = map
-            r = speedtest.measure(DIRECT, [("甲", "a", 443), ("乙", "b", 443)])
-        self.assertEqual((r.good, r.seconds, r.sites), (4, 0.25, {"甲": True, "乙": False}))
+        with mock.patch.object(Route, "dial", dial):
+            r = speedtest.measure(DIRECT)
+        self.assertEqual((r.good, r.seconds), (4, 0.25))
 
     def test_dead_and_wrong_password(self):
         for auth in (True, False):
             with mock.patch.object(Route, "dial", side_effect=ProxyTrouble("我的", auth)) as dial:
-                r = speedtest.measure(DIRECT, [("甲", "a", 443)])
-            self.assertEqual((r.auth, r.good, r.seconds, r.sites, dial.call_count), (auth, 0, None, {}, 1 if auth else 2))
+                r = speedtest.measure(DIRECT)
+            self.assertEqual((r.auth, r.good, r.seconds, dial.call_count), (auth, 0, None, 1 if auth else 2))
+
+    def test_reach(self):
+        for steps, want in (([0.5, 0.2], 0.2), ([OSError(), 0.4], 0.4), ([OSError(), ProxyTrouble("x")], None)):
+            with mock.patch.object(Route, "dial", side_effect=steps):
+                self.assertEqual(speedtest.reach(DIRECT, "a", 443), want)
+
+    def test_rank(self):
+        rank = speedtest.rank
+        self.assertEqual(rank(["a", "b", "c", "d"], {"a": 0.5, "b": None, "c": 0.2}), ["c", "a", "b", "d"], "快的在前，連不上、沒測到的最後")
+        self.assertEqual(rank(["b", "a"], {"a": 0.2, "b": 0.2}), ["b", "a"], "一樣快的不動")
+        self.assertEqual(rank(["b", "a"], {"a": None, "b": None}), ["b", "a"], "都連不上是網站掛了，不動")
+
+    def test_every_proxy_visits_every_site_gently(self):
+        """每個代理都要去連每個漫畫網站；同一個網站一次只有一個代理，而且隔一下；壞的代理不去敲。"""
+        qt_app()
+        now, most, seen, lock = {}, {}, [], threading.Lock()
+
+        def reach(route, host, _port):
+            with lock:
+                now[host] = now.get(host, 0) + 1
+                most[host] = max(most.get(host, 0), now[host])
+                seen.append((time.monotonic(), host, route.proxy.name))
+            time.sleep(0.01)
+            with lock:
+                now[host] -= 1
+            return None if (host, route.proxy.name) == ("乙站", "一") else 0.1
+        routes = [(n, Route(proxy.Proxy(n, n, "http", n, 1))) for n in ("一", "二", "壞")]
+        t, done, got = speedtest.SpeedTest(routes, [("a", "甲站", 443), ("b", "乙站", 443)]), [], {}
+        t.done.connect(lambda n, r: done.append((n, r.good)), Qt.DirectConnection)
+        t.reached.connect(lambda n, k, x: got.__setitem__((n, k), x), Qt.DirectConnection)
+        with mock.patch("core.speedtest.measure", lambda r, _c: speedtest.Result(0.1, 0 if r.proxy.name == "壞" else 5)), \
+                mock.patch("core.speedtest.reach", reach), mock.patch("core.speedtest.GAP", 0.1):
+            t.run()
+        self.assertEqual(sorted(done), [("一", 5), ("二", 5), ("壞", 0)])
+        self.assertEqual(got, {("一", "a"): 0.1, ("二", "a"): 0.1, ("一", "b"): None, ("二", "b"): 0.1})
+        self.assertEqual(set(most.values()), {1})
+        for host in ("甲站", "乙站"):
+            times = [x for x, h, _ in seen if h == host]
+            self.assertGreaterEqual(times[1] - times[0], 0.1)
+
+    def test_many_dead_ones_do_not_take_forever(self):
+        """五十個壞的，一個一個等要十幾分鐘。"""
+        qt_app()
+        t = speedtest.SpeedTest([(str(n), Route(proxy.Proxy(str(n), "x", "http", "h", 1))) for n in range(50)], [])
+
+        def slow(_r, _c):
+            time.sleep(0.05)
+            return speedtest.Result()
+        with mock.patch("core.speedtest.measure", slow):
+            began = time.monotonic()
+            t.run()
+        self.assertLess(time.monotonic() - began, 1.2)
 
 
 class PageTest(Case):
@@ -651,18 +800,48 @@ class PageTest(Case):
         p = w.proxies.put("家裡", "socks5", "127.0.0.1", 1, "me", WORD)
         w._save_proxies()
         w._show_site("two")
-        self.pick(w, p.id)
+        self.pick(w, OWN)
         self.assertEqual((w.dl.route_of("two").proxy, w.dl.route_of("one")), (p, FOLLOW))
         w._show_site(GITHUB)
         self.pick(w, NONE)
+        self.assertEqual(self.saved()["proxy"]["order"], {"two": [p.id]})
         self.assertEqual(self.saved()["proxy"]["sites"], {"two": p.id, GITHUB: NONE})
-        badges = {r.key: r.badge.text() for i in range(w.site_rows.count()) for r in [w.site_rows.itemAt(i).widget()]}
-        self.assertEqual((badges["two"], badges[GITHUB], badges["one"], badges["slow"]), ("家裡", "直接連", "", "隔 10 秒"))
+        self.assertEqual({k: self.badges(w)[k] for k in ("two", GITHUB, "one", "slow")}, {"two": "家裡", GITHUB: "直接連", "one": "", "slow": "隔 10 秒"})
         w.close()
         w = self.open()
         self.assertEqual((w.dl.route_of("two").proxy.password, w.proxies.route(GITHUB)), (WORD, DIRECT))
         self.assertNotIn(WORD, (self.dir / "mangaget.log").read_text("utf-8") if (self.dir / "mangaget.log").exists() else "")
         self.assertIs(w.dl.gate_of("two").route().proxy, w.proxies.list[0], "圖片、封面、搜尋都從這個閘門過")
+
+    def badges(self, w):
+        return {r.key: r.badge.text() for i in range(w.site_rows.count()) for r in [w.site_rows.itemAt(i).widget()]}
+
+    def press(self, w, tip, at=0):
+        """這一頁上看得到的按鈕：第幾個叫這個名字的。"""
+        from PySide6.QtWidgets import QPushButton
+        found = [b for b in w.site_stack.findChildren(QPushButton) if b.isVisibleTo(w) and tip in (b.text(), b.toolTip())]
+        found[at].click()
+        self.settle()
+
+    def test_arrange_with_arrows(self):
+        w = self.open()
+        a, b, c = (w.proxies.put(n, "http", n, 1).id for n in "甲乙丙")
+        w._show_site("two")
+        self.pick(w, OWN)
+        self.assertEqual(w.proxies.line("two"), [a, b, c])
+        w.site_scroll.verticalScrollBar().setValue(9999)
+        n = 1                                           # 第 0 個「上移」是網站自己的順序
+        self.press(w, "上移：先用它", n + 1)
+        self.assertEqual(w.proxies.line("two"), [b, a, c])
+        self.press(w, "從這一站拿掉", 1)
+        self.assertEqual((w.proxies.line("two"), self.saved()["proxy"]["order"]["two"]), ([b, c], [b, c]))
+        self.press(w, "從這一站拿掉", 1)
+        self.press(w, "從這一站拿掉")
+        self.assertEqual(w.proxies.line("two"), [b], "剩一個的時候不能拿掉：空的等於沒有選")
+        w._pick_proxy("one", [c, b])
+        w.proxies._nodes[c][1].sink()
+        w._refresh_sites()
+        self.assertEqual((self.badges(w)["one"], self.badges(w)["two"]), ("用備援", "乙"))
 
     def test_speed_copy_and_reset(self):
         w = self.open()
@@ -696,57 +875,100 @@ class PageTest(Case):
         e._save()
         self.assertIsNone(e.result_args["password"], "沒動就是不改")
 
-    def test_backup_on_the_page(self):
-        from PySide6.QtWidgets import QLabel, QPushButton
-        from gui.proxy_dialog import ProxyDialog
-        w = self.open()
-        b = w.proxies.put("公司", "http", "b", 2)
-        a = w.proxies.put("家裡", "http", "a", 1)
-        self.assertTrue(ProxyDialog(a, [], w).spare.isHidden() or not ProxyDialog(a, [], w).spare.parent().isVisible())
-        d = ProxyDialog(a, [b], w)
-        d._backup = b.id
-        d._save()
-        w.proxies.put(**d.result_args)
-        w._save_proxies()
-        w._pick_proxy("two", a.id)
-        self.assertEqual(next(x for x in self.saved()["proxy"]["list"] if x["name"] == "家裡")["backup"], b.id)
+    def words(self, w):
+        from PySide6.QtWidgets import QLabel
+        self.settle()
+        return [x.full() if hasattr(x, "full") else x.text() for x in w.site_stack.currentWidget().findChildren(QLabel) if x.isVisibleTo(w)]
 
-        def words():
-            self.settle()
-            return "\n".join(x.text() for x in w.site_scroll.widget().findChildren(QLabel) if x.isVisibleTo(w))
-        w._show_site("")
-        self.assertIn("備用：公司", words())
+    def test_down_is_told_and_shown(self):
+        w = self.open()
+        a, b = (w.proxies.put(n, "http", n, 1).id for n in ("家裡", "公司"))
+        w._pick_proxy("two", [a, b])
         with mock.patch.object(Route, "check", lambda r: "dead" if r.proxy.name == "家裡" else "ok"), mock.patch("core.failover.GAP", 0.01), \
                 mock.patch("core.notify.show", return_value=True) as show:
             self.assertTrue(w.dl.route_of("two").settle(threading.Event()))
             end = time.monotonic() + 5
             while not show.called and time.monotonic() < end:
                 self.app.processEvents()
-        self.assertIn("先改用備用的「公司」", show.call_args[0][1])
-        self.assertIn("現在用備用的「公司」", words())
-        badges = {r.key: r.badge.text() for i in range(w.site_rows.count()) for r in [w.site_rows.itemAt(i).widget()]}
-        self.assertEqual((badges["two"], badges["one"]), ("用備用的", ""))
-        next(x for x in w.site_scroll.widget().findChildren(QPushButton) if x.text() == "現在換回來" and x.isVisibleTo(w)).click()
-        self.settle()
+        self.assertIn("代理「家裡」壞了", show.call_args[0][1])
+        self.assertEqual((self.badges(w)["two"], self.badges(w)["one"]), ("用備援", ""))
+        w._show_tab("proxies")
+        self.assertTrue(any("壞了，用它的網站先換下一個" in x for x in self.words(w)))
+        self.press(w, "現在換回來")
         self.assertEqual(w.dl.route_of("two").proxy.name, "家裡")
 
-    def test_test_button(self):
+    def test_speed_table_and_order_by_it(self):
         w = self.open()
-        w.proxies.put("家裡", "http", "127.0.0.1", 1)
-        with mock.patch("core.speedtest.measure", return_value=speedtest.Result(0.1, 5, sites={"one": True})):
-            w._on_speedtest()
+        a, b = (w.proxies.put(n, "http", n, 1).id for n in ("家裡", "公司"))
+        w._pick_proxy("slow", NONE)
+        w._show_tab("proxies")
+        w._refresh_sites()
+        took = {("one", a): 0.5, ("one", b): 0.2, ("two", a): 0.3, ("two", b): None, ("slow", a): 0.3, ("slow", b): 0.1}
+
+        def reach(route, host, _port):
+            return took.get((host, next((p.id for p in w.proxies.list if p == route.proxy), "")), 0.01)      # 直接連最快，但它不能排進去
+        with mock.patch("core.speedtest.measure", return_value=speedtest.Result(0.1, 5)), mock.patch("core.speedtest.reach", reach), \
+                mock.patch("core.speedtest.GAP", 0.0), \
+                mock.patch.object(w, "_site_addresses", return_value=[(k, k, 443) for k in ("one", "two", "slow")]):
+            self.press(w, "開始測速")
             end = time.monotonic() + 10
             while w._speedtest is not None and time.monotonic() < end:
                 self.app.processEvents()
-        self.assertIsNone(w._speedtest)
-        self.assertEqual(len(w._tested), 2, "直接連也一起測，才有得比")
+        words = self.words(w)
+        self.assertEqual([words.count(x) for x in ("0.50", "0.20", "連不上", "5 次通 5 次")], [1, 1, 1, 3], "每個代理連每個網站都有一格")
+        self.press(w, "照測速結果排")
+        self.assertEqual((w.proxies.line("one"), w.proxies.line("two"), w.proxies.choice("slow")), ([b, a], [a, b], NONE), "各站各排各的；說不用代理的不動")
+        w.toast._on_undo()
+        self.assertEqual((w.proxies.choice("one"), w.proxies.choice("two")), (SAME, SAME))
+
+    def test_stopped_test_cannot_be_used(self):
+        w = self.open()
+        w.proxies.put("家裡", "http", "a", 1)
+        w._show_tab("proxies")
+        w._refresh_sites()
+        with mock.patch("core.speedtest.measure", return_value=speedtest.Result(0.1, 5)), mock.patch("core.speedtest.reach", return_value=0.1), \
+                mock.patch("core.speedtest.GAP", 5), mock.patch.object(w, "_site_addresses", return_value=[("one", "one", 443)]):
+            w._on_speedtest()
+            end = time.monotonic() + 10
+            while not w._took and time.monotonic() < end:
+                self.app.processEvents()
+            w._on_speedtest()
+            while w._speedtest is not None and time.monotonic() < end:
+                self.app.processEvents()
+        self.assertEqual(w._took, {}, "只測到一半，不能拿來排")
+
+    def test_import_window(self):
+        from gui.proxy_import import ProxyImport
+        w = self.open()
+        w.proxies.put("原本的", "http", "a.example", 80)
+        d = ProxyImport(w.proxies, w)
+        self.assertFalse(d.ok.isEnabled())
+        d.text.setPlainText(f"http://me:{WORD.replace('@', '%40').replace('/', '%2F')}@b.example:81 # 東京\na.example:80\n看不懂\nss://x")
+        d._look()
+        said = d.found.text() + d.list.text()
+        self.assertIn("會加入 1 個；1 個已經有了；1 行看不懂（第 3 行）；1 個不是 HTTP 或 SOCKS5", said)
+        self.assertNotIn("s3cret", said)
+        f = self.dir / "p.txt"
+        f.write_bytes("\ufeff1.1.1.1:1\r\n2.2.2.2:2".encode())
+        d.load(f)
+        d._look()
+        self.assertEqual(len(d.items), 2)
+        f.write_bytes(b"\xff\xfe\x00\x81")
+        d.load(f)
+        self.assertEqual((d.items, "讀不了" in d.found.text()), ([], True))
+        d.text.setPlainText("1.1.1.1:1\n2.2.2.2:2")
+        d._look()
+        with mock.patch("gui.proxies_tab.ProxyImport") as window:
+            window.return_value.exec.return_value, window.return_value.items = 1, d.items
+            w._on_import_proxies()
+        self.assertEqual(len(self.saved()["proxy"]["list"]), 3)
         self.settle()
 
     def test_ai_only_sees_whether(self):
         from core.ai_tools import TOOLS
         w = self.open()
         p = w.proxies.put("家裡", "http", "10.9.8.7", 4321, "somebody", WORD)
-        w._pick_proxy("two", p.id)
+        w._pick_proxy("two", [p.id])
         with mock.patch.object(w, "_ai_look", return_value=None), mock.patch.object(w.ai, "ui", lambda f, *a: f(*a)):
             got = w._ai_get_settings({"site": "two"}, "測試")
         self.assertEqual({s["key"]: s["uses_proxy"] for s in got["sites_in_order"]}, {"one": False, "two": True, "slow": False})

@@ -97,29 +97,54 @@ Both of these are on the **Sites** page:
 
 ## Using a Proxy
 
-If Windows already has a proxy set (software such as Clash usually does this), MangaGet follows it and **there is nothing to set up**. To choose one yourself, open the **Sites** page:
+If Windows already has a proxy set (software such as Clash usually does this), MangaGet follows it and **there is nothing to set up**. To choose your own, open the **Sites** page and switch to **Proxy** at the top:
 
-1. Under **All sites**, click **Add proxy** and fill in a name, the type (HTTP or SOCKS5), the address, and the port. You can also paste something like `socks5://127.0.0.1:7890` into **Address**, and it is split up for you.
-2. Select it under **Proxy** above. All sites now go through it.
-3. To use it for one site only, or to leave one site out, click that site and choose under its own **Proxy**. Sites without a choice of their own follow **All sites**.
+1. Click **Add proxy** and fill in a name, the type (HTTP or SOCKS5), the address, and the port. You can also paste something like `socks5://127.0.0.1:7890` into **Address**, and it is split up for you.
+2. Switch back to **Sites**. Under **All sites**, find **Proxy** and select **Use proxies from the list, in order**. All sites now go through a proxy.
+3. To use something else for one site, or no proxy at all, click that site and choose under its own **Proxy**. Sites without a choice of their own follow **All sites**.
 
 The route for checking and downloading new versions is at the bottom, under **MangaGet updates**.
 
 - **One site, one route**: Pages, images, covers, and searches all take the same one.
-- **A broken proxy never turns into a direct connection**: Downloads wait and go on once the proxy is back. Otherwise the site would see your address without you knowing.
-- **You can set a backup**: With two or more in the list, click **Edit** and choose another one under **Backup**. See below.
 - **A new proxy doesn't get around waiting**: When a site asks us to wait, MangaGet waits, whichever route it takes.
-- **Test**: Click **Test** to try the direct connection and every proxy. It shows how fast each answers, how many of 5 tries worked, and which sites it can't reach. It only runs when you click it and never switches for you.
 - **Passwords**: On Windows they are encrypted before they're saved, and must be entered again on another PC. The log, the health check, and AI never see a proxy's address or password, and AI can't change proxies.
 - **PAC files**: Not supported yet. Enter the proxy's address instead.
 
-### Backup Proxy
+### Importing Many at Once
 
-- **When it takes over**: The proxy fails 3 checks in a row and the backup works. That takes from a few seconds to about half a minute, and the chapter being downloaded carries on by itself.
+Click **Import…** and paste the text, or choose a text file. One per line, in any of these forms:
+
+```
+http://user:password@1.2.3.4:8080 # Tokyo
+socks5://1.2.3.4:1080
+1.2.3.4:8080
+1.2.3.4:8080:user:password
+```
+
+- **Look first**: As soon as you paste, it shows how many will be added, which are already there, and which lines it can't read.
+- **It only adds**: What you have stays as it is. The list holds up to 50.
+- **Clash config files**: These work too. The port Clash opens on this computer is added. MangaGet can't use nodes such as vmess or trojan, so they are skipped.
+- **Be careful with free public proxies**: You don't know who runs them, they may be able to see what passes through, and they often stop working soon.
+
+### The Order: Main First, Then Backups
+
+After you select **Use proxies from the list, in order**, the order appears below. Move proxies with the arrows. There is one order for all sites, and each site can have its own.
+
+- **When the next one takes over**: The proxy fails 3 checks in a row and a later one works. That takes from a few seconds to about half a minute, and the chapter being downloaded carries on by itself.
 - **When it doesn't**: Not when a site says it's busy or blocks us, because then the site wants us to wait. Not when your whole connection is down either.
-- **When it switches back**: At least 10 minutes later, once the main proxy has passed 3 checks in a row, so an unsteady proxy doesn't cause constant switching. To do it right away, click **Switch back now** in the list on the **Sites** page.
-- **When both are down**: MangaGet waits and never connects directly. Whichever comes back first is used.
+- **When it switches back**: At least 10 minutes later, once the broken one has passed 3 checks in a row, so an unsteady proxy doesn't cause constant switching. To do it right away, click **Switch back now** on the **Proxy** tab.
+- **When all are down**: MangaGet waits and never connects directly by itself. Otherwise the site would see your address without you knowing. Whichever comes back first is used.
 - **You're told**: In the window while you're looking at it, otherwise with a notification. To stop those, turn off **Tell me when it's done** in **Settings**.
+
+### Speed Test: Every Proxy, Every Manga Site
+
+On the **Proxy** tab, click **Start test**. You get a table with one row per proxy and one column per manga site. Each cell shows how many seconds it takes to connect, with the fastest in green.
+
+- **Why every site**: Some proxies work everywhere except for one manga site.
+- **Order by result**: One click puts the fastest first for each site, and the ones that can't reach it last. You can **Undo** it right away. Sites set to use no proxy are left alone.
+- **Direct** is only there to compare. It is never added to an order.
+- **It only connects**: It reads no pages or pictures, and pauses briefly between proxies for any one site. It only runs when you click.
+- **This is response time, not download speed**: A proxy that answers fast isn't always the fastest for pictures.
 
 ## Reading Summaries
 
