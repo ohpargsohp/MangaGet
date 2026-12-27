@@ -196,13 +196,13 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v63 on Windows 10 with Python 3.14.3, 2026-12-27:
+v64 on Windows 10 with Python 3.14.3, 2026-12-28:
 
 | Check | Result |
 | :--- | :--- |
-| Tests | 116 groups, all passed |
+| Tests | 119 groups, all passed |
 | Safeguards removed | 41 removed, 41 caught |
-| Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v63). It did catch a poisoned tool added as a control |
+| Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v63; the descriptions haven't changed since). It did catch a poisoned tool added as a control |
 
 ## Compared With the OWASP MCP Top 10
 

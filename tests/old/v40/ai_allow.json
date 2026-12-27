@@ -1,0 +1,16 @@
+{
+  "on": true,
+  "allow": {
+    "view": "do",
+    "download": "do",
+    "tasks": "ask",
+    "shelf": "do",
+    "cbz": "do",
+    "source": "ask",
+    "delete": "off",
+    "settings": "ask",
+    "sites": "ask"
+  },
+  "big": 200,
+  "chat": true
+}

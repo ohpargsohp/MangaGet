@@ -1,0 +1,42 @@
+{
+  "language": "zh",
+  "auto_check": false,
+  "version_check": false,
+  "site_speed": {
+    "fake": {
+      "rest": 0
+    }
+  },
+  "theme": "dark",
+  "download_root": "{BASE}/Comic",
+  "ai": {
+    "on": true,
+    "allow": {
+      "tasks": "ask",
+      "delete": "off"
+    }
+  },
+  "proxy": {
+    "list": [
+      {
+        "id": "df38340b",
+        "name": "範例代理",
+        "kind": "socks5",
+        "host": "proxy.example",
+        "port": 1080,
+        "user": "",
+        "password": ""
+      }
+    ],
+    "all": "system",
+    "sites": {
+      "github": "df38340b"
+    },
+    "order": {
+      "github": [
+        "df38340b"
+      ]
+    },
+    "tuned": {}
+  }
+}

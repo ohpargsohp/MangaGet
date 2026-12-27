@@ -3,6 +3,10 @@
 Rules for AI agents that change MangaGet's code. To install or connect the app instead, read [llms.txt](llms.txt).
 The reasons behind these rules, and a map of every file, are in `docs/DEVELOPMENT-TW.md` (Traditional Chinese). Read the section for the part you are changing.
 
+## Already decided
+
+Read [docs/DECISIONS.md](docs/DECISIONS.md) (Traditional Chinese) before you suggest or change anything. It lists what this project does not do and why, such as bypassing Cloudflare, rotating IP addresses, making one site wait for another, or letting AI change its own permissions. Do not propose these again. To reverse one, ask the maintainer first, then update the list.
+
 ## Ask the maintainer first
 
 - Do not push to `main`, create a tag, or publish a release unless the maintainer asked for exactly that.
@@ -24,6 +28,8 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - `python smoke_test.py <URL>` contacts a real site. Use it only after changing a parser, and only a few times.
 - `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.
 - Every bug fix needs a test that fails without the fix.
+- Never delete or weaken a test to make it pass. `tests/test_kept.py` compares with the last release. If a test really has to go, write the reason in `tests/REMOVED.md`.
+- If you change how anything is saved, `tests/test_old_data.py` must still open the folders in `tests/old/`, which real old versions made. Never put anyone's real shelf there.
 - If you change an AI safeguard, run `python tools/guard_check.py` and update `docs/AI-SECURITY.md` and `docs/AI-SECURITY-TW.md`.
 
 ## Where things go

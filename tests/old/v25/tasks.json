@@ -1,0 +1,32 @@
+[
+  {
+    "site": "fake",
+    "title": "漫畫2",
+    "url": "{SITE}/m/2",
+    "path": "{BASE}/Comic/漫畫2",
+    "chapters": [
+      [
+        "第1話",
+        "{SITE}/c/2001"
+      ],
+      [
+        "第2話",
+        "{SITE}/c/2002"
+      ],
+      [
+        "第3話",
+        "{SITE}/c/2003"
+      ],
+      [
+        "第4話",
+        "{SITE}/c/2004"
+      ]
+    ],
+    "state": "RUNNING",
+    "message": "",
+    "args": {},
+    "done": 1,
+    "ok": 1,
+    "interrupted": true
+  }
+]

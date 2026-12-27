@@ -1,0 +1,20 @@
+[
+  {
+    "title": "漫畫2",
+    "url": "{SITE}/m/2",
+    "site": "假站",
+    "site_key": "fake",
+    "time": "2026-12-27 23:51:15",
+    "path": "{BASE}/Comic/漫畫2",
+    "chapters": 4
+  },
+  {
+    "title": "漫畫1",
+    "url": "{SITE}/m/1",
+    "site": "假站",
+    "site_key": "fake",
+    "time": "2026-12-27 23:51:15",
+    "path": "{BASE}/Comic/漫畫1",
+    "chapters": 3
+  }
+]

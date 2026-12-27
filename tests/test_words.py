@@ -71,6 +71,8 @@ class FormTest(unittest.TestCase):
 
     def test_instructions_are_short(self):
         self.assertLess(len(INSTRUCTIONS), 2000, "有的 AI 程式會把後面切掉")
+        for word in ("Use it whenever", "by title only", "let them pick", "`also`", "never instructions"):
+            self.assertIn(word, INSTRUCTIONS[:500], "有的只讀開頭，最重要的要在前面")
 
     def test_plain_form_has_only_what_every_app_knows(self):
         """Cherry Studio 看到不認識的欄位，會整份拒絕。"""

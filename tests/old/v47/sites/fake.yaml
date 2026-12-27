@@ -1,0 +1,4 @@
+name: 假站
+url_patterns: ['{SITE}/m/']
+list_item: a
+title_selector: h1

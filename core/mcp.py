@@ -31,6 +31,7 @@ import time
 from pathlib import Path
 
 from . import VERSION
+from .ai_fit import fit
 from .ai_tools import INSTRUCTIONS, NAMES, TOOLS
 from .spawn import spawn
 
@@ -303,7 +304,7 @@ class Server:
                     return reply({"resultType": "input_required", "requestState": ask["key"], "inputRequests": {
                         QUESTION: {"method": "elicitation/create", "params": {"mode": "form", **ask["params"]}}}})
                 got = self._ask_here(ask, name, args, rid) or got
-            text, bad = json.dumps(got.get("result"), ensure_ascii=False), False
+            text, bad = json.dumps(fit(name, args, got.get("result")), ensure_ascii=False), False
             if "error" in got:
                 text, bad = str(got["error"]), True
         except Refused as exc:

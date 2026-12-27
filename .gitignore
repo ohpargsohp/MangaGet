@@ -26,3 +26,6 @@ _installed.json
 cache/
 Comic/
 *.log
+
+# 舊版產生的假資料，測升級用的（tests/old/make.py）
+!tests/old/**
