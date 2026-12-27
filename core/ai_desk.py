@@ -28,7 +28,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from .ai_port import ToolError
+from .ai_port import ToolError, tag
 from . import safe_json
 from .i18n import tr
 from .json_store import JsonListStore
@@ -107,6 +107,7 @@ class Request:
     by: str = ""                # HOW 的哪一種；還沒決定、沒人回答是空的
     here: bool = False          # 正在 AI 程式裡問，還沒跳視窗
     key: str = ""               # 在 AI 程式裡回答時要帶的通關碼，用一次就沒了
+    ref: str = ""               # 是 AI 的哪一次請求，跟日誌裡 # 後面的一樣
     same: tuple = ()            # 是不是同一件事，看這個
     _over: threading.Event = field(default_factory=threading.Event)
 
@@ -185,6 +186,9 @@ class AiDesk(QObject):
             total += row["n"]
         return total
 
+    def _ref(self) -> str:
+        return call.ref if (call := self.context()) else ""
+
     def refuse(self, permit: str, who: str, text: str, /, **args) -> None:
         """關著就記下來並擋掉。"""
         if self.level(permit) == "off":
@@ -208,7 +212,7 @@ class AiDesk(QObject):
                 def allow():
                     self._met.add(who)
                     return {"next": "Allowed until MangaGet is closed. Call the tool again."}, None
-                old = self._ask(Request(who, ASK_VIEW, {}, [], allow), "view")
+                old = self._ask(Request(who, ASK_VIEW, {}, [], allow, ref=self._ref()), "view")
             return old.answer()
         return None
 
@@ -219,7 +223,7 @@ class AiDesk(QObject):
           many 是幾部，超過 limit。這種跟「不限」無關，而且只在 MangaGet 的視窗問
         """
         self.refuse(permit, who, text, **args)
-        r = Request(who, text, args, list(lines), run, by="auto")
+        r = Request(who, text, args, list(lines), run, by="auto", ref=self._ref())
         did = self.alone(permit)
         heap = many > 0 and did + many > limit
         big = size == float("inf") or (self.big > 0 and size > 0 and did + size > self.big)
@@ -238,7 +242,7 @@ class AiDesk(QObject):
     def confirm(self, permit: str, who: str, run, text: str, lines=(), window: bool = False, /, **args) -> dict:
         """本來就是要人看過才算數的事：就算設成直接做，也一定問。window：只在 MangaGet 的視窗問。"""
         self.refuse(permit, who, text, **args)
-        return self._ask(Request(who, text, args, list(lines), run), permit, window).answer()
+        return self._ask(Request(who, text, args, list(lines), run, ref=self._ref()), permit, window).answer()
 
     # ---------- 申請 ----------
     def _ask(self, r: Request, permit: str, window: bool = False, why: str = "") -> Request:
@@ -337,7 +341,7 @@ class AiDesk(QObject):
             r.row.update({"state": state, **({"by": r.by} if r.by else {}), **({"error": why} if why else {})})
         names = tr("、").join(r.lines[:KEEP_LINES]) + ("…" if len(r.lines) > KEEP_LINES else "")
         self._log(" · ".join(x for x in (tr("AI（{who}）：{what}", who=r.who, what=tr(r.text, **r.args)), tr(ENDED[state]),
-                                         how(r.by, state), names, why) if x))
+                                         how(r.by, state), names, why) if x) + tag(r.ref))
         if call := self.context():
             call.logged = True                              # AiPort 就不用再記一次
         r._over.set()
@@ -359,7 +363,7 @@ class AiDesk(QObject):
         left = [] if self.screen else [r for r in self.waiting() if r.call and r.call[0]]
         if left:
             safe_json.save(self._waiting, [{"number": r.number, "at": r.at, "who": r.who, "tool": r.call[0], "args": r.call[1],
-                                            "text": r.text, "words": r.args, "lines": r.lines} for r in left])
+                                            "text": r.text, "words": r.args, "lines": r.lines, "ref": r.ref} for r in left])
         for r in left:                      # 紀錄也跟著過去，重新問的時候會再記一次
             self._store.items[:] = [x for x in self._store.items if x is not r.row]
         for r in self.waiting():
@@ -379,10 +383,11 @@ class AiDesk(QObject):
         self._numbers = itertools.count(max((w["number"] for w in rows), default=0) + 1)
         for w in rows:
             r = Request(str(w.get("who")), str(w.get("text")), w.get("words") or {}, w.get("lines") or [], lambda: ({}, None),
-                        w["number"], at=w["at"], call=(w.get("tool"), w["args"]), screen=self.screen)
+                        w["number"], at=w["at"], call=(w.get("tool"), w["args"]), screen=self.screen, ref=str(w.get("ref") or ""))
             if not self.screen:
                 self.requests[r.number] = r
                 r.row = self.note(r.who, r.text, r.args, "waiting", r.lines)
+                r.row |= {"ref": r.ref} if r.ref else {}
                 continue
 
             def done(got: dict, r=r) -> None:
@@ -390,7 +395,7 @@ class AiDesk(QObject):
                     r.state, r.result = ("failed", got) if "error" in got else ("done", got.get("result") or {})
                     r._over.set()
                     self.requests[r.number] = r
-            again(*r.call, r.who, r.number, done)
+            again(*r.call, r.who, r.number, done, r.ref)
 
     # ---------- 做過什麼 ----------
     def rows(self) -> list[dict]:
@@ -410,13 +415,14 @@ class AiDesk(QObject):
 
     def note(self, who: str, text: str, args: dict, state: str = "seen", lines: list[str] = ()) -> dict:
         args = {k: one_line(v) for k, v in args.items()}
+        ref = self._ref()
         now, last = time.time(), self._store.items[0] if self._store.items else {}
         if state == "seen" and last.get("state") == "seen" and (last.get("who"), last.get("text"), last.get("args")) == (who, text, args) \
                 and 0 <= now - last.get("at", 0) < MERGE:
-            last.update(at=now, times=last.get("times", 1) + 1)
+            last.update({"at": now, "times": last.get("times", 1) + 1, **({"ref": ref} if ref else {})})
             self._touched()
             return last
-        row = {"at": now, "who": who, "text": text, "args": args, "state": state}
+        row = {"at": now, "who": who, "text": text, "args": args, "state": state, **({"ref": ref} if ref else {})}
         if lines:
             row |= {"lines": list(lines[:KEEP_LINES]), **({"more": len(lines) - KEEP_LINES} if len(lines) > KEEP_LINES else {})}
         self._store.items.insert(0, row)

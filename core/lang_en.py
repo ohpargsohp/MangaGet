@@ -209,7 +209,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "你在 MangaGet 允許": "you allowed it in MangaGet",
     "在 MangaGet 回答": "answered in MangaGet",
     "AI（{who}）：沒有「{what}」這個工具，沒做": "AI ({who}): no tool called \"{what}\", nothing was done",
-    "[警告] 有程式想連進 AI 功能，但通關碼不對，已經擋下（{n} 次）": "[Warning] A program tried to connect to AI access with the wrong token and was blocked ({n}×)",
+    "[警告] 有程式想連進 AI 功能，但通關碼不對，或是從網頁來的，已經擋下（{n} 次）": "[Warning] A program tried to connect to AI access with the wrong token, or from a web page, and was blocked ({n}×)",
     "AI 的 {what} 沒做：{reason}": "AI request {what} was not done: {reason}",
     "已修改代理：{name}": "Proxy changed: {name}",
     "已刪除代理：{name}": "Proxy deleted: {name}",

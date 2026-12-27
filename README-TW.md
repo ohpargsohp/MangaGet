@@ -131,18 +131,19 @@ AI 需要時，MangaGet 會自動在背景執行，不需事先開啟視窗；�
 
 | 面向 | 設計 |
 | :--- | :--- |
-| **連線** | AI 功能預設關閉，只接受本機連線，每次開啟都更換通關碼 |
+| **連線** | AI 功能預設關閉，只接受本機連線並拒絕來自網頁的請求，每次開啟都更換通關碼 |
 | **權限** | 九類操作各自設為不開放、先問我或直接做。AI 無法修改權限；由外部放寬時，會先請你確認 |
 | **確認** | 刪除檔案、管理網站與變更存放位置，一律在 MangaGet 的視窗詢問，不採信 AI 程式的轉述 |
 | **累計上限** | 數量以一小時合計，分批進行也會計入。刪除檔案、移出書架或書籤超過 5 部時必定詢問；被拒絕的要求 10 分鐘內不得重複 |
 | **提示注入** | 網站文字一律標示為資料，並清除換行與不可見字元，避免冒充 MangaGet 的訊息 |
+| **參數檢查** | AI 傳入工具未定義的參數、錯字或空清單時一律不執行，避免「刪除一話」變成刪除整部，或誤及整個書架 |
 | **檔案** | 刪除只移至資源回收筒；系統資料夾與網路路徑一律拒絕 |
 | **更新** | SHA-256 與 GitHub 上的不符時不安裝；更新失敗自動退回舊版 |
-| **稽核紀錄** | 記錄操作者、對象、放行方式與失敗原因，被拒絕的要求與錯誤的通關碼也會記錄 |
+| **稽核紀錄** | 記錄操作者、對象、放行方式、請求編號與失敗原因，被拒絕的要求與錯誤的通關碼也會記錄 |
 
-**可自行驗證**：每項防護都有對應的測試。`python tools/guard_check.py` 會在暫存副本中逐一移除 28 項防護，確認測試確實會失敗。
+**可自行驗證**：每項防護都有對應的測試。`python tools/guard_check.py` 會在暫存副本中逐一移除 32 項防護，確認測試確實會失敗。
 
-以上只涵蓋透過 MangaGet 進行的操作，無法約束能直接控制電腦的 AI。完整對照、已知限制與驗證步驟見 **[AI 安全說明](docs/AI-SECURITY-TW.md)**。此為專案自行檢查，未經第三方稽核。
+以上只涵蓋透過 MangaGet 進行的操作，無法約束能直接控制電腦的 AI。與 OWASP、CIS、CoSAI 的對照、已知限制與驗證步驟見 **[AI 安全說明](docs/AI-SECURITY-TW.md)**。此為專案自行檢查，未經第三方稽核。
 
 <details>
 <summary><b>AI 可使用的 22 個工具</b></summary>
@@ -271,9 +272,9 @@ python main.py
 
 - **Gregory**（作者）：決定產品方向與設計原則，並核定每個版本
   - 主要構想：如 Kubernetes 般分派工作、各網站獨立運作、對網站溫和、批次重掃來源與分流、內建 MCP 與分級權限；並以自己的書架實際使用，找出自動測試未能發現的設計問題
-  - 近期（v47–v53）：提出代理的完整需求，包括各站獨立排序、自動備援、依健康狀況調整，並明訂不為規避封鎖而輪替 IP；堅持測速須涵蓋每個漫畫網站；要求簡體介面採用當地慣用語；要求 AI 防護須有可供他人查驗的佐證
+  - 近期（v47–v54）：提出代理的完整需求，包括各站獨立排序、自動備援、依健康狀況調整，並明訂不為規避封鎖而輪替 IP；堅持測速須涵蓋每個漫畫網站；要求簡體介面採用當地慣用語；要求 AI 防護須有可供他人查驗的佐證，並對照 MCP 資安基準
 - **Claude**（Anthropic 的 AI 助理）：依其方向完成程式、測試、打包、文件、翻譯與圖片
-  - 近期（v47–v53）：完成代理備援、逐站測速與每日調整、三種語言的介面與文件、AI 稽核紀錄與安全說明；以逐一移除 28 項防護的方式驗證測試，並發現及修補累計上限可被繞過的漏洞
+  - 近期（v47–v54）：完成代理備援、逐站測速與每日調整、三種語言的介面與文件、AI 稽核紀錄與安全說明；以逐一移除 32 項防護的方式驗證測試；發現並修補累計上限可被繞過、未定義參數遭忽略等漏洞
 - **Antigravity**（Google 的 AI 開發工具）：審查程式並提出建議
   - 主要貢獻：找出更新與 CBZ 轉檔的問題，建議 CBZ 格式、無視窗與指令列架構，以及各站同時檢查新話
   - 近期（v47–v53）：建議代理清單與批次匯入的架構、AI 稽核紀錄的內容，並指出搜尋等待過久與打包清單的問題
@@ -288,6 +289,6 @@ python main.py
 - **MCP**：依 [Model Context Protocol](https://modelcontextprotocol.io/) 公開規格自行實作，並以官方 [Python SDK](https://github.com/modelcontextprotocol/python-sdk) 驗證
 - **SOCKS5 連線**：使用 [PySocks](https://github.com/Anorov/PySocks)（BSD-3-Clause）
 - **代理匯入**：可讀取 Clash 的設定檔格式，解析程式自行撰寫
-- **AI 安全說明的風險分類**：對照 [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
+- **AI 安全說明的對照依據**：[OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)、[CIS MCP Server Benchmark](https://www.cisecurity.org/benchmark/ai-benchmarks)、[CoSAI MCP Security](https://www.coalitionforsecureai.org/wp-content/uploads/2026/09/model-context-protocol-security-v2.0.pdf)；工具說明以 [Cisco MCP Scanner](https://github.com/cisco-ai-defense/mcp-scanner) 掃描
 - **簡繁對照表**：整理自 [OpenCC](https://github.com/BYVoid/OpenCC)（Apache License 2.0）
 - **授權**：以 [MIT License](LICENSE) 釋出。隨附的第三方套件（包括 PySide6 / Qt）依其各自的授權

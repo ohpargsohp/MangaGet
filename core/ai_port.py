@@ -2,7 +2,8 @@
 ai_port.py — 視窗這一端的門：讓傳話模式（core/mcp.py）把 AI 的話送進來
 
 只開在 127.0.0.1，別台電腦連不到。每次打開都換一個 port 和通關碼，寫在 .ai.json；
-網頁或別的程式不知道通關碼，就算猜到 port 也進不來。關掉開關或關閉視窗，門就不在了。
+網頁或別的程式不知道通關碼，就算猜到 port 也進不來；從網頁來的（有 Origin，或 Host 不是這裡）就算有通關碼也不行。
+關掉開關或關閉視窗，門就不在了。
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -21,6 +23,7 @@ from socketserver import TCPServer
 
 from PySide6.QtCore import QObject, Qt, Signal
 
+from .ai_args import given, wrong
 from .ai_tools import REMIND, REMIND_KEY, SITE_WORDS
 from .i18n import tr
 from .mcp import PORT_FILE
@@ -39,6 +42,11 @@ def nice_name(who) -> str:
     return next((nice for key, nice in NAMES if key in who.lower()), who) or "AI"
 
 
+def tag(ref: str) -> str:
+    """接在日誌一行的最後面：這是哪一次請求。"""
+    return f" #{ref}" if ref else ""
+
+
 class ToolError(Exception):
     """做不到，內容是要告訴 AI 的話（寫英文）。"""
 
@@ -52,6 +60,7 @@ class Call:
     chat: bool = False              # 那個 AI 程式能不能當場問使用者
     ask: dict | None = None         # 要在那邊問的話，問什麼（AiDesk 填）
     logged: bool = False            # 結果 AiDesk 已經寫進日誌了
+    ref: str = ""                   # 請求編號，見 mcp.Window.ask
 
 
 class _Http(ThreadingHTTPServer):
@@ -140,6 +149,7 @@ class AiPort(QObject):
 
     def _answer(self, ask: dict) -> dict:
         name, args = ask.get("tool"), ask.get("args")
+        ref = re.sub(r"[^\w.-]", "", str(ask.get("ref") or ""), flags=re.ASCII)[:48]      # 有一段是 AI 程式給的
         if not name:
             if ask.get("leave") and self.headless:
                 self.leave.emit()
@@ -147,18 +157,24 @@ class AiPort(QObject):
             return {"result": "headless" if self.headless else "here"}
         tool = self.tools.get(name) if isinstance(name, str) else None
         if tool is None:
-            self.log(tr("AI（{who}）：沒有「{what}」這個工具，沒做", who=nice_name(ask.get("who")), what=" ".join(str(name).split())[:60]))
+            self.log(tr("AI（{who}）：沒有「{what}」這個工具，沒做", who=nice_name(ask.get("who")), what=" ".join(str(name).split())[:60]) + tag(ref))
             return {"error": f"This version of MangaGet cannot do {name}. Restart the AI app after updating MangaGet."}
         who = nice_name(ask.get("who"))
-        self.log(tr("AI（{who}）：{what}", who=who, what=name))
-        args = args if isinstance(args, dict) else {}
-        call = Call(name, args, chat=ask.get("chat") is True)
+        self.log(tr("AI（{who}）：{what}", who=who, what=name) + tag(ref))
+        args = given(args) if isinstance(args, dict) else {}
+        call = Call(name, args, chat=ask.get("chat") is True, ref=ref)
         if isinstance(key := ask.get("key"), str) and self.told is not None:
             return self._run(call, lambda: self.ui(lambda: self.told(key, str(ask.get("answer")), name, args)))
-        got = self._run(call, lambda: tool(args, who))
+        got = self._run(call, lambda: self._use(name, args, who))
         if name in SITE_WORDS and isinstance(result := got.get("result"), dict) and result.get("status") != "waiting_for_user":
             got["result"] = {REMIND_KEY: REMIND, **result}          # 放最前面，後面被截掉也看得到
         return got
+
+    def _use(self, name: str, args: dict, who: str) -> object:
+        """參數不對的，工具連叫都不會叫到。"""
+        if bad := wrong(name, args):
+            raise ToolError(bad)
+        return self.tools[name](args, who)
 
     def _run(self, call: Call, do: Callable[[], object]) -> dict:
         self._local.call = call
@@ -169,10 +185,10 @@ class AiPort(QObject):
             return {**got, "ask": call.ask} if call.ask else got
         except ToolError as exc:
             if not call.logged:                 # 沒開放、剛被拒絕過、參數不對：沒做的也要查得到
-                self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=" ".join(str(exc).split())[:300]))
+                self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=" ".join(str(exc).split())[:300]) + tag(call.ref))
             return {"error": str(exc)}
         except Exception as exc:  # noqa: BLE001  網站連不上之類的
-            self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=type(exc).__name__))         # 原文可能有代理的位址
+            self.log(tr("AI 的 {what} 沒做：{reason}", what=call.tool, reason=type(exc).__name__) + tag(call.ref))         # 原文可能有代理的位址
             return {"error": f"{type(exc).__name__}: {exc}"[:500]}
         finally:
             self._local.call = None
@@ -181,7 +197,7 @@ class AiPort(QObject):
             self.used = time.monotonic()
 
     def _knock(self) -> None:
-        """有人拿錯的通關碼來。第一次馬上記，之後的合在一起。"""
+        """有人拿錯的通關碼來，或是從網頁來。第一次馬上記，之後的合在一起。"""
         with self._count:
             self._knocks += 1
             now = time.monotonic()
@@ -194,12 +210,12 @@ class AiPort(QObject):
         with self._count:
             n, self._knocks = self._knocks, 0
         if n:
-            self.log(tr("[警告] 有程式想連進 AI 功能，但通關碼不對，已經擋下（{n} 次）", n=n))
+            self.log(tr("[警告] 有程式想連進 AI 功能，但通關碼不對，或是從網頁來的，已經擋下（{n} 次）", n=n))
 
-    def again(self, name: str, args: dict, who: str, number: int, done: Callable[[dict], None]) -> None:
+    def again(self, name: str, args: dict, who: str, number: int, done: Callable[[dict], None], ref: str = "") -> None:
         """上一個程式沒問到使用者的那一件，在這裡重新問一次。done(回答) 在主執行緒叫。"""
         def go() -> None:
-            got = self._run(Call(name, args, number), lambda: self.tools[name](args, who)) if name in self.tools else {"error": "gone"}
+            got = self._run(Call(name, args, number, ref=ref), lambda: self._use(name, args, who)) if name in self.tools else {"error": "gone"}
             try:
                 self._asked.emit(lambda: done(got))
             except RuntimeError:            # 視窗已經關了
@@ -218,7 +234,10 @@ class AiPort(QObject):
                     self.close_connection = True
                     return self._say(400, {})
                 raw = self.rfile.read(int(size))        # 不管要不要理它都先聽完，不然 Windows 會直接斷線，對方收不到回答
-                if not hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8", "replace"), want):
+                # 我們自己的傳話程式不會有 Origin；Host 不對，是網頁把別的網址指到這台電腦
+                web = self.headers.get("Origin") is not None or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}"
+                known = hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8", "replace"), want)
+                if web or not known:
                     port._knock()
                     return self._say(403, {})
                 try:

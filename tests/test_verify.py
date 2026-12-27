@@ -1,6 +1,5 @@
 """核對頁數，和 AI 的換網站、CBZ、刪檔案、改設定、管理網站。用本機假網站，不開畫面。"""
 
-import json
 import os
 import threading
 import unittest
@@ -326,10 +325,10 @@ class ManageTest(VerifyCase):
         w.desk.undo(next(r for r in w.desk.rows() if r["state"] == "done"))
         after = self.ok("get_settings")
         self.assertEqual(after, before)
-        self.assertEqual(self.ok("change_settings", theme="粉紅")["status"], "nothing_to_do")
+        self.assertIn("one of: system, light, dark", self.ask("change_settings", theme="粉紅")["error"])
         for bad in ("相對", "\\\\server\\share", "//server/share", str(self.dir / ".." / "x")):
             self.assertIn("error", self.ask("change_settings", download_folder=bad), bad)
-        self.assertNotIn("ai", json.dumps(self.ok("change_settings", ai={"allow": {}})), "權限不是 AI 能改的")
+        self.assertIn('has no "ai"', self.ask("change_settings", ai={"allow": {}})["error"], "權限不是 AI 能改的")
 
     def test_failed_setting_changes_nothing(self):
         self.do("settings")

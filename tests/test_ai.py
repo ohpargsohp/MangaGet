@@ -20,6 +20,7 @@ from core import ai_apps, ai_desk, chapter_store, mcp
 from core.ai_desk import AiDesk
 from core.ai_port import Call
 from core.ai_port import ToolError, nice_name
+from core import ai_args
 from core.ai_tools import NAMES, REMIND, REMIND_KEY, TOOLS
 from core.chapters import holes, spans
 from core.download_manager import TaskState
@@ -35,7 +36,7 @@ NEW = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
 class Echo:
     """假的視窗：把收到的回出去。"""
 
-    def ask(self, name, args, who, chat=False):
+    def ask(self, name, args, who, chat=False, rid=None):
         if args.get("text") == "壞":
             return {"error": "no good"}
         if args.get("text") == "當":
@@ -49,12 +50,12 @@ class Asker:
     def __init__(self):
         self.told, self.chats = [], []
 
-    def ask(self, name, args, who, chat=False):
+    def ask(self, name, args, who, chat=False, rid=None):
         self.chats.append(chat)
         got = {"result": {"status": "waiting_for_user", "request": 7}}
         return {**got, "ask": {"key": "7.secret", "params": {"message": "要嗎", "requestedSchema": {"type": "object"}}}} if chat else got
 
-    def tell(self, key, answer, name, args, who):
+    def tell(self, key, answer, name, args, who, rid=None):
         self.told.append((key, answer, name, args))
         return {"result": {"status": answer}}
 
@@ -238,6 +239,37 @@ class TalkTest(Case):
         with mock.patch("core.mcp.spawn"), mock.patch("core.mcp.OPEN_WAIT", 0.5), self.assertRaises(mcp.Refused) as no:
             mcp.Window(self.dir).ask("get_status", {}, "")
         self.assertEqual(str(no.exception), mcp.SILENT)
+
+
+class ArgsTest(unittest.TestCase):
+    def test_only_rules_we_check(self):
+        """工具清單用了 core/ai_args.py 不認得的規則，等於沒有檢查。"""
+        def walk(rule):
+            self.assertLessEqual(set(rule), ai_args.RULES)
+            self.assertIn(rule["type"], ai_args.KINDS)
+            if rule["type"] == "object":
+                self.assertIs(rule["additionalProperties"], False)
+            for sub in (*rule.get("properties", {}).values(), *([rule["items"]] if "items" in rule else ())):
+                walk(sub)
+        for t in TOOLS:
+            walk(t["inputSchema"])
+
+    def test_right_and_wrong(self):
+        for name, args in (("get_status", {}), ("download", {"id": "a", "chapters": ["missing"]}), ("manage_sites", {
+                "action": "edit", "site": "x", "fields": {"page_interval": 0.5, "url_patterns": ["a"]}}), ("get_status", {"tasks": [1], "wait": 45}),
+                ("change_settings", {"site_speed": {"site": "x", "rest_seconds": 5}})):
+            self.assertEqual(ai_args.wrong(name, args), "", name)
+        for name, args, word in (
+                ("download", {"id": "a"}, "needs chapters"), ("download", {"id": "a", "chapters": "3"}, "a list"),
+                ("download", {"id": "a", "chapters": ["1"] * 201}, "at most 200"), ("get_status", {"wait": 46}, "at most 45"),
+                ("get_status", {"tasks": [True]}, "a whole number"), ("change_settings", {"theme": "x"}, "one of"),
+                ("delete_files", {"ids": ["a"], "keep_on_shelf": "true"}, "true or false"),
+                ("change_settings", {"site_speed": {"rest_seconds": 1}}, "site_speed needs site"),
+                ("change_settings", {"site_speed": {"site": "x", "http": {}}}, 'site_speed has no "http"'),
+                ("manage_sites", {"action": "add", "site": "x", "fields": {"page_interval": float("nan")}}, "at least 0"),
+                ("get_status", {"a\nb" + "c" * 99: 1}, 'has no "a b' + "c" * 37 + '"')):
+            self.assertIn(word, ai_args.wrong(name, args), (name, args))
+        self.assertLess(len(ai_args.wrong("get_status", {str(n) * 40: 1 for n in range(500)})), 900, "亂給一堆，不能回一大篇")
 
 
 class WordsTest(unittest.TestCase):
@@ -682,6 +714,21 @@ class ToolTest(_Window):
         self.addCleanup(w.close)
         self.assertTrue(w.ai.is_open, "開關要記得")
 
+    def test_web_pages_are_blocked(self):
+        """就算通關碼是對的，從網頁來的也不行。"""
+        w, said = self.on(), []
+        w.ai.log = said.append
+        door = json.loads((self.dir / ".ai.json").read_text("ascii"))
+        here = f"127.0.0.1:{door['port']}"
+        for head in ({"Origin": "https://evil.example"}, {"Origin": "null"}, {"Origin": f"http://{here}"}, {"Host": "evil.example"},
+                     {"Host": f"evil.example:{door['port']}"}, {"Host": "127.0.0.1"}):
+            con = http.client.HTTPConnection("127.0.0.1", door["port"], timeout=5)
+            con.request("POST", "/", '{"tool": ""}', {"Authorization": f"Bearer {door['token']}", **head})
+            self.assertEqual(con.getresponse().status, 403, head)
+            con.close()
+        self.assertIn("從網頁來的", said[0])
+        self.assertEqual(self.ask(w, "get_status").get("error"), None)
+
     def test_all_tools_exist(self):
         self.assertEqual(set(self.on().ai.tools), NAMES)
 
@@ -698,8 +745,9 @@ class ToolTest(_Window):
         self.assertEqual([m["title"] for m in self.ask(w, "list_shelf", show="unfinished")["result"]["manga"]], ["海賊王"])
         r = self.ask(w, "list_shelf", limit=1)["result"]
         self.assertEqual((len(r["manga"]), r["more"]), (1, 1))
-        for odd in ("x", -5, True, None):
-            self.assertIn("manga", self.ask(w, "list_shelf", limit=odd)["result"])
+        for odd in ("x", -5, True, 5.0, 201):
+            self.assertIn("limit must be", self.ask(w, "list_shelf", limit=odd)["error"])
+        self.assertIn("manga", self.ask(w, "list_shelf", limit=None, text=None)["result"], "null 就是沒給")
 
     def test_one_manga(self):
         w = self.on()
@@ -987,6 +1035,62 @@ class GuardTest(ToolTest):
             self.assertIn(word, log)
         self.assertNotIn("secret", log)
         self.assertEqual(log.count("delete_files 沒做"), 1)
+
+    def test_unknown_arguments_are_refused(self):
+        """實際試出來的：要刪一話，結果問的是刪整部。設成直接做的話，整部就沒了。"""
+        w, said = self.on(), []
+        w.ai.log = said.append
+        w._set_level("delete", "do")
+        self.shelf(w, 1, "龍珠")
+        self.have("龍珠", 1, 2, 3)
+        with mock.patch.object(w, "_ai_delete") as run:
+            w.ai.tools["delete_files"] = run
+            got = self.ask(w, "delete_files", ids=["龍珠"], chapters=["3"], dry_run=True)["error"]
+            run.assert_not_called()
+        for word in ("Nothing was done", 'has no "chapters"', 'has no "dry_run"', "ids (required), keep_on_shelf", "tell them so"):
+            self.assertIn(word, got)
+        self.assertTrue((self.dir / "Comic" / "龍珠" / "第3話").exists())
+        self.assertIn("AI 的 delete_files 沒做：Nothing was done", said[-1])
+
+    def test_wrong_arguments_never_mean_everything(self):
+        """ids 沒給是「整個書架」。打錯字、給空的，都不能變成整個書架。"""
+        w = self.on()
+        self.shelf(w, 1, "龍珠")
+        for name, more in (("verify_chapters", {"action": "start"}), ("rescan_sources", {"action": "start"}), ("check_new", {}), ("download_new", {})):
+            with mock.patch.dict(w.ai.tools, {name: mock.Mock(return_value={})}):
+                for bad, word in (({"id": ["龍珠"]}, "did you mean ids?"), ({"ids": []}, "empty"), ({"ids": "龍珠"}, "a list"), ({"ids": [3]}, "text")):
+                    self.assertIn(word, self.ask(w, name, **more, **bad)["error"], (name, bad))
+                w.ai.tools[name].assert_not_called()
+                self.assertNotIn("error", self.ask(w, name, **more, ids=["龍珠"]))
+
+    def test_every_request_has_a_number(self):
+        """同一個編號：AI 程式那邊的 id、AI 頁的紀錄、mangaget.log。"""
+        w, said = self.on(), []
+        w.ai.log = w.desk._log = said.append
+        self.shelf(w, 1, "漫1")
+        out = io.BytesIO()
+        server, box = mcp.Server(self.dir, out), []
+
+        def call(rid, name, **args):
+            t = server.line(json.dumps({"jsonrpc": "2.0", "id": rid, "method": "tools/call", "params": {"name": name, "arguments": args}}).encode())
+            threading.Thread(target=lambda: (t.join(), box.append(rid)), daemon=True).start()
+            self.pump(lambda: rid in box)
+        call(41, "edit_shelf", action="remove", ids=["漫1"])
+        call("a b/../c", "get_manga", id="沒有這部")
+        mark = server.window._mark
+        self.assertEqual(w.desk.rows()[0]["ref"], f"{mark}-41")
+        self.assertEqual([x for x in said if x.endswith(f" #{mark}-41")][-1].count("漫1"), 1, said)
+        self.assertTrue(said[-1].endswith(f" #{mark}-ab..c"), "AI 程式給的字不能照抄進日誌")
+        w._go(5)
+        w._ai_show_log()
+        self.assertTrue(any(f"#{mark}-41" in x.text() for x in w.pages.currentWidget().findChildren(QLabel)))
+        self.ask(w, "get_manga", id="沒有這部")
+        self.assertRegex(said[-1], r" #[0-9a-f]{4}-1$", "指令版自己數")
+        for bad in (None, True, 1.5, [], {}):
+            out.seek(0)
+            out.truncate()
+            self.assertIsNone(server.line(json.dumps({"jsonrpc": "2.0", "id": bad, "method": "tools/list"}).encode()))
+            self.assertEqual(json.loads(out.getvalue())["error"]["code"], mcp.BAD_REQUEST, bad)
 
     def test_page_shows_which_ones(self):
         w = self.on()

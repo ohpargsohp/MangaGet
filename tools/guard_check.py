@@ -35,14 +35,18 @@ class Guard(NamedTuple):
     test: str           # 這個測試要失敗
 
 
-DESK, PORT, TOOLS, MANAGE = "core/ai_desk.py", "core/ai_port.py", "engine/ai_tools.py", "engine/ai_manage.py"
+DESK, PORT, ARGS = "core/ai_desk.py", "core/ai_port.py", "core/ai_args.py"
+TOOLS, MANAGE = "engine/ai_tools.py", "engine/ai_manage.py"
 GUARDS = (
     Guard("A1", "AI access is off until the user turns it on", TOOLS, 'self._ai_settings().get("on") is True',
           'self._ai_settings().get("on") is not False', "tests.test_ai.ToolTest.test_door"),
     Guard("A2", "Only this computer can connect", PORT, '_Http(("127.0.0.1", 0)', '_Http(("0.0.0.0", 0)', "tests.test_ai.ToolTest.test_door"),
     Guard("A3", "A caller needs the secret token", PORT,
-          'if not hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8", "replace"), want):', "if False:",
+          'known = hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8", "replace"), want)', "known = True",
           "tests.test_ai.ToolTest.test_door"),
+    Guard("A4", "Requests from web pages are refused", PORT,
+          'web = self.headers.get("Origin") is not None or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}"', "web = False",
+          "tests.test_ai.ToolTest.test_web_pages_are_blocked"),
     Guard("B1", "Ask me: nothing happens before the user allows it", DESK, 'ask = self.level(permit) == "ask" and not', "ask = False and not",
           "tests.test_ai.DeskTest.test_ask"),
     Guard("B2", "An unreadable permission counts as off", DESK, 'how if how in LEVELS else "off"', 'how if how in LEVELS else "do"',
@@ -95,6 +99,12 @@ GUARDS = (
     Guard("H3", "Requests that were turned away are logged", PORT, "if not call.logged:", "if False:",
           "tests.test_ai.GuardTest.test_what_was_not_done_is_logged_too"),
     Guard("H4", "Attempts with a wrong token are logged", PORT, "port._knock()", "pass", "tests.test_ai.ToolTest.test_door"),
+    Guard("H5", "Every request has a number in both records", DESK, 'return call.ref if (call := self.context()) else ""', 'return ""',
+          "tests.test_ai.GuardTest.test_every_request_has_a_number"),
+    Guard("I1", "Arguments a tool does not have are refused", ARGS, "        if key not in props:\n", "        if False:\n",
+          "tests.test_ai.GuardTest.test_unknown_arguments_are_refused"),
+    Guard("I2", "A mistyped or empty list never means the whole shelf", PORT, "if bad := wrong(name, args):", "if bad := None:",
+          "tests.test_ai.GuardTest.test_wrong_arguments_never_mean_everything"),
 )
 
 

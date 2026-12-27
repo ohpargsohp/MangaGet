@@ -382,6 +382,7 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
 | `core/cli.py`、`cli.py` | 指令版 `mangaget-cli`，指令照工具清單自己長出來 |
 | `core/spawn.py` | 打開另一個 MangaGet，不跟著自己一起結束。一鍵更新也用它。Windows 靠脫離 job，Linux 和 Mac 靠自成一個 session（v39） |
 | `core/ai_port.py` | 視窗和無頭版這一端的門：只開在 `127.0.0.1`，port 和通關碼寫在 `.ai.json`，每次打開都換 |
+| `core/ai_args.py` | 參數對不對（v54）：照工具清單檢查，不對就不做 |
 | `core/ai_desk.py` | 權限三段、申請與逾時、紀錄（`ai_log.json`）、復原 |
 | `core/notify.py` | 右下角的通知（v42）。無頭版也要用，所以直接叫 Windows，不用 `QSystemTrayIcon` |
 | `core/ai_apps.py` | 改 Claude Desktop、Antigravity、ChatGPT 的設定檔 |
@@ -416,6 +417,12 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
   - 不是 `ToolError` 的例外只寫種類，不寫內容：裡面可能有代理的位址。
   - 通關碼不對的在 `_knock()` 記，`KNOCK` 秒內合成一筆。
   - 拿掉紀錄一律走 `_only()`：一小時的累計從紀錄算，清空或被擠掉時，要留一筆 `hidden` 的數字，不然上限就歸零了。
+- **參數不對就不做（v54）**：以前看不懂的參數直接略過。實測 `delete_files(ids, chapters=["第3話"], dry_run=true)`，問的是要不要刪整部；`ids` 打成 `id`，會變成整個書架。現在 `AiPort._use()` 先過 `ai_args.wrong()`，AI 和指令版都走這裡，工具裡不用再檢查一次。
+  - `null` 當成沒給（`given()`），有的 AI 程式會把沒用到的都填 `null`。
+  - 回給 AI 的話要說「做不到就告訴使用者」，不然它會把那個參數拿掉再叫一次，結果一樣是刪整部。
+  - 工具清單只能用 `ai_args.RULES` 認得的規則，用了別的測試會失敗。
+- **從網頁來的一律擋（v54）**：有 `Origin`，或 `Host` 不是 `127.0.0.1:port`，通關碼對也不行。`mcp.Window` 用的 `http.client` 不會送 `Origin`。
+- **每次請求有編號（v54）**：`mcp.Window._ref()`，前四個字是那條連線的，後面是 AI 程式的 JSON-RPC id。寫在日誌行尾（`tag()`）和紀錄的 `ref`。有一段是 AI 程式給的，`AiPort` 只留安全的字。跟 AI 拿到的申請編號（`Request.number`）是兩回事。
 - **權限另外記一份在 `ai_allow.json`**：使用者在畫面上改權限時寫（`_ai_keep()`）。打開時比對，`settings.json` 比較寬就問使用者，回答之前用兩份裡比較嚴的（`stricter()`），無頭版也一樣。只防順手改檔案的，兩份都改就看不出來。
 - **剛問過網站的先用**：`_ai_fresh()`，3 分鐘內重複看同一部、搜同一個字不會再連網。**只有看可以**，要下載、換網站的一定重新問，不然會漏掉剛出的話。
 - **預設值寫在 `ai_desk.PERMITS`**：會換掉、刪掉東西或改到設定的，預設「先問我」。使用者沒設過的權限才看預設值，所以升級後新加的權限不會自己變成直接做。

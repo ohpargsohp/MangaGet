@@ -273,7 +273,7 @@ MangaGet doesn't have to be open:
 - **Shelf and bookmarks**: Add, remove, and follow.
 - **Convert to CBZ**: Start, stop, and turn automatic conversion on or off. Choose the CBZ folder first.
 - **Change site**: Get missing chapters from another site, or move a whole manga there. You can also have it rescan the whole shelf, or balance unfinished downloads, then make all the suggested moves at once. Sites you picked yourself don't change. It says which site, and whether the text would turn into Simplified Chinese.
-- **Delete files**: Moves a whole manga to the Recycle Bin. If it can't go there, it isn't deleted. Nothing is deleted while it's downloading.
+- **Delete files**: Moves a whole manga to the Recycle Bin. If it can't go there, it isn't deleted. It can't delete single chapters: the AI will tell you so, and you can delete those in the folder yourself. Nothing is deleted while it's downloading.
 - **Change settings**: Download order, speed, site order, folders, theme, and more. Speeds never go above the app's limits.
 - **Manage sites**: Turn sites on or off, add, edit, or delete them. It can't write plugins, only use ones that are installed.
 
@@ -337,7 +337,7 @@ The log is at the bottom of the same page: when, which AI, what it did, and to w
 
 It keeps the last 300 things the AI did, and separately the last 100 things it looked at, so a lot of looking never pushes out what was done. **Clear** empties the list, but not the hourly count under [Permissions](#permissions).
 
-The same details go to `mangaget.log`, along with requests that were turned away and programs that tried to connect with a wrong token. **Clear** doesn't touch that file.
+The same details go to `mangaget.log`, along with requests that were turned away and programs that tried to connect with a wrong token. **Clear** doesn't touch that file. The number after each entry, such as `#a3f9-12`, is the same in both, so you can match them.
 
 ## Troubleshooting
 

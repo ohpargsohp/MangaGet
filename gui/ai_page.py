@@ -318,6 +318,7 @@ class AiPage:
             at = time.strftime("%m-%d %H:%M", time.localtime(r.get("at", 0)))
             state = tr(word) + (f" ×{r['times']}" if r.get("times", 1) > 1 else "")
             state += f" · {way}" if (way := how(r.get("by"), r.get("state"))) else ""
+            state += f" · #{r['ref']}" if r.get("ref") and r.get("state") != "seen" else ""       # 跟 mangaget.log 裡的對得起來
             sub = _plain(QLabel(f"{at} · {r.get('who', '')} · {state}"))
             sub.setObjectName("muted")
             set_look(sub, "tone", tone)

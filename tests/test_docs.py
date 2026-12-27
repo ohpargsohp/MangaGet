@@ -96,7 +96,7 @@ class AiDocsTest(unittest.TestCase):
             self.assertIn(f"class {g.test.split('.')[2]}(", tests, g.id)
         for name in ("docs/AI-SECURITY.md", "docs/AI-SECURITY-TW.md"):
             text = (ROOT / name).read_text(encoding="utf-8")
-            self.assertEqual(re.findall(r"(?m)^\| ([A-H]\d) \|", text), [g.id for g in guard_check.GUARDS], name)
+            self.assertEqual(re.findall(r"(?m)^\| ([A-I]\d) \|", text), [g.id for g in guard_check.GUARDS], name)
             for test in re.findall(r"`(test_\w+)`", text):
                 self.assertIn(f"def {test}(", tests, name)
             for path in re.findall(r"`([\w-]+/[\w./-]+)`", text):

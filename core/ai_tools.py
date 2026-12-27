@@ -149,7 +149,8 @@ TOOLS = [
           ids={**_IDS, "description": "Needed for everything except stop."}),
     _tool("delete_files", "Delete manga files",
           "Move the folders of these manga to the Recycle Bin, with everything downloaded for them. If it cannot go to the Recycle Bin, "
-          "it is not deleted. Only when the user clearly asked to delete the files; to just take manga off the shelf, use edit_shelf.",
+          "it is not deleted. Always the whole manga: it cannot delete single chapters, and there is no trial run. "
+          "Only when the user clearly asked to delete the files; to just take manga off the shelf, use edit_shelf.",
           change=True, danger=True, need=["ids"], ids=_IDS,
           keep_on_shelf={"type": "boolean", "default": False, "description": "true: keep the manga on the shelf and its bookmark."}),
     _tool("get_settings", "See settings and sites",

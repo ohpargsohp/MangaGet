@@ -133,18 +133,19 @@ Proxies are not a way around site limits: when a site asks MangaGet to wait, it 
 
 | Area | Design |
 | :--- | :--- |
-| **Connection** | AI access is off by default, accepts only this computer, and uses a new token each time the app opens |
+| **Connection** | AI access is off by default, accepts only this computer, refuses requests from web pages, and uses a new token each time the app opens |
 | **Permissions** | Nine kinds of action, each set to Off, Ask me, or Allow. AI can't change them, and changes made from outside to loosen them need your confirmation |
 | **Approval** | Deleting files, managing sites, and changing folders are always asked in MangaGet's own window, never taken on an AI app's word |
 | **Cumulative limits** | Amounts are counted over an hour, so small batches add up. Deleting files, or taking manga off the shelf or bookmarks, always asks above 5 manga. A refused request can't be repeated for 10 minutes |
 | **Prompt injection** | Website text is marked as data and stripped of line breaks and invisible characters, so it can't pose as a message from MangaGet |
+| **Argument checks** | Nothing runs when AI passes an argument the tool doesn't have, a typo, or an empty list, so "delete one chapter" can't become the whole manga, or the whole shelf |
 | **Files** | Deleted files go only to the Recycle Bin. System folders and network paths are refused |
 | **Updates** | Not installed unless the SHA-256 matches the one on GitHub. A failed update returns to the old version |
-| **Audit log** | Records who did what, to which manga, how it was approved, and why it failed, as well as refused requests and wrong tokens |
+| **Audit log** | Records who did what, to which manga, how it was approved, which request it was, and why it failed, as well as refused requests and wrong tokens |
 
-**Verify it yourself**: Every safeguard has a test. `python tools/guard_check.py` removes 28 safeguards one at a time in a temporary copy and confirms that the tests fail.
+**Verify it yourself**: Every safeguard has a test. `python tools/guard_check.py` removes 32 safeguards one at a time in a temporary copy and confirms that the tests fail.
 
-This covers only what goes through MangaGet. It can't restrain an AI that controls your computer directly. **[AI Security](docs/AI-SECURITY.md)** has the full list, known limits, and steps to check them. It is the project's own review, not a third-party audit.
+This covers only what goes through MangaGet. It can't restrain an AI that controls your computer directly. **[AI Security](docs/AI-SECURITY.md)** has the full list, comparisons with OWASP, CIS, and CoSAI, known limits, and steps to check them. It is the project's own review, not a third-party audit.
 
 <details>
 <summary><b>The 22 tools available to AI</b></summary>
@@ -273,9 +274,9 @@ python main.py
 
 - **Gregory** (author): Sets the direction and design principles, and approves every version
   - Main ideas: assigning work the way Kubernetes does, sites that run independently, going easy on the sites, rescanning and balancing sources in bulk, and built-in MCP with graded permissions. He uses the app on his own shelf and finds design problems that automated tests miss
-  - Recent (v47–v53): Set the full requirements for proxies, including a separate order for each site, automatic failover, and adjustment by health, and ruled out rotating IPs to avoid blocks. Insisted that the speed test cover every manga site, that the Simplified Chinese interface use local wording, and that AI safeguards come with evidence others can check
+  - Recent (v47–v54): Set the full requirements for proxies, including a separate order for each site, automatic failover, and adjustment by health, and ruled out rotating IPs to avoid blocks. Insisted that the speed test cover every manga site, that the Simplified Chinese interface use local wording, and that AI safeguards come with evidence others can check and be compared with MCP security benchmarks
 - **Claude** (Anthropic's AI assistant): Produces the code, tests, packages, documentation, translations, and pictures under his direction
-  - Recent (v47–v53): Built proxy failover, per-site speed tests, and daily adjustment, the interface and documents in three languages, the AI audit log, and the security page. Checked the tests by removing 28 safeguards one at a time, and found and fixed a way around the hourly limits
+  - Recent (v47–v54): Built proxy failover, per-site speed tests, and daily adjustment, the interface and documents in three languages, the AI audit log, and the security page. Checked the tests by removing 32 safeguards one at a time, and found and fixed flaws such as a way around the hourly limits and unknown arguments being ignored
 - **Antigravity** (Google's AI development tool): Reviews the code and makes suggestions
   - Main contributions: found problems in updating and CBZ conversion, and suggested the CBZ format, the windowless and command-line design, and checking all sites for new chapters at once
   - Recent (v47–v53): Suggested the structure of the proxy list and bulk import and what the AI audit log should record, and pointed out slow searches and a problem with the packaging list
@@ -290,6 +291,6 @@ python main.py
 - **MCP**: Implemented from the public [Model Context Protocol](https://modelcontextprotocol.io/) specification and checked with the official [Python SDK](https://github.com/modelcontextprotocol/python-sdk)
 - **SOCKS5 connections**: Uses [PySocks](https://github.com/Anorov/PySocks) (BSD-3-Clause)
 - **Proxy import**: Reads the Clash configuration format, with an original parser
-- **Risk categories in AI Security**: Compared with the [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
+- **What AI Security is compared with**: [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/), [CIS MCP Server Benchmark](https://www.cisecurity.org/benchmark/ai-benchmarks), and [CoSAI MCP Security](https://www.coalitionforsecureai.org/wp-content/uploads/2026/09/model-context-protocol-security-v2.0.pdf). Tool descriptions are scanned with [Cisco MCP Scanner](https://github.com/cisco-ai-defense/mcp-scanner)
 - **Simplified/Traditional tables**: Based on [OpenCC](https://github.com/BYVoid/OpenCC) (Apache License 2.0)
 - **License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses

@@ -331,6 +331,7 @@ def ai(lang: str) -> None:
             desk.decide(r, yes, by)
         for k, row in enumerate(desk.rows()):
             row["at"] = AT - k * 420
+            row["ref"] = f"{'a3f9' if row['who'] == 'Claude' else '7c20'}-{31 - k * 2}"
         w.resize(1000, 640)
         settle()
         w._ai_show_log()
