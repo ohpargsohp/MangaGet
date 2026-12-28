@@ -9,6 +9,8 @@
 
 **Windows 漫畫下載器，可由 AI 直接操作。**
 
+![30 秒示範：請 AI 找溫馨的奇幻漫畫，挑兩部，在 MangaGet 按允許，逐張檢查下載，收進書架並追蹤新話](docs/demo.webp)
+
 支援 DM5、8comic、Mangabz、拷貝漫畫、漫畫櫃、漫畫1234、GoDa，涵蓋搜尋、下載、補缺與新話追蹤。可自行操作，也可交給 Claude、Antigravity 等支援 MCP 的 AI 程式。
 
 ### [⬇️ 下載 Windows 版](https://github.com/ohpargsohp/MangaGet/releases/latest)

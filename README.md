@@ -9,6 +9,8 @@
 
 **A manga downloader for Windows that AI can operate directly.**
 
+![30-second demo: ask your AI app for cozy fantasy manga, pick two, approve the download in MangaGet, every page is checked, and both land on your shelf](docs/demo-en.webp)
+
 Search, download, fill in missing chapters, and follow new ones on DM5, 8comic, Mangabz, CopyManga, Manhuagui, Manhua1234, and GoDa. Use it yourself, or hand it to Claude, Antigravity, or another AI app that supports MCP.
 
 **The app is available in English, Traditional Chinese, and Simplified Chinese. The manga is in Chinese.**
