@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QVBoxLayout, QWidget
+import time
+from pathlib import Path
 
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QHBoxLayout, QVBoxLayout, QWidget
+
+from core.backup import NotABackup
+from core.i18n import tr
 from gui import theme
+from gui.backup_dialog import BackupDialog
 from gui.health_dialog import HealthDialog
 from gui.widgets import ElidedLabel, Toggle, UrlBar, button, choices, label, note, scroll_area
 
@@ -68,6 +74,9 @@ class SettingsPages:
                     self._settings.get("theme", "system"), self._set_theme))
         row("自動檢查 MangaGet 新版", "每天最多問 GitHub 一次。有新版只會提醒，按了「更新」才會下載。",
             Toggle(bool(self._settings.get("version_check", True)), self._set_version_check, "自動檢查 MangaGet 新版"))
+        row("書架備份", "每天自動留一份書架、書籤和下載歷史，留最近 14 天。刪錯了可以還原。不含漫畫的檔案和設定。",
+            button("另存一份", self._on_backup_save, name="text"),
+            button("還原", self._on_restore))
         row("健檢", "檢查資料、硬碟空間、網路、各網站、AI 和排程，看哪裡不對勁，並告訴你怎麼辦。",
             button("開始健檢", self._on_health))
         self.version_hint = note("")
@@ -80,6 +89,35 @@ class SettingsPages:
     def _on_notify_try(self) -> None:
         self.toast.say("送出去了。沒看到的話，看看 Windows 的「專注輔助」或通知是不是關掉了" if self._notify_try()
                        else "這台電腦沒辦法跳出通知")
+
+    def _on_backup_save(self) -> None:
+        """存到別的硬碟，或帶去別台電腦。"""
+        name = str(self.download_root.anchor or "") + f"MangaGet-backup-{time.strftime('%Y-%m-%d')}.zip"
+        path, _ = QFileDialog.getSaveFileName(self, tr("另存一份"), name, "MangaGet (*.zip)")
+        if not path:
+            return
+        try:
+            done = self.backups.make(Path(path))
+        except OSError as exc:
+            self.toast.say("沒有存成：{reason}", reason=exc)
+            return
+        if done:
+            self.toast.say("存好了：{path}", path=done)
+        else:
+            self.toast.say("書架和書籤都是空的，沒有東西可以備份")
+
+    def _on_restore(self) -> None:
+        dlg = BackupDialog(self, self.backups.all())
+        if dlg.exec() and dlg.path:
+            try:
+                undo = self._restore(dlg.path)
+            except NotABackup:
+                self.toast.say("這個檔案不是 MangaGet 的備份，或已經壞掉")
+            except OSError as exc:
+                self.toast.say("沒有還原：現在的書架存不成備份（{reason}）", reason=exc)
+            else:
+                self.toast.say("書架還原好了，共 {n} 部", undo, n=len(self.shelf.all()))
+        dlg.deleteLater()
 
     def _on_health(self) -> None:
         dlg = HealthDialog(self)

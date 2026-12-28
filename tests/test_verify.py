@@ -7,7 +7,7 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
-from tests.helper import JPG, Case
+from tests.helper import JPG, Case, picture
 from tests.test_manage import ManageCase
 from core import chapter_store as cs
 from core import mcp
@@ -17,6 +17,7 @@ from core.shelf import record_id
 from core.site_registry import SiteConfig
 from core.verify import VerifyBook, judge
 from gui.site_editor import SiteEditor
+from gui.verify_part import ShortDialog
 
 
 class JudgeTest(Case):
@@ -46,12 +47,12 @@ class VerifyCase(ManageCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def loose(self, name, pages, comic="漫畫1", when=0):
-        """以前抓的，沒有標記。"""
+    def loose(self, name, pages, comic="漫畫1", when=0, blank=False):
+        """以前抓的，沒有標記。blank：每一頁都是同一張圖。"""
         f = self.dir / "Comic" / comic / name
         f.mkdir(parents=True, exist_ok=True)
         for p in pages:
-            (f / f"{p:03}.jpg").write_bytes(JPG)
+            (f / f"{p:03}.jpg").write_bytes(JPG if blank else picture(p))
             if when:
                 os.utime(f / f"{p:03}.jpg", (when, when))
         return f
@@ -125,6 +126,32 @@ class VerifyTest(VerifyCase):
         self.assertEqual(len(list(self.comic.iterdir())), 5)
         w._verify_close()
         self.assertTrue(w.verify_bar.isHidden())
+
+    def test_one_picture_on_every_page(self):
+        w = self.w
+        self.site.comics = {1: 3}
+        same, half = self.loose("第1話", range(1, 6), blank=True), self.loose("第2話", (1, 2, 3), blank=True)
+        (half / "004.jpg").write_bytes(picture(4))              # 4 頁有 3 頁一樣
+        credits = self.loose("第3話", range(3, 6))
+        for p in (1, 2):
+            (credits / f"{p:03}.jpg").write_bytes(JPG)          # 只重複兩頁：空白頁、製作名單
+        rec = self.shelve()
+        w._verify(w.shelf.all())
+        self.go()
+        self.assertEqual({f.folder.name: (f.verdict, f.have, f.same) for f in w._verify_found},
+                         {"第1話": ("same", 5, 5), "第2話": ("same", 4, 3), "第3話": ("ok", 5, 0)})
+        self.assertIsNone(cs.read_marker(same))
+        self.assertTrue(w.verify_short_btn.isVisible())
+        r = self.ok("verify_chapters", action="result")["repeated_picture"]
+        self.assertEqual((r["count"], {(c["id"], c["same_picture"]) for c in r["chapters"]}), (2, {(rec["url"], 3), (rec["url"], 5)}))
+        self.assertEqual(self.ok("verify_chapters", action="repair")["status"], "nothing_to_do", "AI 的補頁不碰這種")
+        self.assertEqual(len(ShortDialog(w, [("漫畫1", f) for f in w._verify_with("same")]).chosen()), 2)
+
+        w._verify_fix(w._verify_with("same"))
+        self.finish()
+        self.assertEqual([cs.is_complete(f) for f in (same, half)], [True, True])
+        self.assertEqual((same / "002.jpg").read_bytes(), picture(2))
+        self.assertEqual(sorted(p.name for p in self.comic.iterdir()), ["第1話", "第2話", "第3話"])
 
     def test_stop_and_close(self):
         self.site.comics = {1: 30}

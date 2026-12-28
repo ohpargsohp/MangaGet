@@ -928,7 +928,7 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
     def _on_clear_history(self):
         if QMessageBox.question(self, tr("清空歷史"), tr("清空所有下載歷史？書架和已下載的檔案都不受影響。")) == QMessageBox.Yes:
             before = self.history.all()
-            self.history.clear()
+            self._clear_history()
             self._log(tr("已清空歷史，共 {n} 筆", n=len(before)))
             self._undo_history("已清空歷史", before)
 

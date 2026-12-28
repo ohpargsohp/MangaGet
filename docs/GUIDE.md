@@ -32,6 +32,15 @@ New here? The three steps on the [front page](../README.md) are all you need. Th
 - **Delete files**: Moves the whole folder to the **Recycle Bin**, after asking. If it does not fit there, nothing is deleted.
 - **Several at once**: Click **Manage**, pick covers, then choose what to do.
 
+### Shelf Backup: Undo a Mistake Days Later
+
+MangaGet saves your shelf, bookmarks, and download history once a day and keeps the last 14 days. It also saves a copy before 5 or more manga are taken off at once. Go to **Shelf backup** in **Settings**:
+
+- **Restore**: Pick a day, and your shelf, bookmarks, and download history go back to how they were then. Anything added later is taken off. Manga files and settings are not touched. The current shelf is saved first, and you can click **Undo** right after.
+- **Save a copy**: Backups are in the `backups` folder inside the MangaGet folder, so they are lost if you delete that folder or the drive fails. Save a copy to another drive now and then. On a new computer, click **Restore**, then **Choose file…**, and pick that copy. If your manga folders are in a different place there, the manga show as not downloaded.
+
+Only you can restore a backup. AI can't. Settings are left out because they may hold proxy passwords. Clearing your download history also clears it from the backups.
+
 ## Check Pages: Confirm Chapters Marked "To Check"
 
 "To check" means the files are there, but MangaGet never confirmed that every page is. They usually come from very old versions or other tools.
@@ -43,7 +52,8 @@ New here? The three steps on the [front page](../README.md) are all you need. Th
 | Result | What to do |
 | :--- | :--- |
 | Same number of pages, none missing | Marked complete for you |
-| Fewer pages than the site | Click **Show missing** and pick what to fix. Chapters MangaGet saved get only the missing pages. Chapters from another site are downloaded again in full, and the old copy is replaced only when the new one is complete |
+| Fewer pages than the site | Click **Show problems** and pick what to fix. Chapters MangaGet saved get only the missing pages. Chapters from another site are downloaded again in full, and the old copy is replaced only when the new one is complete |
+| Every page is the same picture, or more than half of 4 or more pages are | The images were never really downloaded, so the chapter is not complete even if the page count is right. Click **Show problems** and pick what to download again. The old one goes to the Recycle Bin once the new one is complete. The same check runs while downloading |
 | No page missing, but more than the site has | Probably another edition. If that's fine with you, click **Accept extra pages** |
 | The site doesn't have the chapter | Nothing to compare with, so it stays as it is |
 
@@ -457,7 +467,7 @@ If the two match, you have the same file that is on GitHub, unchanged. **One-cli
 **To confirm that the file was built from the public code** (v72 and later): GitHub signs every release and records which commit it came from. Install the [GitHub CLI](https://cli.github.com/), sign in, and run:
 
 ```
-gh attestation verify MangaGet-v1.0.0-windows-x64.zip -R ohpargsohp/MangaGet
+gh attestation verify MangaGet-v1.1.0-windows-x64.zip -R ohpargsohp/MangaGet
 ```
 
 Look for `Verification succeeded`. This proves only where the file came from, not that the app has no flaws.
@@ -503,6 +513,7 @@ What's different from Windows:
 | Data | Where It Stays |
 | :--- | :--- |
 | **Settings, shelf, summaries, history, bookmarks, unfinished tasks** | JSON files next to the app |
+| **Shelf backups** | `backups/` next to the app |
 | **Cover cache and logs** | `cache/` and `*.log` next to the app |
 | **CBZ files** | The folder you choose on the CBZ page. What's converted is kept in `cbz.json` next to the app |
 | **What AI has done** | `ai_log.json` next to the app. Permissions are kept with the other settings, with a copy in `ai_allow.json` to notice changes from outside |
@@ -574,7 +585,7 @@ def resolve(gw, cfg, chapter_url):
 | `comic_of(gw, cfg, chapter_url)` | Finds the manga from a chapter address, used when adding a folder to the shelf | You match the address yourself |
 
 **4. Try it**<br>
-On the **Sites** page, press **Reload**. Paste a manga URL, check the chapters and their order, then download one chapter and look at the images. When running from source, `python smoke_test.py <URL> --images` is a quicker first check. It only finds the addresses and doesn't download images.
+On the **Sites** page, press **Reload**. Paste a manga URL, check the chapters and their order, then download one chapter and look at the images. When running from source, `python smoke_test.py <URL>` is a quicker first check. It finds the chapters and image addresses, then downloads one image.
 
 **5. Use it**<br>
 For your own use, that's all. Updating MangaGet leaves both files alone. A new site goes last, and you can move it on the **Sites** page.

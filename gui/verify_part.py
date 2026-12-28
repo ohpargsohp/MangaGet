@@ -17,12 +17,14 @@ from gui.widgets import ElidedLabel, button, put
 
 
 class ShortDialog(PickDialog):
-    """網站有、硬碟沒有的頁：選哪幾話要補。"""
+    """缺頁的、很多頁是同一張圖的：選哪幾話要補。"""
 
     def __init__(self, win, found: list[tuple[str, Finding]]):
-        super().__init__(win, "可能缺頁的話", "跟網站比，這些話少了幾頁。補的時候只抓缺的那幾頁。", "補下載")
+        super().__init__(win, "有問題的話", "少了幾頁的，只抓缺的那幾頁。很多頁是同一張圖的，會整話重抓，抓齊了才把舊的放進資源回收筒。", "補下載")
         for title, f in found:
-            self.list.add(f"{title} · {f.folder.name}\n" + tr("硬碟 {have} 頁，網站 {site} 頁", have=f.have, site=f.site), f, on=True)
+            why = tr("{have} 頁裡有 {same} 頁是同一張圖", have=f.have, same=f.same) if f.same else \
+                tr("硬碟 {have} 頁，網站 {site} 頁", have=f.have, site=f.site)
+            self.list.add(f"{title} · {f.folder.name}\n{why}", f, on=True)
         self.refresh()
 
     def refresh(self) -> None:
@@ -44,7 +46,7 @@ class VerifyPart:
         self.verify_stop_btn = button("停止", self._verify_stop, name="text")
         self.verify_more_btn = button("多頁的也算齊全", self._verify_accept, name="text",
                                       tip="一頁都沒少，只是比網站多幾頁，多半是另一個版本")
-        self.verify_short_btn = button("看缺頁的", self._verify_show, name="soft")
+        self.verify_short_btn = button("看有問題的", self._verify_show, name="soft")
         self.verify_ok_btn = button("知道了", self._verify_close, name="text")
         for b in (self.verify_stop_btn, self.verify_ok_btn, self.verify_more_btn, self.verify_short_btn):
             m.addWidget(b)
@@ -67,11 +69,11 @@ class VerifyPart:
     # ---------- 收結果 ----------
     def _verify_refresh(self) -> None:
         going = self._verifying
-        ok, short, more = (len(self._verify_with(k)) for k in ("ok", "short", "more"))
+        ok, short, more, same = (len(self._verify_with(k)) for k in ("ok", "short", "more", "same"))
         done = len(self._verify_found)
         self.verify_bar.setVisible(going or done > 0)
         for b, on in ((self.verify_stop_btn, going and not self._verify_stopped), (self.verify_ok_btn, not going),
-                      (self.verify_short_btn, not going and short), (self.verify_more_btn, not going and more)):
+                      (self.verify_short_btn, not going and short + same), (self.verify_more_btn, not going and more)):
             b.setVisible(bool(on))
         if going and self._verify_stopped:
             put(self.verify_label, "正在停止…")
@@ -79,6 +81,9 @@ class VerifyPart:
             put(self.verify_label, "正在看有哪些話要核對…")
         elif going:
             put(self.verify_label, "正在核對頁數 {done} / {total} 話，{ok} 話齊全", done=done, total=self._verify_total, ok=ok)
+        elif same:
+            put(self.verify_label, "核對了 {done} 話：{ok} 話齊全，{short} 話可能缺頁，{same} 話很多頁是同一張圖，{more} 話比網站多頁",
+                done=done, ok=ok, short=short, same=same, more=more)
         elif done:
             put(self.verify_label, "核對了 {done} 話：{ok} 話齊全，{short} 話可能缺頁，{more} 話比網站多頁",
                 done=done, ok=ok, short=short, more=more)
@@ -86,10 +91,10 @@ class VerifyPart:
     # ---------- 對不上的怎麼辦 ----------
     def _verify_show(self) -> None:
         titles = {record_id(r): r["title"] for r in self.shelf.all()}
-        dlg = ShortDialog(self, [(titles.get(f.rid, f.folder.parent.name), f) for f in self._verify_with("short")])
+        dlg = ShortDialog(self, [(titles.get(f.rid, f.folder.parent.name), f) for f in self._verify_with("short") + self._verify_with("same")])
         if dlg.exec():
             tasks = self._verify_fix(dlg.chosen())
-            self.toast.say("已加入 {n} 部，只抓缺的那幾頁", n=len(tasks))
+            self.toast.say("已加入 {n} 部到下載任務", n=len(tasks))
         dlg.deleteLater()
 
     def _verify_accept(self) -> None:

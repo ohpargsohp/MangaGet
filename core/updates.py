@@ -140,6 +140,12 @@ class UpdateBook:
         """不再記得這部漫畫。回傳原本的內容，復原時交給 put_back()。"""
         return self._books.pop(url, None)
 
+    def fill(self, books: dict[str, dict]) -> list[str]:
+        """補上現在沒有的（還原備份）。回傳補了哪幾部。"""
+        added = [u for u in books if u not in self._books]
+        self._books.update({u: books[u] for u in added})
+        return added
+
     def snapshot(self, url: str) -> dict | None:
         return copy.deepcopy(self._books.get(url))
 

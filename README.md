@@ -271,7 +271,7 @@ A simple site needs only a settings file. If a site hides its image addresses, a
 | **2. Read the page source** | Press Ctrl+U on a manga page and a chapter page, and find where the chapters and image addresses are. MangaGet doesn't run page scripts, so go by the source |
 | **3. Write a settings file** | Copy [`sites/_example.yaml`](sites/_example.yaml) to `sites/mysite.yaml` and fill in the URL patterns, the chapter list, and the images |
 | **3. Write a plugin if needed** | If the image addresses aren't in the source, create `plugins/mysite.py` and add `image_plugin: mysite` to the settings file. Searching by name also needs a plugin |
-| **4. Try it** | Press **Reload** on the **Sites** page, paste a manga URL, and check the chapters, their order, and the images. When running from source, `python smoke_test.py <URL> --images` checks the chapter list and image addresses |
+| **4. Try it** | Press **Reload** on the **Sites** page, paste a manga URL, and check the chapters, their order, and the images. When running from source, `python smoke_test.py <URL>` checks the chapter list and image addresses and downloads one image |
 | **5. Use it or include it** | For your own use, there is no need to rebuild, and updates keep your files. To include it in MangaGet, add the default order, tests, translations, and documents in three languages |
 
 The shared download engine handles speed limits, proxies, page checks, resuming, and CBZ, so a new site doesn't need its own code for these.
@@ -346,5 +346,6 @@ python main.py
 - **Site parsing**: Original code. How the pages of 8comic, DM5, Manhuagui, GoDa, and Manhua1234 are laid out and read follows [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source) (Apache License 2.0). The steps that restore GoDa's image list are adapted from it
 - **8comic** also refers to [WLComics](https://github.com/WebberLai/WLComics), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler). **DM5**: Getting a whole chapter's images at once follows [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **Reminders on website text, AI that connects itself, the reply length limit, the decision list, old-data tests, test protection, and the check against the last release**: Ideas from [Arroxy](https://github.com/Arroxy/Arroxy), with original code
-- **Holding back unusual new chapters, waiting while offline, health check**: Ideas from [MeManga](https://github.com/meellm/MeManga), with original code
+- **Holding back unusual new chapters, waiting while offline, health check, site-by-site check**: Ideas from [MeManga](https://github.com/meellm/MeManga), with original code
+- **Spotting chapters that repeat one picture**: Idea from [manga-downloader](https://github.com/elboletaire/manga-downloader). **Daily shelf backup**: Idea from [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server). Both with original code
 - **License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses

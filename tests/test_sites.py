@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.helper import JPG, ROOT, Case
+from tests.helper import JPG, ROOT, Case, FakeSite
 from tests.test_manage import ManageCase
 from tests.test_search import SearchCase
 from core.aes import _BOX, _round_keys, decrypt_cbc
@@ -646,6 +646,34 @@ class Dm5SearchTest(unittest.TestCase):
     def test_missing_search_page_means_no_results(self):
         cfg = SiteConfig.from_dict("dm5", {"name": "DM5"})
         self.assertEqual(dm5.search(FakeWeb(), cfg, "東京食屍鬼"), [])
+
+
+class SmokeTest(Case):
+    """檢查真實網站的工具。這裡用假的，不連網路。"""
+
+    def test_every_site_has_a_manga_to_try(self):
+        import smoke_test
+        registry = SiteRegistry(ROOT / "sites", logger=lambda _m: None)
+        registry.load()
+        self.assertEqual({k: registry.resolve(u).key for k, u in smoke_test.COMICS.items()}, {k: k for k in registry.sites})
+
+    def test_says_which_step_broke(self):
+        import smoke_test
+        site = FakeSite()
+        self.addCleanup(site.close)
+        cfg = SiteConfig.from_dict("fake", {"name": "假站", "url_patterns": ["127"], "list_item": "a"})
+        site.comics = {1: 4, 2: 503, 3: 0}
+
+        def steps(comic):
+            return [r.split("：")[0] for r in smoke_test.try_site(cfg, f"{site.url}/m/{comic}", True)]
+        with mock.patch.object(smoke_test, "HttpPolicy", lambda **_k: HttpPolicy(max_retry=1)):
+            self.assertEqual(steps(1), ["-", "", "", ""])
+            self.assertEqual(steps(2), ["-", "連不上或被擋", "-", "-"])
+            self.assertEqual(steps(3), ["-", "可能改版了", "-", "-"])
+            site.rules = {(1002, p): 404 for p in range(1, 6)}
+            asked = site.requests
+            self.assertEqual(steps(1), ["-", "", "", "連不上或被擋"])
+            self.assertEqual(site.requests - asked, 3, "一站只送幾個請求")
 
 
 class IntervalTest(unittest.TestCase):

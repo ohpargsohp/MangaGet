@@ -39,6 +39,7 @@ from core.sources import SourceBook
 from core.speedtest import rank
 from core.trash import to_trash
 from core.updates import UpdateBook, UpdateChecker
+from engine.backup_work import BackupWork
 from engine.proxy_watch import ProxyWatch
 from engine.saved import SavedCounts
 
@@ -75,7 +76,7 @@ class _ProxySignal(QObject):
     moved = Signal(str, list)           # 發生什麼（failover.NEXT 等）、代理的名稱
 
 
-class Engine(ProxyWatch):
+class Engine(ProxyWatch, BackupWork):
     """用到的 self.cbz、self.desk 等在同一個資料夾的其他檔案。"""
 
     # ---------- 看得到的地方：視窗會蓋掉 ----------
@@ -165,6 +166,7 @@ class Engine(ProxyWatch):
         if self.shelf.first_time:                   # v21 以前書架是借用歷史，第一次用 v22 時搬過來
             self.shelf.move_in(self.history.all(), self.bookmarks.all(), self._folder_of)
         self.intros.keep_only({record_id(r) for r in self.shelf.all()})
+        self._setup_backup()
         self._setup_cbz()
         self._setup_verify()
         self._setup_rescan()

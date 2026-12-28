@@ -1,13 +1,14 @@
 """下載流程：用本機假網站跑真正的下載管理器。"""
 
 import re
+import shutil
 import time
 import unittest
 from unittest import mock
 
 from PySide6.QtCore import Qt
 
-from tests.helper import JPG, NO_END, Case, FakeSite, qt_app
+from tests.helper import JPG, NO_END, Case, FakeSite, picture, qt_app
 from core import chapter_store as cs
 from core import download_manager, net
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
@@ -121,7 +122,7 @@ class DownloadTest(Case):
     def test_connection_cut_is_retried(self):
         self.site.rules[(1, 3)] = ("cut", 1)
         self.assertEqual(self.run_task(self.add(1)).state, TaskState.DONE)
-        self.assertEqual((self.dir / "1話" / "003.jpg").read_bytes(), JPG)
+        self.assertEqual((self.dir / "1話" / "003.jpg").read_bytes(), picture(3))
 
     def test_always_cut_is_not_complete(self):
         self.site.rules[(1, 3)] = "cut"
@@ -144,7 +145,31 @@ class DownloadTest(Case):
         self.site.hits.clear()
         self.assertEqual(self.run_task(self.add(1)).state, TaskState.DONE)
         self.assertEqual(self.site.hits, [(1, 2)], "只重抓壞掉的那張")
-        self.assertEqual((folder / "002.jpg").read_bytes(), JPG)
+        self.assertEqual((folder / "002.jpg").read_bytes(), picture(2))
+
+    def test_one_picture_for_every_page_is_not_complete(self):
+        """實際遇過（2019 年別的工具抓的）：20 頁都是同一張，頁數對、圖也打得開。"""
+        self.site.blank = True
+        t = self.run_task(self.add(1))
+        self.assertEqual((t.state, len(self.files(1))), (TaskState.PARTIAL, 5))
+        self.assertIn("5 張裡有 5 張是同一張圖", " ".join(self.logs))
+        with mock.patch.object(download_manager, "to_trash", side_effect=lambda f: shutil.rmtree(f) or True) as bin_:
+            self.run_task(self.add(1))                      # 網站還沒好：留著原本的，旁邊那份不留
+            self.assertEqual((bin_.call_count, [p.name for p in self.dir.iterdir()]), (0, ["1話"]))
+            self.site.blank = False
+            self.assertEqual(self.run_task(self.add(1)).state, TaskState.DONE)
+            self.assertEqual(bin_.call_count, 1, "舊的丟資源回收筒，不是直接蓋掉")
+        self.assertEqual((self.dir / "1話" / "003.jpg").read_bytes(), picture(3))
+        self.assertTrue(cs.is_complete(self.dir / "1話"))
+
+    def test_old_folder_full_of_one_picture_is_not_marked_complete(self):
+        folder = self.dir / "1話"
+        folder.mkdir()
+        for p in range(1, 6):
+            (folder / f"{p:03}.jpg").write_bytes(JPG)
+        self.site.blank = True
+        self.assertEqual(self.run_task(self.add(1)).state, TaskState.PARTIAL)
+        self.assertIsNone(cs.read_marker(folder))
 
     def test_connections_are_reused(self):
         self.site.pages = 60

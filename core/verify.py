@@ -7,6 +7,7 @@ verify.py — 核對：硬碟上「待核對」的話，拿頁數去跟網站比
   short  網站有、硬碟沒有（或只有半張）：可能真的缺頁，列給使用者決定要不要重抓
   more   一頁都沒少，但硬碟比網站多：多半是另一個版本，由使用者決定要不要當成齊全
   lost   網站的清單上找不到這一話，沒辦法比
+  same   整話都是同一張圖（或超過一半），頁數再對也沒用；不用問網站，要不要重抓由使用者決定
 圖一律不動。一個網站一條執行緒，跟下載走同一個閘門。
 """
 
@@ -22,7 +23,7 @@ from pathlib import Path
 from PySide6.QtCore import Signal
 
 from .by_name import SITE_GIVE_UP, SiteAsker
-from .chapter_store import MARKER, FolderIndex, chapter_folders, local_images, mark_complete, missing_pages, read_marker, scan
+from .chapter_store import MARKER, FolderIndex, chapter_folders, local_images, mark_complete, missing_pages, read_marker, repeated, scan
 from .chapters import match
 from .parser_engine import Chapter, NeedsAge, get_chapter_downloader, parse_chapter_list, resolve_images_with_meta
 
@@ -47,6 +48,7 @@ class Finding:
     have: int = 0
     site: int = 0
     chapter: Chapter | None = None
+    same: int = 0               # 有幾頁是同一張圖
 
 
 @dataclass(frozen=True)
@@ -155,6 +157,9 @@ class Verifier(SiteAsker):
             whole, cut = scan(folder)
             if chapter is None:
                 self.found.emit(Finding(t.rid, folder, "lost", len(whole | cut)))
+                continue
+            if same := repeated(folder):
+                self.found.emit(Finding(t.rid, folder, "same", len(whole | cut), chapter=chapter, same=same))
                 continue
             known = None if self.again else self.book.get(folder, len(whole))
             if known:

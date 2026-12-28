@@ -11,7 +11,8 @@ plugins/goda.py — GoDa 漫畫（godamh.com，也叫 G站漫畫；g-mh.org 等�
      沒有新話時照樣用快取，有新話才會重拿
   2. 圖片放在哪一台，看清單裡的 line，每一話不一定一樣
   3. 圖片清單是打亂過的文字，decode() 還原網站 chapter-decoder.js 做的事。步驟和對照表改寫自
-     keiyoushi/extensions-source 的 zh/baozimhorg（Dto.kt，Apache License 2.0）：https://github.com/keiyoushi/extensions-source
+     keiyoushi/extensions-source 的 zh/baozimhorg（Dto.kt）：https://github.com/keiyoushi/extensions-source
+     Copyright 2015 Javier Tomás, Apache License 2.0
   4. 章節網址後面的 #<漫畫編號>/<話的編號> 是我們自己加的，抓圖時就不用再讀一次章節頁
 不需要登入。2026-12 在實站驗證。
 """

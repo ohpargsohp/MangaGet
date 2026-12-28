@@ -31,8 +31,9 @@ class Shelf:
     """只在主執行緒用。順序是加入的順序，新的在前；畫面要怎麼排由畫面決定。"""
 
     def __init__(self, path: Path, logger=None):
-        self.first_time = not Path(path).exists()
         self._store = JsonListStore(path, logger=logger)
+        self.first_time = not Path(path).exists() and not self._store.items
+        self.before_drop = lambda n: None       # 要拿掉 n 部之前叫一聲，engine/backup_work.py 用來先留一份
 
     def move_in(self, history: list[dict], bookmarks: list[dict], folder_of) -> None:
         """第一次用 v22：把歷史和書籤裡的漫畫搬上書架。"""
@@ -85,8 +86,14 @@ class Shelf:
     def remove(self, rids: set[str]) -> list[dict]:
         """拿下書架，不碰檔案。回傳移除前的整份清單，復原就是把它放回去。"""
         before = self.all()
-        self._store.set_all([r for r in before if record_id(r) not in rids])
+        left = [r for r in before if record_id(r) not in rids]
+        self.before_drop(len(before) - len(left))
+        self._store.set_all(left)
         return before
+
+    def put_all(self, items: list[dict]) -> None:
+        """整份換掉（還原備份）。"""
+        self._store.set_all(items)
 
     def put_back(self, before: list[dict], rids: set[str]) -> None:
         """復原移除：放回原本的位置；這段時間新加入的留著。"""

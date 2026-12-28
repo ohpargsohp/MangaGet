@@ -269,7 +269,7 @@ mangaget-cli download-new --wait
 | **2. 查看网页源代码** | 在漫画页与章节页按 Ctrl+U，找出章节列表与图片网址的位置。程序不会执行网页的 JavaScript，因此以源代码为准 |
 | **3. 编写配置文件** | 将 [`sites/_example.yaml`](sites/_example.yaml) 复制为 `sites/mysite.yaml`，填入网址规则、章节列表与图片的位置 |
 | **3. 视需要编写插件** | 源代码中找不到图片网址时，创建 `plugins/mysite.py`，并在配置文件加上 `image_plugin: mysite`。按名称搜索也需要插件 |
-| **4. 试运行** | 在**网站**页点**重新加载**，粘贴漫画网址，确认话数、顺序与图片。从源代码运行时，可用 `python smoke_test.py <网址> --images` 检查章节列表与图片网址 |
+| **4. 试运行** | 在**网站**页点**重新加载**，粘贴漫画网址，确认话数、顺序与图片。从源代码运行时，可用 `python smoke_test.py <网址>` 检查章节列表、图片网址并试下载一张图 |
 | **5. 使用或加入正式版** | 自己使用无需重新打包，更新时也会保留。加入正式版须再补上默认顺序、测试、翻译与三种语言的说明 |
 
 速度上限、代理、页数核对、断点续传与 CBZ 由共用的下载核心处理，新网站无需另外编写。
@@ -344,5 +344,6 @@ python main.py
 - **网站解析**：代码自行编写。8comic、DM5、漫画柜、GoDa、漫画1234 的网页结构与解读方式参考 [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)（Apache License 2.0）；其中 GoDa 图片列表的还原步骤依其做法改写
 - **8comic** 另参考 [WLComics](https://github.com/WebberLai/WLComics)、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 与 [ComicCrawler](https://github.com/eight04/ComicCrawler)；**DM5** 一次取得整话图片的做法参考 [ComicCrawler](https://github.com/eight04/ComicCrawler)
 - **网站文字提醒、由 AI 自行接入、回答长度上限、决定列表、旧版数据测试、测试保护、与上一版的兼容检查**：构想来自 [Arroxy](https://github.com/Arroxy/Arroxy)，代码自行编写
-- **更新异常拦截、断网等待、体检**：构想来自 [MeManga](https://github.com/meellm/MeManga)，代码自行编写
+- **更新异常拦截、断网等待、体检、逐站检查网站**：构想来自 [MeManga](https://github.com/meellm/MeManga)，代码自行编写
+- **检测整话重复同一张图**：构想来自 [manga-downloader](https://github.com/elboletaire/manga-downloader)；**书架每日备份**：构想来自 [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server)。代码均自行编写
 - **许可**：以 [MIT License](LICENSE) 发布。随附的第三方库（包括 PySide6 / Qt）按其各自的许可证

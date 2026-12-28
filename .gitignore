@@ -24,6 +24,7 @@ cbz.json*
 updates.json*
 _installed.json
 cache/
+backups/
 Comic/
 *.log
 

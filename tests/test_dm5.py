@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from tests.helper import JPG, Case, FakeSite, qt_app
+from tests.helper import Case, FakeSite, picture, qt_app
 from core import chapter_store as cs
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy, SiteSays
@@ -47,7 +47,7 @@ class FakeDm5(FakeSite):
             self.told.append("isAdult=1" in (h.headers.get("Cookie") or ""))
             self.requests += 1
         if kind == "image":
-            return self._send(h, 200, JPG)
+            return self._send(h, 200, picture(int(re.search(r"/(\d+)_", path)[1])))
         cid = re.search(r"/(?:mob/|m)(\d+)", path)[1]
 
         def names(a, b):

@@ -5,7 +5,7 @@ v14 以前直接覆寫原檔，剛好在寫入途中斷電或當機，檔案就�
 再存一次，舊資料就永久消失。現在：
 
   寫：先寫 .tmp 並確實落到硬碟 → 把目前的好檔留成 .bak → 用改名一次換上新檔
-  讀：原檔壞了就改讀 .bak；壞檔另存成 .broken，不丟掉
+  讀：原檔壞了或不見了就改讀 .bak；壞檔另存成 .broken，不丟掉
 """
 
 from __future__ import annotations
@@ -53,10 +53,13 @@ def _write(path: Path, raw: bytes) -> None:
 
 
 def load(path: Path, kind: type, log=None):
-    """讀取 kind（list 或 dict）；檔案不存在或救不回來時回傳空的。"""
+    """讀取 kind（list 或 dict）；從來沒存過、或救不回來時回傳空的。"""
     path, log = Path(path), log or (lambda m: None)
-    if not path.exists():
-        return kind()
+    if not path.exists():               # 例如被防毒軟體拿走了
+        if (data := _parse(_side(path, ".bak"), kind)) is None:
+            return kind()
+        log(tr("[警告] {file} 不見了，已從備份救回", file=path.name))
+        return data
     data = _parse(path, kind)
     if data is not None:
         return data

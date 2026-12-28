@@ -22,6 +22,7 @@ import itertools
 import math
 import re
 import queue
+import shutil
 import threading
 import time
 from collections import Counter
@@ -493,14 +494,17 @@ class _TaskRunner(QRunnable):
 
     # ---------- 章節層 ----------
     def _fetch_chapter(self, chapter, folder: Path) -> bool:
-        """資料夾裡是別的網站的圖時，先抓到旁邊，抓齊了才換掉；沒抓齊就兩邊都留著，下次接著抓。"""
+        """資料夾裡是別的網站的圖、或都是同一張圖時，先抓到旁邊，抓齊了才換掉；沒抓齊就兩邊都留著，下次接著抓。"""
         work = chapter_store.work_folder(folder, chapter.url)
         if work == folder:
             return self._process(chapter, folder)
         if not chapter_store.is_complete(work) and not self._process(chapter, work):
+            if chapter_store.repeated(work):            # 重抓的也是同一張圖：接著抓沒有用，下次從頭來
+                shutil.rmtree(work, ignore_errors=True)
             return False
+        same = chapter_store.repeated(folder)
         chapter_store.put_in_place(work, folder, self._discard)
-        self._say("{title}: 已換成新網站的版本，舊的在資源回收筒", title=chapter.title)
+        self._say("{title}: 重抓好了，舊的在資源回收筒" if same else "{title}: 已換成新網站的版本，舊的在資源回收筒", title=chapter.title)
         return True
 
     def _discard(self, folder: Path) -> None:
@@ -591,6 +595,9 @@ class _TaskRunner(QRunnable):
             self._say("X {title}: 還缺 {n}/{total} 張（第 {pages} 張）", title=title, n=len(missing), total=expected,
                       pages=_brief(missing))
             return False
+        if same := chapter_store.repeated(folder):
+            self._say("X {title}: {total} 張裡有 {n} 張是同一張圖，不算抓齊。晚點再抓，或換一個網站", title=title, n=same, total=len(got))
+            return False
         if site_lost:
             self._say("! {title}: 網站上沒有第 {pages} 張，其餘 {n} 張齊全", title=title, pages=_brief(site_lost), n=len(got))
         chapter_store.mark_complete(folder, expected, chapter.url, site_lost)
@@ -606,7 +613,7 @@ class _TaskRunner(QRunnable):
 
     def _already_whole(self, chapter, folder: Path, have: set[int], expected: int) -> bool:
         """舊資料夾的圖其實都在：補上完成標記就好，不用下載。"""
-        if chapter_store.missing_pages(have, expected):
+        if chapter_store.missing_pages(have, expected) or chapter_store.repeated(folder):
             return False
         chapter_store.mark_complete(folder, expected, chapter.url)
         self.task.had += 1

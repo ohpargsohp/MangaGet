@@ -9,18 +9,18 @@ Python 3.14.11 - PSF-2.0
 requests 2.34.2 - Apache-2.0
 urllib3 2.8.1 - MIT
 certifi 2026.11.20 - MPL-2.0
-charset-normalizer 3.4.5 - MIT
+charset-normalizer 3.5.3 - MIT
 idna 3.22 - BSD-3-Clause
 PySocks 1.7.1 - BSD-3-Clause
 beautifulsoup4 4.15.0 - MIT
 soupsieve 4.1.6 - MIT
-typing_extensions 4.15.0 - PSF-2.0
-PyYAML 6.0.3 - MIT
+typing_extensions 4.16.0 - PSF-2.0
+PyYAML 6.0.5 - MIT
 PyInstaller bootloader 6.21.0 - GPL-2.0-or-later WITH Bootloader-exception
 PySide6 6.12.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
 shiboken6 6.12.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
 Qt 6.12.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-libyaml 0.2.5 - MIT
+libyaml 0.2.6 - MIT
 OpenCC character tables 1.4.2 - Apache-2.0
 keiyoushi/extensions-source: GoDa decode() - Apache-2.0
 
@@ -89,7 +89,8 @@ Microsoft Universal C Runtime
 Changes made to third-party code
   OpenCC character tables: in core/hanzi_data.py, trimmed and edited.
   keiyoushi/extensions-source: decode() in plugins/goda.py, rewritten in Python
-  from its Kotlin code. Same license text as OpenCC\LICENSE.
+  from its Kotlin code. Copyright 2015 Javier Tomás. Same license text as
+  OpenCC\LICENSE.
 
 PyInstaller is GPLv2-or-later with a special exception which allows to use
 PyInstaller to build and distribute non-free programs (including commercial ones).

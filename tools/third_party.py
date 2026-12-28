@@ -130,7 +130,8 @@ Microsoft Universal C Runtime
 Changes made to third-party code
   OpenCC character tables: in core/hanzi_data.py, trimmed and edited.
   keiyoushi/extensions-source: decode() in plugins/goda.py, rewritten in Python
-  from its Kotlin code. Same license text as OpenCC\\LICENSE.
+  from its Kotlin code. Copyright 2015 Javier Tomás. Same license text as
+  OpenCC\\LICENSE.
 
 PyInstaller is GPLv2-or-later with a special exception which allows to use
 PyInstaller to build and distribute non-free programs (including commercial ones).

@@ -4,7 +4,7 @@ import gzip
 import json
 import unittest
 
-from tests.helper import JPG, NO_END, Case, qt_app
+from tests.helper import JPG, NO_END, Case, picture, qt_app
 from core import chapter_store as cs
 from core.image_check import check_file, looks_like_image
 from gui import covers
@@ -71,7 +71,7 @@ class ChapterTest(Case):
         self.assertEqual(cs.scan(self.dir), ({1}, {2}))
 
     def test_good_old_marker_is_upgraded(self):
-        self.pages(p001=JPG, p002=JPG)
+        self.pages(p001=JPG, p002=picture(2))
         self.old_marker(2)
         self.assertTrue(cs.is_complete(self.dir))
         self.assertTrue(cs.read_marker(self.dir)["checked"])

@@ -38,7 +38,7 @@ from engine.rescan import SILENT, LinkThread
 SCANS = 30                  # 重掃來源，一小時加起來最多幾部不用問；書架比較大的，整個掃一次也不用問
 CHANGED = ("Nothing was changed: this was changed in MangaGet after the question was asked, so the answer no longer fits. "
            "Look at get_settings, tell the user, and ask again only if they still want it.")
-_OWN = ("_internal", "_update", "assets", "cache", "core", "docs", "engine", "gui", "licenses", "plugins", "sites", "tests", "tools", ".git")
+_OWN = ("_internal", "_update", "assets", "backups", "cache", "core", "docs", "engine", "gui", "licenses", "plugins", "sites", "tests", "tools", ".git")
 _SYSTEM = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/sbin", "/sys", "/usr", "/private/etc", "/System", "/Library", "/Applications")
 _KEY = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 _RESERVED = re.compile(r"(con|nul|aux|prn|com\d|lpt\d)")        # Windows 不能拿來當檔名的
@@ -81,9 +81,14 @@ class AiManage:
         rows, names = {}, {record_id(r): r["title"] for r in self.shelf.all()}
         for f in self._verify_with("short"):
             rows.setdefault(f.rid, []).append({"chapter": f.folder.name, "pages_on_disk": f.have, "pages_on_site": f.site})
+        same = [{"id": f.rid, "title": names.get(f.rid, ""), "chapter": f.folder.name, "pages": f.have, "same_picture": f.same}
+                for f in self._verify_with("same")]
         n = {k: len(self._verify_with(k)) for k in ("ok", "more", "lost")}
         return {"status": "running" if self._verifying else "finished", "checked": len(self._verify_found), "to_check": self._verify_total,
                 "confirmed_complete": n["ok"], "more_pages_than_site": n["more"], "not_on_site": n["lost"],
+                **({"repeated_picture": {"count": len(same), "chapters": same[:20], "note": "Most pages are one and the same picture, so these "
+                    "are not complete. repair does not touch them. If the user wants them again, download those chapters: the new ones "
+                    "replace the old ones, which go to the Recycle Bin."}} if same else {}),
                 "pages_missing": [{"id": i, "title": names.get(i, ""), "count": len(c), "chapters": c[:20]} for i, c in list(rows.items())[:30]]}
 
     def _ai_verify(self, args: dict, who: str) -> dict:

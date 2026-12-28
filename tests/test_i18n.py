@@ -214,11 +214,11 @@ class SwitchTest(Case):
             w = self.open(code)
             self.fill(w)
             seen[code] = self.texts(w)
-            for f in ("bookmarks.json", "history.json", "updates.json"):
-                (self.dir / f).unlink(missing_ok=True)
             w.dl.tasks.clear()
             w.close()
-            (self.dir / "tasks.json").unlink(missing_ok=True)
+            for name in ("bookmarks", "history", "updates", "tasks"):
+                for f in self.dir.glob(f"{name}.json*"):        # .bak 也要刪，不然會被救回來
+                    f.unlink()
         self.assertEqual([t for t in seen["en"] if CJK.search(t) and t not in LANGUAGES.values()], [])
         self.assertEqual([t for t in seen["cn"] if simplified(t) != t and t != LANGUAGES["zh"]], [])
         self.assertGreater(len(seen["en"]), 100)

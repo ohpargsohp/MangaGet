@@ -97,6 +97,8 @@ class VerifyWork:
         self.verify_book.save()
         n = {k: len(self._verify_with(k)) for k in ("ok", "short", "more", "lost")}
         self._log(tr("核對完了：{ok} 話齊全，{short} 話可能缺頁，{more} 話比網站多頁，{lost} 話網站上找不到", **n))
+        if same := len(self._verify_with("same")):
+            self._log(tr("{n} 話有很多頁是同一張圖，沒有標成齊全", n=same))
         self._verify_recount()
         self._mark_downloaded()
         self._verify_refresh()
@@ -105,7 +107,7 @@ class VerifyWork:
         return [f for f in self._verify_found if f.verdict == verdict]
 
     def _verify_fix(self, found: list[Finding]) -> list:
-        """補缺的頁。用原本的資料夾名稱，才會補在同一個資料夾裡。回傳加入的任務。"""
+        """補缺的頁；很多頁是同一張圖的整話重抓。用原本的資料夾名稱，才會補在同一個資料夾裡。回傳加入的任務。"""
         by_comic: dict[str, list[Finding]] = {}
         for f in found:
             if f.chapter is not None and f.folder.is_dir():

@@ -68,6 +68,15 @@ class StorageTest(Case):
         self.assertEqual(self.store().all(), [])
         self.assertEqual([p.name for p in self.dir.iterdir()], ["bookmarks.json"])
 
+    def test_missing_file_is_recovered(self):
+        """例如被防毒軟體拿走了。"""
+        path = self.fill(3).path
+        path.unlink()
+        s = self.store()
+        self.assertEqual(len(s.all()), 2)
+        s.add({"url": "new"}, dedup_key="url")
+        self.assertEqual(len(self.store().all()), 3)
+
     def test_missing_file_is_just_empty(self):
         self.assertEqual(self.store().all(), [])
         self.assertEqual(safe_json.load(self.dir / "settings.json", dict), {})

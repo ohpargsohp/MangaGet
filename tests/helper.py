@@ -34,6 +34,11 @@ JPG = b"\xff\xd8\xff\xe0" + b"\x00\x10JFIF" + bytes(range(1, 200)) * 40 + b"\xff
 NO_END = JPG[:-2]                       # 少了結尾記號的 JPEG
 
 
+def picture(page: int) -> bytes:
+    """每一頁不一樣的圖。整話都同一張的話，MangaGet 會說沒抓齊。"""
+    return JPG[:-2] + page.to_bytes(2, "big") + JPG[-2:]
+
+
 class FakeSite:
     """
     http://127.0.0.1:<port>/c/<話> 列出該話的 <img>，/i/<話>/<頁>.jpg 是圖片。
@@ -59,6 +64,7 @@ class FakeSite:
         self.hits: list[tuple[int, int]] = []
         self.connections: set = set()
         self.down = False
+        self.blank = False                  # True：圖抓不到，每一頁都給同一張（正常的圖檔）
         self.requests = self.active = self.busiest = 0
         self.times: list[tuple[float, str]] = []
         self.release = threading.Event()
@@ -145,8 +151,10 @@ class FakeSite:
             h.close_connection = True
         elif isinstance(rule, int):
             self._send(h, rule, b"")
-        else:
+        elif self.blank:
             self._send(h, 200, JPG)
+        else:
+            self._send(h, 200, picture(key[1]))
 
     @staticmethod
     def _send(h, code: int, body: bytes, kind: str = "", retry_after=None) -> None:

@@ -18,12 +18,14 @@ v15 起「齊全」也包含每張圖的頭尾都完整。標記內容：
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import shutil
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -126,6 +128,28 @@ def _image_files(folder: Path):
                 yield int(m.group(1)), f
 
 
+def repeated(folder: Path) -> int:
+    """
+    整話都是同一張圖，或 4 頁以上而且超過一半是同一張：回傳那張有幾頁；正常的話回 0。
+    圖抓不到時，有的網站每一頁都給同一張圖，檔案本身是好的，頁數也對，只有互相比才看得出來。
+    只重複幾頁的不算，多半是空白頁或製作名單。先比檔案大小，一樣大的夠多才打開來看，所以幾乎不花時間。
+    """
+    def too_many(n: int) -> bool:
+        return n == pages >= 2 or (pages >= 4 and n * 2 > pages)
+    try:
+        sizes: dict[int, list[Path]] = {}
+        for f in dict(_image_files(folder)).values():           # 同一頁有兩種格式，只算一張
+            if size := f.stat().st_size:
+                sizes.setdefault(size, []).append(f)
+        pages, alike = sum(map(len, sizes.values())), max(sizes.values(), key=len, default=[])
+        if not too_many(len(alike)):
+            return 0
+        most = max(Counter(hashlib.sha256(f.read_bytes()).digest() for f in alike).values())
+    except OSError:
+        return 0
+    return most if too_many(most) else 0
+
+
 def missing_pages(have: set[int], expected: int) -> list[int]:
     return [i for i in range(1, expected + 1) if i not in have]
 
@@ -198,11 +222,12 @@ def begin(folder: Path, url: str) -> None:
 
 def work_folder(folder: Path, url: str) -> Path:
     """
-    這一話的圖要抓到哪裡。平常就是它自己的資料夾；裡面已經有別的網站的圖時，另外開一個，
+    這一話的圖要抓到哪裡。平常就是它自己的資料夾；裡面已經有別的網站的圖、或都是同一張圖時，另外開一個，
     抓齊後再用 put_in_place() 換過去。
     """
     o = origin(folder)
-    if not o or (o["url"] and _same_page(o["url"], url)) or not any(True for _ in _image_files(folder)):
+    mine = not o or (o["url"] and _same_page(o["url"], url)) or not any(True for _ in _image_files(folder))
+    if mine and not repeated(folder):
         return folder
     fresh = folder.with_name(folder.name + FRESH)
     if fresh.exists() and not from_same_page(fresh, url):       # 上次想換的是另一個網站，那些圖不能接著用
@@ -255,7 +280,7 @@ def is_complete(folder: Path) -> bool:
     if marker.get("checked"):
         return not missing_pages(_present(folder) | known, marker["images"])
     # v14 以前的標記沒檢查過圖片結尾：補檢查一次，沒問題就升級標記，之後不再重查
-    if missing_pages(scan(folder)[0] | known, marker["images"]):
+    if missing_pages(scan(folder)[0] | known, marker["images"]) or repeated(folder):
         return False
     mark_complete(folder, marker["images"], marker.get("url", ""), known)
     return True

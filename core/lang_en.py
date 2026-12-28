@@ -994,12 +994,9 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "核對頁數": "Check pages",
     "拿待核對的話去跟網站比頁數，對得上就標成齊全。不會重新下載":
         "Compare page counts of unchecked chapters with the site and mark the ones that match. Nothing is downloaded again",
-    "可能缺頁的話": "Chapters that may have pages missing",
-    "跟網站比，這些話少了幾頁。補的時候只抓缺的那幾頁。": "These chapters have fewer pages than the site. Only the missing pages are downloaded.",
     "補下載": "Get missing pages",
     "多頁的也算齊全": "Accept extra pages",
     "一頁都沒少，只是比網站多幾頁，多半是另一個版本": "No page is missing; they just have more pages than the site, so probably another edition",
-    "看缺頁的": "Show missing",
     "知道了": "Got it",
     "硬碟 {have} 頁，網站 {site} 頁": "{have} pages on disk, {site} on the site",
     "正在核對，等這一輪做完": "Already checking. Wait until it's done",
@@ -1013,7 +1010,6 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
         "{ok} of {done} complete, {short} with pages missing, {more} with extra pages",
     "核對完了：{ok} 話齊全，{short} 話可能缺頁，{more} 話比網站多頁，{lost} 話網站上找不到":
         "Page check done: {ok} complete, {short} may have pages missing, {more} have extra pages, {lost} not found on the site",
-    "已加入 {n} 部，只抓缺的那幾頁": "Queued {n} manga. Only the missing pages are downloaded",
     "{n} 話也標成齊全了": ("{n} chapter marked complete", "{n} chapters marked complete"),
     # AI：核對、換網站、CBZ、刪檔案、設定、網站（v32）
     "核對 {n} 部的頁數": "Check pages of {n} manga",
@@ -1249,4 +1245,37 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "這台電腦沒辦法跳出通知": "This computer can't show notifications",
     "大約還要 {n} 分鐘": "About {n} min left",
     "大約還要 {h} 小時 {n} 分": "About {h} h {n} min left",
+    # ---------- v1.1.0：整話同一張圖、書架備份 ----------
+    "[警告] {file} 不見了，已從備份救回": "[Warning] {file} was missing. Restored from its backup copy",
+    "[警告] 書架備份沒有存成: {reason}": "[Warning] Couldn't save the shelf backup: {reason}",
+    "{n} 話有很多頁是同一張圖，沒有標成齊全":
+        ("{n} chapter has the same picture on most pages and was not marked complete", "{n} chapters have the same picture on most pages and were not marked complete"),
+    "X {title}: {total} 張裡有 {n} 張是同一張圖，不算抓齊。晚點再抓，或換一個網站":
+        "X {title}: {n} of {total} pages are the same picture, so it is not complete. Try again later, or use another site",
+    "{title}: 重抓好了，舊的在資源回收筒": "{title}: downloaded again, the old one is in the Recycle Bin",
+    "有問題的話": "Chapters with problems",
+    "少了幾頁的，只抓缺的那幾頁。很多頁是同一張圖的，會整話重抓，抓齊了才把舊的放進資源回收筒。":
+        "If pages are missing, only those pages are downloaded. If most pages are the same picture, the whole chapter is downloaded again. The old one goes to the Recycle Bin once the new one is complete.",
+    "{have} 頁裡有 {same} 頁是同一張圖": "{same} of {have} pages are the same picture",
+    "看有問題的": "Show problems",
+    "核對了 {done} 話：{ok} 話齊全，{short} 話可能缺頁，{same} 話很多頁是同一張圖，{more} 話比網站多頁":
+        "Checked {done} chapters: {ok} complete, {short} may have pages missing, {same} repeat one picture, {more} have more pages than the site",
+    "已加入 {n} 部到下載任務": "Queued {n} manga",
+    "書架備份": "Shelf backup",
+    "每天自動留一份書架、書籤和下載歷史，留最近 14 天。刪錯了可以還原。不含漫畫的檔案和設定。":
+        "Saves your shelf, bookmarks, and download history once a day and keeps the last 14 days, so you can undo a mistake. Manga files and settings are not included.",
+    "另存一份": "Save a copy",
+    "還原": "Restore",
+    "還原書架": "Restore the shelf",
+    "書架、書籤和下載歷史會變回那時候的樣子，之後才加的會不見。漫畫的檔案和設定都不會動。還原前會先把現在的也留一份。":
+        "Your shelf, bookmarks, and download history go back to how they were then. Anything added later is taken off. Manga files and settings are not touched. The current shelf is saved first.",
+    "{when}　書架 {n} 部": "{when}   {n} manga",
+    "（拿掉很多部或還原之前）": " (before a big removal or a restore)",
+    "沒有存成：{reason}": "Not saved: {reason}",
+    "存好了：{path}": "Saved: {path}",
+    "書架和書籤都是空的，沒有東西可以備份": "The shelf and bookmarks are empty. There is nothing to save",
+    "這個檔案不是 MangaGet 的備份，或已經壞掉": "This file is not a MangaGet backup, or it is damaged",
+    "沒有還原：現在的書架存不成備份（{reason}）": "Not restored: couldn't save the current shelf first ({reason})",
+    "書架還原好了，共 {n} 部": "Shelf restored: {n} manga",
+    "書架已還原成備份 {name}：{n} 部": "Shelf restored from {name}: {n} manga",
 }

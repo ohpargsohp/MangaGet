@@ -40,7 +40,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 
 - Run `pip install ruff` once. Without it, `python -m tests` skips the code check and still passes.
 - On Linux without a screen, put `QT_QPA_PLATFORM=offscreen` in front.
-- `python smoke_test.py <URL>` contacts a real site. Use it only after changing a parser, and only a few times.
+- `python smoke_test.py` contacts every real site: search, chapter list, image addresses, one image. Run it once before a release, on your own machine, never on GitHub. After changing a parser, test only that site, such as `python smoke_test.py dm5`. A site that fails is something to report, not a reason to skip the release.
 - `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.
 - Before a release, run `python tools/vulns.py`. Update anything it reports. Add an entry to `tools/known_issues.json` only after you have checked in the code that MangaGet can't reach the problem.
 - After changing a version in `requirements-build.txt`, run `python tools/third_party.py`. It refreshes the licenses and the component list.
@@ -66,6 +66,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 
 ## Rules that must hold
 
+- **Add only what is needed now.** No setting, layer, or error handling "just in case". Add it when something real needs it.
 - **One way to do each thing.** Buttons, AI tools, and commands call the same method. Never write a second version for AI.
 - **Site traffic goes through `core/http_gateway.py`**, one `HttpGateway` per thread. `core/updater.py` (GitHub) and `core/net.py` (am I online?) are separate on purpose. Leave them that way.
 - **No browser and no Node.js.** Pages are read in plain Python. `core/minijs.py` handles the little JavaScript there is.
@@ -74,6 +75,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - **What the user changed while a question was open is never overwritten.** Compare again before acting, as `_ai_set()` and `_ai_sites()` do.
 - **Only the user changes AI permissions, and only in the window.** No tool or command may allow, approve, or loosen anything.
 - **An AI tool that changes something goes through `AiDesk.act()` or `AiDesk.confirm()`** in `core/ai_desk.py`. If it can remove many things at once, pass `many`, so small batches add up.
+- **Only the user restores a shelf backup, and only in the window.** No tool or command may do it. Backups never contain `settings.json`, which can hold proxy passwords.
 - **Deleting files, managing sites, and changing folders are confirmed in MangaGet's own window**, never inside the AI app.
 - **`core/mcp.py` outlives an update.** AI apps keep the old copy running until they are reopened, so put logic in the main program and keep that file to passing messages. If a change to it needs AI apps to be reopened, add one to `BRIDGE` in `core/ai_tools.py`. It must also work with an older main program.
 - **Never show `Request.key` to the AI.** The AI app needs it, but it must not appear in text the model reads.

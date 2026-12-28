@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.helper import JPG, ROOT, Case
+from tests.helper import JPG, ROOT, Case, picture
 from tests.test_search import SearchCase
 from core import chapter_store as cs, task_store
 from core.chapters import chapter_key, match, newest_number, site_newest
@@ -60,11 +60,11 @@ class MatchTest(unittest.TestCase):
 
 
 class FolderTest(Case):
-    def chapter(self, name, url="", pages=2, done=True, data=JPG):
+    def chapter(self, name, url="", pages=2, done=True):
         f = self.dir / name
         f.mkdir()
         for p in range(1, pages + 1):
-            (f / f"{p:03d}.jpg").write_bytes(data)
+            (f / f"{p:03d}.jpg").write_bytes(picture(p))
         if done:
             cs.mark_complete(f, pages, url)
         return f
