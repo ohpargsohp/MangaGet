@@ -1,14 +1,16 @@
 """發布用的工具：查漏洞、成分表、授權說明。不連網路，查到什麼都是假的。"""
 
 import contextlib
+import hashlib
 import io
 import json
 import re
 import unittest
+import zipfile
 from unittest import mock
 
 from tests.helper import ROOT, Case
-from tools import sbom, vulns
+from tools import connector, sbom, vulns
 
 QT_BUG = {"containers": {"cna": {"title": "SVG", "descriptions": [{"value": "x"}], "affected": [
     {"modules": ["qtsvg"], "versions": [{"status": "affected", "version": "6.9.0", "lessThan": "6.11.2"}, {"status": "unknown", "version": "0"}]}]}}}
@@ -127,13 +129,36 @@ class SbomTest(Case):
         for k in vulns.KNOWN:
             self.assertEqual(ids[k["part"]], k["version"], f"{k['ids']}：元件換版了，要重新看過")
             self.assertTrue(k["why"] and k["ids"])
-        used = re.findall(r"uses: *(\S+) *(.*)", workflow)
-        self.assertGreaterEqual(len(used), 6)
+        used = re.findall(r"uses: *(\S+) *(.*)", workflow + (ROOT / ".github/workflows/registry.yml").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(used), 8)
         for action, note in used:                       # 標籤可以被改指到別的程式，commit 不行
             self.assertRegex(action, r"^actions/[\w-]+@[0-9a-f]{40}$")
             self.assertRegex(note, r"^# v\d+\.\d+\.\d+", action)
         for name in re.findall(r"dist/(MangaGet-\S+)", workflow):
             self.assertTrue(name.isascii(), name)
+
+
+class ConnectorTest(Case):
+    """連接包和 MCP 目錄的登記資料。登記過的版本不能改，錯了就收不回來。"""
+
+    def test_bundle_and_entry_fit_together(self):
+        bundle, again = connector.pack("1.2.3"), connector.pack("1.2.3")
+        self.assertEqual(bundle, again, "同一版每次做都要一樣，SHA-256 才對得上")
+        entry = connector.entry("1.2.3", bundle, "MangaGet-v1.2.3-connector.mcpb")
+        package = entry["packages"][0]
+        self.assertEqual((entry["version"], package["fileSha256"]), ("1.2.3", hashlib.sha256(bundle).hexdigest()))
+        self.assertEqual(package["identifier"], "https://github.com/ohpargsohp/MangaGet/releases/download/v1.2.3/MangaGet-v1.2.3-connector.mcpb")
+        self.assertLessEqual(len(entry["description"]), 100, "目錄規定的上限")
+
+    def test_bundle_holds_no_program(self):
+        """書架存在程式旁邊。把程式包進去的話，移除連接包會連書架一起刪掉。"""
+        with zipfile.ZipFile(io.BytesIO(connector.pack("1.2.3"))) as z:
+            self.assertEqual(sorted(z.namelist()), ["README.txt", "icon.png", "manifest.json"])
+            manifest = json.loads(z.read("manifest.json"))
+        self.assertEqual(manifest["version"], "1.2.3")
+        self.assertEqual(manifest["server"]["mcp_config"], {"command": "${user_config.program}", "args": ["--mcp"]})
+        self.assertTrue(manifest["user_config"]["program"]["required"])
+        self.assertIn(manifest["server"]["entry_point"], z.namelist())
 
 
 if __name__ == "__main__":

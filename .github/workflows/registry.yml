@@ -1,0 +1,53 @@
+# 登記到官方的 MCP 目錄（registry.modelcontextprotocol.io），其他目錄會從那裡抄過去
+#   按下 Publish 發布一版以後自動跑：做連接包 → 放進那一版的 Release → 簽名 → 登記。
+#   Actions 頁面按 Run workflow，填版本，可以替已經發布的版本補登記。
+#   登記的身分是這個 repo（GitHub 自己證明的），不用密碼或金鑰。登記過的版本不能改，也撤不乾淨。
+#   登記用的程式鎖在固定的 SHA-256。這裡不跑測試。
+name: MCP Registry
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published release, such as v1.1.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  register:
+    if: github.repository == 'ohpargsohp/MangaGet'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write             # 把連接包放進 Release
+      id-token: write             # 向目錄證明是這個 repo；簽名也要用
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.28/mcp-publisher_linux_amd64.tar.gz
+      PUBLISHER_SHA256: 8ba42ca239ce11eea875c006dd258e7992ee0bbac2ebc8adcb3a5aeeb9493943
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 只登記真的發布了的版本
+        run: test "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+      - run: python3 tools/connector.py "$TAG"
+      - name: 放進 Release；已經有了就要一模一樣，不能換掉，不然登記過的 SHA-256 會對不上
+        run: |
+          gh release download "$TAG" --pattern "*-connector.mcpb" --dir old && cmp old/*.mcpb dist/*.mcpb || gh release upload "$TAG" dist/*.mcpb
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6    # v4.2.2
+        with:
+          subject-path: dist/MangaGet-*-connector.mcpb
+      - name: 登記
+        run: |
+          curl --fail --location --silent --show-error --output publisher.tar.gz "$PUBLISHER"
+          echo "$PUBLISHER_SHA256  publisher.tar.gz" | sha256sum --check --strict
+          tar xzf publisher.tar.gz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish dist/server.json

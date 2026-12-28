@@ -1,0 +1,42 @@
+{
+  "manifest_version": "0.3",
+  "name": "mangaget",
+  "display_name": "MangaGet",
+  "version": "0.0.0",
+  "description": "Connects your AI app to MangaGet, a manga downloader for Windows.",
+  "long_description": "Search, download, and follow manga by asking your AI app. MangaGet does the work on your own computer, and you decide what AI may do: nine kinds of action can each be Off, Ask me, or Allow.\n\nThis is only the connector. [Download MangaGet](https://github.com/ohpargsohp/MangaGet/releases/latest) first, unzip it, and choose its `MangaGet.exe` when you install this. Removing the connector doesn't touch MangaGet, your shelf, or your downloads.\n\nThe manga sites it supports are in Chinese.",
+  "author": {
+    "name": "Gregory",
+    "url": "https://github.com/ohpargsohp"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ohpargsohp/MangaGet"
+  },
+  "homepage": "https://github.com/ohpargsohp/MangaGet",
+  "documentation": "https://github.com/ohpargsohp/MangaGet/blob/main/docs/GUIDE.md",
+  "support": "https://github.com/ohpargsohp/MangaGet/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "README.txt",
+    "mcp_config": {
+      "command": "${user_config.program}",
+      "args": ["--mcp"]
+    }
+  },
+  "tools_generated": true,
+  "keywords": ["manga", "comics", "downloader", "windows"],
+  "license": "MIT",
+  "compatibility": {
+    "platforms": ["win32"]
+  },
+  "user_config": {
+    "program": {
+      "type": "file",
+      "title": "MangaGet.exe",
+      "description": "Choose MangaGet.exe in the folder where you unzipped MangaGet.",
+      "required": true
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ohpargsohp/mangaget",
+  "title": "MangaGet",
+  "description": "Search, download, and follow manga on Windows from your AI app. You control what AI may do.",
+  "version": "0.0.0",
+  "websiteUrl": "https://github.com/ohpargsohp/MangaGet",
+  "repository": {
+    "url": "https://github.com/ohpargsohp/MangaGet",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "",
+      "fileSha256": "",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

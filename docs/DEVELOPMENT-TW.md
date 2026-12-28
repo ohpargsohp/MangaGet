@@ -550,6 +550,8 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 | `tools/guard_check.py` | 一次拿掉一道 AI 的防護，看測試抓不抓得到；編號跟 `docs/AI-SECURITY-TW.md` 一樣 |
 | `requirements-build.txt` | 打包用的固定版本，`PyInstaller` 自己會用到的也寫在這裡（漏寫的 `tools/release.py` 會擋）；換版本後跑 `python tools/third_party.py` |
 | `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release，再請 GitHub 簽名（v72 起，`actions/attest`）。簽名放在最後，失敗也不影響草稿。用到的 Action 鎖在固定的 commit，換版本時 commit 和後面註解的版本要一起改 |
+| `.github/workflows/registry.yml` | 按下 Publish 發布一版以後，做連接包放進那一版的 Release，再登記到官方的 MCP 目錄（`io.github.ohpargsohp/mangaget`）。身分由 GitHub 證明，不用密碼。登記過的版本不能改。也可以在 Actions 頁面填版本補登記 |
+| `tools/connector.py`、`connector/` | 做連接包（`.mcpb`）和登記資料。連接包裡沒有 MangaGet，只請使用者選自己電腦上的 `MangaGet.exe`：書架存在程式旁邊，包進去的話，移除時會一起被刪掉 |
 
 發布新版：改 `VERSION` → 在自己電腦跑 `python -m tests` 和 `python tools/vulns.py` → 推到 `main` 和同號的標籤（例如 `git tag v1.0.1`、`git push origin main v1.0.1`）。版本號怎麼進位見 [決定清單](DECISIONS-TW.md) 第 21 項。
 GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。
