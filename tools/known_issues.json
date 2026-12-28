@@ -9,6 +9,7 @@
  {"part": "qt/pcre2", "version": "10.49", "ids": ["OSV-2026-343"], "why": "The problem is in the 32-bit character version. Qt uses only the 16-bit one"},
  {"part": "qt/md4c", "version": "0.6.0", "ids": ["OSV-2022-126"], "why": "Used only to display Markdown, which MangaGet doesn't do"},
  {"part": "qt", "version": "6.12.1", "ids": ["CVE-2026-124650"], "why": "Needs a crafted font. MangaGet never loads fonts from the internet. No fixed version of Qt is out yet"},
+ {"part": "qt", "version": "6.12.1", "ids": ["CVE-2026-124632"], "why": "Needs a crafted bitmap font file. MangaGet never loads fonts from the internet. Fixed in Qt 6.12.2, but no PySide6 with that version is out yet"},
  {"part": "xz", "version": "5.2.5", "ids": ["CVE-2020-22916"], "why": "Needs a crafted xz file. MangaGet doesn't open xz files. The author of XZ also disputes that this is a vulnerability"},
  {"part": "qt/libwebp", "version": "1.6.0", "ids": ["CVE-2016-9969"], "why": "A problem in version 0.5.1. NVD's entry doesn't state the version clearly"}
 ]

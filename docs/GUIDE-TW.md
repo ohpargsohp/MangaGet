@@ -467,7 +467,7 @@ certutil -hashfile MangaGet-v38-windows-x64.zip SHA256
 **想確認檔案是從公開的程式碼做出來的**（v72 起）：GitHub 會替每一版簽名，寫明是哪個 commit 做的。裝好 [GitHub CLI](https://cli.github.com/)，登入後執行：
 
 ```
-gh attestation verify MangaGet-v1.1.0-windows-x64.zip -R ohpargsohp/MangaGet
+gh attestation verify MangaGet-v1.1.1-windows-x64.zip -R ohpargsohp/MangaGet
 ```
 
 看到 `Verification succeeded` 就對了。這只證明檔案的來源，不代表程式沒有問題。
