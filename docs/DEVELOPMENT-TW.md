@@ -35,7 +35,7 @@
 
 ### 三個不能破的原則
 
-- **網站設定放在外面**：一個網站一個 `sites/*.yaml`，新增、停用、刪除都不用改程式。網址對到哪個網站，只看設定檔的 `url_patterns`。
+- **網站設定放在外面**：一個網站一個 `sites/*.yaml`，新增、停用、刪除都不用改程式。網址對到哪個網站，只看設定檔的 `url_patterns`，而且要從主機開始對（v67 起，`SiteConfig.matches()`）：以前寫在 `?` 後面的也算，AI 被騙時會連去路由器或陌生網站。
 - **連網只有一個出口**：所有請求都經過 `core/http_gateway.py`，逾時、重試、限速只寫一次，網站可以個別覆寫。大小上限（網頁 20 MB、圖片 100 MB，`_read()`）和「不准連使用者的電腦、區域網路」（`_Adapter`、`core/outside.py`，v61）也在這裡，轉址的每一站都會查。走代理時由代理去查名稱，這時只看得出直接寫 IP 和 `localhost` 這類的；查完到真的連上之間名稱被改掉，也擋不住。
 - **按鈕和 AI 走同一條路**（v31 起）：真正動手的方法只有一份，按鈕和 AI 工具都呼叫它。不要替 AI 另外寫一套，不然兩邊遲早做出不同結果。
 
@@ -523,7 +523,7 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 | `MangaGet.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
 | `tools/icon.py` | 把標誌存成執行檔用的 `assets/icon.ico` |
 | `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
-| `tools/screenshots.py` | 重拍 `docs/*.png`，三種語言各一套，用的漫畫、封面、代理都是假的。畫面改了就重跑，要先 `pip install pillow` |
+| `tools/screenshots.py` | 重拍 `docs/*.webp`，三種語言各一套，用的漫畫、封面、代理都是假的。畫面改了就重跑，要先 `pip install pillow` |
 | `tools/diagram.py` | 產生 README 的架構圖和新增網站的步驟圖（`docs/agent-*.svg`、`docs/add-site-*.svg`，三種語言、深淺兩色）。改圖要改這裡，不要直接改 SVG |
 | `tools/guard_check.py` | 一次拿掉一道 AI 的防護，看測試抓不抓得到；編號跟 `docs/AI-SECURITY-TW.md` 一樣 |
 | `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |

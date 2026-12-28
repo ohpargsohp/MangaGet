@@ -929,6 +929,20 @@ class ToolTest(_Window):
         self.assertIn("error", self.ask(w, "download", id=rec["url"], chapters=[]))
         self.site.release.set()
 
+    def test_problems_come_first(self):
+        """排了很多部，失敗的又在後面：以前只列前 40 個，AI 不知道有失敗，就跟使用者說都還在抓。"""
+        w = self.on()
+        cfg = w.registry.sites["fake"]
+        tasks = [w.dl.add_task(cfg, f"書{n}", [Chapter("1話", f"{self.site.url}/c/{n}")], self.dir / f"書{n}") for n in range(50)]
+        for n, state in ((44, TaskState.RUNNING), (47, TaskState.ERROR), (49, TaskState.PARTIAL), (3, TaskState.DONE)):
+            tasks[n].state = state
+        got = self.ask(w, "get_status")["result"]
+        self.assertEqual([(r["title"], r["state"]) for r in got["downloads"][:4]],
+                         [("書47", "failed"), ("書49", "incomplete"), ("書44", "running"), ("書0", "waiting")])
+        self.assertEqual((len(got["downloads"]), got["more_downloads"]), (40, 9))
+        self.assertEqual(got["downloads_by_state"], {"failed": 1, "incomplete": 1, "running": 1, "waiting": 46}, "沒列出來的也要算進去")
+        tasks[44].state = TaskState.QUEUED
+
     def test_download_many_asks_once(self):
         """五部一起說，只問一次；一部不行不能連累其他部，也不能悶不吭聲。"""
         w = self.on()

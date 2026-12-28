@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
@@ -39,6 +40,7 @@ TOGETHER = 4                # 一次下載好幾部時，同時問幾個網站
 SOME = 40                   # 一份清單最多列幾個話名
 STATES = {TaskState.QUEUED: "waiting", TaskState.RUNNING: "running", TaskState.DONE: "done", TaskState.PARTIAL: "incomplete",
           TaskState.ERROR: "failed", TaskState.STOPPED: "stopped"}
+_URGENT = {TaskState.ERROR: 0, TaskState.PARTIAL: 0, TaskState.RUNNING: 1}
 
 
 def _number(args: dict, key: str, default: int, low: int, high: int) -> int:
@@ -400,13 +402,14 @@ class AiTools:
 
         def look() -> dict:
             mine = [t for t in self.dl.tasks if only is None or t.task_id in only]
-            rows = [row(t) for t in mine if t.state != TaskState.DONE]
+            todo = sorted((t for t in mine if t.state != TaskState.DONE), key=lambda t: _URGENT.get(t.state, 2))      # 有問題的在前面，太長被切掉也看得到
+            rows, many = [row(t) for t in todo[:SOME]], Counter(STATES[t.state] for t in todo)
             ended = [row(t) for t in mine if t.state == TaskState.DONE]
             held = {c.name: f"paused, {round(left)} seconds left" for c in self.registry.all_sites()
                     if (left := self.dl.gate_of(c.key).hold_left()) > 1}
             step, total = self._check_step
-            return {"downloads": rows[:SOME], "finished_downloads": len(ended),
-                    **_filled({"more_downloads": max(0, len(rows) - SOME) or None, "finished": ended[-(SOME if only else 10):],
+            return {"downloads": rows, "finished_downloads": len(ended),
+                    **_filled({"downloads_by_state": dict(many), "more_downloads": max(0, len(todo) - SOME) or None, "finished": ended[-(SOME if only else 10):],
                                "network": "Offline. Waiting downloads go on by themselves when the connection is back."
                                if net.down.is_set() else "",
                                "no_such_tasks": [n for n in only or () if n not in {t.task_id for t in mine}], "sites_paused": held,

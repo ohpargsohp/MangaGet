@@ -16,6 +16,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 
 from core import chapter_store
+from core.ai_desk import one_name
 from core.ai_port import ToolError, for_ai
 from core.ai_tools import SITE_TEXT
 from core.by_name import same_title
@@ -35,6 +36,8 @@ from engine.cbz_work import Comic
 from engine.rescan import SILENT, LinkThread
 
 SCANS = 30                  # 重掃來源，一小時加起來最多幾部不用問；書架比較大的，整個掃一次也不用問
+CHANGED = ("Nothing was changed: this was changed in MangaGet after the question was asked, so the answer no longer fits. "
+           "Look at get_settings, tell the user, and ask again only if they still want it.")
 _OWN = ("_internal", "_update", "assets", "cache", "core", "docs", "engine", "gui", "licenses", "plugins", "sites", "tests", "tools", ".git")
 _SYSTEM = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/sbin", "/sys", "/usr", "/private/etc", "/System", "/Library", "/Applications")
 _KEY = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
@@ -493,7 +496,7 @@ class AiManage:
                 out = {"moved_to_recycle_bin": gone, "next": "The user can restore them from the Recycle Bin."}
                 return out | ({"not_deleted": stuck} if stuck else {}), None
             return self.desk.act("delete", who, run, "把 {n} 部的檔案丟到資源回收筒",
-                                 lines + [tr("書架上另一筆《{title}》也用同一個資料夾", title=t) for t in shared],
+                                 lines + [tr("書架上另一筆《{title}》也用同一個資料夾", title=one_name(t)) for t in shared],
                                  0, len(have), n=len(have))
         return self.ai.ui(go)
 
@@ -547,12 +550,13 @@ class AiManage:
         return text
 
     def _ai_steps(self, args: dict) -> list[tuple]:
-        """主執行緒用。要改的每一項：(給人看的一行, 動手, 改回去)。跟現在一樣的不列。"""
+        """主執行緒用。要改的每一項：(給人看的一行, 動手, 改回去, 從什麼變成什麼)。跟現在一樣的不列。"""
         s, steps = self._settings, []
 
         def add(what: str, old, new, put, show=lambda v: str(v)) -> None:
             if old != new:
-                steps.append((tr("{what}：{old} → {new}", what=tr(what), old=show(old), new=show(new)), lambda: put(new), lambda: put(old)))
+                steps.append((tr("{what}：{old} → {new}", what=tr(what), old=show(old), new=show(new)), lambda: put(new), lambda: put(old),
+                              (what, old, new)))
 
         def onoff(v) -> str:
             return tr(_ONOFF[bool(v)])
@@ -601,6 +605,8 @@ class AiManage:
                 return {"status": "nothing_to_do", "next": "These settings already have those values, or a name or value was not understood."}
 
             def run() -> tuple:
+                if [s[3] for s in self._ai_steps(args)] != [s[3] for s in steps]:       # 問的時候到現在，使用者自己改過了：不能蓋掉
+                    raise ToolError(CHANGED)
                 did = []
 
                 def undo() -> None:
@@ -608,15 +614,15 @@ class AiManage:
                         back()
                     self._rebuild_settings()
                 try:
-                    for _line, do, back in steps:
+                    for _line, do, back, _what in steps:
                         do()
                         did.append(back)
                 except Exception:
                     undo()                      # 一項不成就全部改回去，不要改一半
                     raise
                 self._rebuild_settings()
-                return {"changed": [line for line, _d, _b in steps]}, undo
-            lines = [line for line, _d, _b in steps]
+                return {"changed": [s[0] for s in steps]}, undo
+            lines = [s[0] for s in steps]
             now = str(self.download_root), str(self._cbz_root() or "")
             if any(k in args and self._ai_path(args[k]) != old for k, old in zip(("download_folder", "cbz_folder"), now)):
                 return self.desk.confirm("settings", who, run, "改 {n} 項設定", lines, True, n=len(steps))     # 會改檔案放哪裡，一定親眼看過
@@ -678,6 +684,13 @@ class AiManage:
             raise ToolError("url_patterns are too broad: they also match other sites. Include the site's domain.")
         return cfg
 
+    def _ai_site_text(self, key: str) -> str | None:
+        """設定檔現在的內容；沒有這個網站是 None。"""
+        try:
+            return self.registry.text(key) if key in self.registry.sites else None
+        except OSError:
+            return None
+
     def _ai_sites(self, args: dict, who: str) -> dict:
         action, key = args.get("action"), str(args.get("site") or "").strip()
         fields = args.get("fields") if isinstance(args.get("fields"), dict) else {}
@@ -707,8 +720,11 @@ class AiManage:
                 if not lines:
                     return {"status": "nothing_to_do"}
 
+            seen = self._ai_site_text(key)
+
             def run() -> tuple:
-                was = self.registry.text(key) if old else None
+                if (was := self._ai_site_text(key)) != seen:        # 問的時候到現在，使用者自己改過了：不能蓋掉
+                    raise ToolError(CHANGED)
                 if action in ("enable", "disable"):
                     self.registry.set_enabled(key, action == "enable")
                 elif action == "delete":

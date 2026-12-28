@@ -133,7 +133,7 @@ MangaGet starts in the background when an AI needs it, with no window open. Down
 
 Everything also works from the window, without AI.
 
-![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.png)
+![Four steps: search by title, pick chapters, download, keep it on your shelf](docs/preview-en.webp)
 
 <sub>The titles and covers in the pictures are made up.</sub>
 
@@ -146,7 +146,7 @@ Everything also works from the window, without AI.
 
 Spreads unfinished manga over several sites that download at the same time, and shows the estimated time before you apply it. For the author's queue of 709 chapters, the estimate dropped from 69 minutes to **28**.
 
-![The Rescan sources window: 1, see the latest chapter on each site; 2, click Balanced; 3, the bottom left shows how many chapters each site gets and about how many minutes that takes](docs/balanced-en.png)
+![The Rescan sources window: 1, see the latest chapter on each site; 2, click Balanced; 3, the bottom left shows how many chapters each site gets and about how many minutes that takes](docs/balanced-en.webp)
 
 <sub>Estimated from speeds measured on the author's computer. Results depend on your network and the sites. DM5 uses Simplified Chinese, so chapters that move there will be in Simplified.</sub>
 
@@ -165,7 +165,7 @@ Supports HTTP and SOCKS5. Without its own setting, MangaGet uses the Windows pro
 | **Bulk import** | Paste several at once, or read the HTTP and SOCKS5 nodes in a Clash configuration file |
 | **Password protection** | Encrypted on Windows. AI, logs, and the health check never see addresses or passwords |
 
-![The Proxy tab: the list of proxies on top, and below it the seconds each proxy takes to reach each manga site, the daily adjustment switch, and recent changes](docs/proxy-en.png)
+![The Proxy tab: the list of proxies on top, and below it the seconds each proxy takes to reach each manga site, the daily adjustment switch, and recent changes](docs/proxy-en.webp)
 
 Proxies are not a way around site limits: when a site asks MangaGet to wait, it waits, whichever proxy it uses. [Setup](docs/GUIDE.md#using-a-proxy)
 
@@ -173,7 +173,7 @@ Proxies are not a way around site limits: when a site asks MangaGet to wait, it 
 
 ## Security
 
-<img src="docs/ai-en.png" alt="The AI page: the main switch and Connect buttons on top, and a three-way choice for each permission below" width="620">
+<img src="docs/ai-en.webp" alt="The AI page: the main switch and Connect buttons on top, and a three-way choice for each permission below" width="620">
 
 | Area | Design |
 | :--- | :--- |
@@ -187,7 +187,7 @@ Proxies are not a way around site limits: when a site asks MangaGet to wait, it 
 | **Updates** | Not installed unless the SHA-256 matches the one on GitHub. A failed update returns to the old version |
 | **Audit log** | Records who did what, to which manga, how it was approved, which request it was, and why it failed, as well as refused requests and wrong tokens |
 
-**Verify it yourself**: Every safeguard has a test. `python tools/guard_check.py` removes 41 safeguards one at a time in a temporary copy and confirms that the tests fail.
+**Verify it yourself**: Every safeguard has a test. `python tools/guard_check.py` removes 45 safeguards one at a time in a temporary copy and confirms that the tests fail.
 
 This covers only what goes through MangaGet. It can't restrain an AI that controls your computer directly. **[AI Security](docs/AI-SECURITY.md)** has the full list, comparisons with OWASP, CIS, and CoSAI, known limits, and steps to check them. It is the project's own review, not a third-party audit.
 

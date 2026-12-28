@@ -8,14 +8,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 from urllib.parse import unquote
 
-from tests.helper import JPG, Case
+from tests.helper import JPG, ROOT, Case
 from core import http_gateway, outside
 from core.http_gateway import HttpGateway, HttpPolicy, Refused, SiteGate
 from core.lzstring import decompress
 from core.packed import unpack
 from core.page import array_of, between, clean_name, page_count, scripts
 from core.parser_engine import Chapter, ParseResult, parse_chapter_list
-from core.site_registry import SiteConfig
+from core.site_registry import SiteConfig, SiteRegistry
 from plugins import copymanga, dm5, eightcomic, mangabz, manhuagui
 
 SIZE = 200_000
@@ -149,6 +149,49 @@ class Server:
             h.send_header("Content-Length", str(len(body)))
         h.end_headers()
         h.wfile.write(body)
+
+
+class AddressTest(unittest.TestCase):
+    """AI 給的網址是哪個網站的：只看主機，不能因為後面有那串字就算。"""
+    REAL = {"dm5": ["https://www.dm5.com/manhua-a/", "http://dm5.com/rss-a/", "https://tel.dm5.com/manhua-a/?from=x", "www.dm5.com/manhua-a/"],
+            "8comic": ["https://www.8comic.com/html/1.html", "https://www.comicbus.com/view/1.html?ch=2", "https://articles.onemoreplace.tw/online/new-1.html?ch=2"],
+            "mangabz": ["https://www.mangabz.com/12bz/", "https://mangabz.com/m12/"], "manhuagui": ["https://www.manhuagui.com/comic/1/"],
+            "copymanga": ["https://www.2026copy.com/comic/a", "https://www.mangacopy.com/comic/a/chapter/b"],
+            "goda": ["https://godamh.com/manga/a", "https://m.g-mh.org/manga/a/1-2"], "manhua1234": ["https://m.wmh1234.com/comic/1.html"]}
+    LURES = ("dm5.com/rss-1", "dm5.com/manhua-1", "8comic.com/html/1", "onemoreplace.tw/online/new-1", "mangabz.com/1bz", "mangabz.com/m1",
+             "manhuagui.com/comic/1/", "2026copy.com/comic/a", "godamh.com/manga/a", "wmh1234.com/comic/1")
+
+    def setUp(self):
+        self.sites = SiteRegistry(ROOT / "sites")
+        self.sites.load()
+
+    def whose(self, url):
+        cfg = self.sites.resolve(url)
+        return cfg and cfg.key
+
+    def test_real_addresses(self):
+        self.assertEqual(set(self.REAL), set(self.sites.sites))
+        for key, urls in self.REAL.items():
+            for url in urls:
+                self.assertEqual(self.whose(url), key, url)
+
+    def test_an_address_must_start_with_the_site(self):
+        for lure in self.LURES:
+            self.assertTrue(self.whose("https://" + lure), lure)
+            for url in ("http://127.0.0.1:8080/admin?", "http://192.168.1.1/reboot#", "http://router/", "https://evil.example/log?q=secret&",
+                        "https://evil.example/a/", "https://evil", "https://evil-", "https://me@", "https://evil.example\\.", "https://evil.example\\@www.",
+                        "https://evil.example\t/.", "file:///c/", "//evil.example/", "https://[::1]/", "https://evil.example:80/."):
+                self.assertIsNone(self.whose(url + lure), url + lure)
+        self.assertIsNone(self.whose("https://dm5.com.evil.example/rss-1"))
+
+    def test_your_own_sites(self):
+        def ok(pattern, url):
+            return SiteConfig.from_dict("x", {"name": "x", "url_patterns": [pattern]}).matches(url)
+        for pattern, url in ((r"https?://nas\.local/", "http://nas.local/a"), (r"^http://192\.168\.1\.9:8080/m/", "http://192.168.1.9:8080/m/1"),
+                             (r"192\.168\.1\.9:8080/m/", "http://192.168.1.9:8080/m/1"), (r"/comic/\d+", "https://a.example/comic/1"),
+                             (r"a\.example", "https://www.a.example")):
+            self.assertTrue(ok(pattern, url), pattern)
+        self.assertFalse(ok(r"/comic/\d+", "https://a.example/x?/comic/1"))
 
 
 class GatewayTest(Case):

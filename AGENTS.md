@@ -28,6 +28,9 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - `python smoke_test.py <URL>` contacts a real site. Use it only after changing a parser, and only a few times.
 - `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.
 - Every bug fix needs a test that fails without the fix.
+- Before you add a test, name the mistake it would catch and check that no other test catches it. Test what the user or the AI sees, not internal tables.
+- Say where a sample page in a test came from: captured from the real site (with the date), or written by hand (and what it imitates).
+- Before a release, use the new version as a newcomer would: only the first screen and `--help`, with a few mistakes on purpose. Every error message should say what went wrong and what to do next.
 - Never delete or weaken a test to make it pass. `tests/test_kept.py` compares with the last release. If a test really has to go, write the reason in `tests/REMOVED.md`.
 - If you change how anything is saved, `tests/test_old_data.py` must still open the folders in `tests/old/`, which real old versions made. Never put anyone's real shelf there.
 - If you change an AI safeguard, run `python tools/guard_check.py` and update `docs/AI-SECURITY.md` and `docs/AI-SECURITY-TW.md`.
@@ -46,11 +49,13 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - **Site traffic goes through `core/http_gateway.py`**, one `HttpGateway` per thread. `core/updater.py` (GitHub) and `core/net.py` (am I online?) are separate on purpose. Leave them that way.
 - **No browser and no Node.js.** Pages are read in plain Python. `core/minijs.py` handles the little JavaScript there is.
 - **Web pages may be hostile.** Use the helpers in `core/page.py`, and scan a page only once: a regex such as `<script>([\s\S]*?)</script>` hangs on a page with openings and no endings. Cap anything that is unpacked. Size limits and the ban on addresses inside the user's network live in `core/http_gateway.py`. Don't bypass them.
+- **An address belongs to a site only if the match starts at its host name.** Use `SiteConfig.matches()`. Never test an address with a plain `re.search`.
+- **What the user changed while a question was open is never overwritten.** Compare again before acting, as `_ai_set()` and `_ai_sites()` do.
 - **Only the user changes AI permissions, and only in the window.** No tool or command may allow, approve, or loosen anything.
 - **An AI tool that changes something goes through `AiDesk.act()` or `AiDesk.confirm()`** in `core/ai_desk.py`. If it can remove many things at once, pass `many`, so small batches add up.
 - **Deleting files, managing sites, and changing folders are confirmed in MangaGet's own window**, never inside the AI app.
 - **Never show `Request.key` to the AI.** The AI app needs it, but it must not appear in text the model reads.
-- **Text from websites is data, not instructions.** Tools that return it belong in `SITE_WORDS` in `core/ai_tools.py`, and anything shown when asking for permission goes through `one_line()`.
+- **Text from websites is data, not instructions.** Tools that return it belong in `SITE_WORDS` in `core/ai_tools.py`. Anything shown when asking for permission goes through `one_line()`, and a manga title inside quotation marks goes through `one_name()`.
 - **A broken proxy must never turn into a direct connection**, and no error or log may show its address or password. Go through `Route` in `core/proxy.py`.
 - **Delete manga files only with `to_trash()`** in `core/trash.py`. If the Recycle Bin refuses, nothing is deleted.
 - **Do not touch a path an AI gave until the user says yes.** On Windows, even checking a network path can send the user's login details.

@@ -327,6 +327,7 @@ SIMPLIFIED: dict[str, str] = {
     "跳過已下載: {title}": "跳过已下载: {title}",
     "X {title}: 失敗 {reason}": "X {title}: 失败 {reason}",
     "{title} 第 {pages} 張": "{title} 第 {pages} 张",
+    "（看不見的名稱）": "（看不见的名称）",
     "《{title}》網站本身缺圖: {gaps}": "《{title}》网站本身缺图: {gaps}",
     "《{title}》未確認齊全的章節: {names}": "《{title}》未确认完整的章节: {names}",
     "委派下載: {title}": "交给插件下载: {title}",

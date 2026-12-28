@@ -6,7 +6,7 @@
 name: 範例漫畫站
 enabled: true
 
-# URL 路由：命中任一正則即由本站處理（第 1 層）
+# URL 路由：命中任一正則即由本站處理（第 1 層）。要從網域開始寫，寫在網址後面的不算
 url_patterns:
   - 'example\.com/comic/'
 

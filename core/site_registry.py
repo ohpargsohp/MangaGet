@@ -19,6 +19,10 @@ import yaml
 from .i18n import tr
 
 
+# 網址裡主機的那一段。不是正常寫法的（帳號@、反斜線、奇怪的字）一律不認
+_HOST = re.compile(r"(?:https?://)?([\w.-]+|\[[0-9a-fA-F:.]+\])(?::\d+)?(?=[/?#]|$)", re.IGNORECASE)
+
+
 @dataclass
 class SiteConfig:
     key: str                              # 檔名（不含副檔名），站台唯一識別
@@ -49,7 +53,16 @@ class SiteConfig:
     _compiled: list[re.Pattern] = field(default_factory=list, repr=False)
 
     def matches(self, url: str) -> bool:
-        return any(p.search(url) for p in self._compiled)
+        """
+        這個網址是不是這個站的。規則要從主機開始對，而且從完整的一節開始：不然 http://192.168.1.1/?dm5.com/rss-
+        和 evildm5.com 都會被當成 DM5，AI 被騙的時候，就能叫 MangaGet 連去使用者的路由器、或把字送到別人的網站。
+        只寫路徑的規則（/comic/）也可以，但要從路徑的最前面開始。
+        """
+        if (host := _HOST.match(url)) is None:
+            return False
+        start, end = host.start(1), host.end()
+        return any(m.start() <= start or m.start() == end or (m.start() < host.end(1) and url[m.start() - 1] == ".")
+                   for p in self._compiled for m in p.finditer(url))
 
     @classmethod
     def from_dict(cls, key: str, data: dict) -> "SiteConfig":
@@ -128,7 +141,8 @@ class SiteRegistry:
         self.order = keys
 
     def save(self, cfg: SiteConfig) -> None:
-        """把一個站台設定寫回檔案（供 GUI 的新增/編輯使用）。"""
+        """把一個站台設定寫回檔案（供 GUI 的新增/編輯使用）。「自動確認年齡」不在檔案裡，照使用者設的補回去。"""
+        cfg._adult = cfg.key in self.adult
         exclude = {"key", "_compiled", "_adult"}
         data = {
             k: v for k, v in cfg.__dict__.items()
@@ -162,7 +176,8 @@ class SiteRegistry:
             self.sites.pop(key, None)
             return
         path.write_text(text, encoding="utf-8")
-        self.sites[key] = SiteConfig.from_dict(key, yaml.safe_load(text) or {})
+        self.sites[key] = cfg = SiteConfig.from_dict(key, yaml.safe_load(text) or {})
+        cfg._adult = key in self.adult
 
     def delete(self, key: str) -> None:
         path = self.sites_dir / f"{key}.yaml"

@@ -51,7 +51,7 @@ New here? The three steps on the [front page](../README.md) are all you need. Th
 
 Click **Rescan sources** on the **Shelf** or **Bookmarks** page. MangaGet looks for each manga on every site and shows a table, with one column per site and the latest chapter it has.
 
-![A table with one column per site and the latest chapter each one has](rescan-en.png)
+![A table with one column per site and the latest chapter each one has](rescan-en.webp)
 
 - **How it suggests**: First by who has the latest chapters (one chapter behind doesn't count), then by your site order. It only suggests a site when at least 90% of the chapters on your disk match.
 - **How to choose**: Click a cell to use that site. To change many at once, use **Select for all**. For example, **DM5** selects DM5 wherever it can be used. Manga that don't match, or are further behind there than on the current site, are left alone.
@@ -140,7 +140,7 @@ After you select **Use proxies from the list, in order**, the order appears belo
 
 On the **Proxy** tab, click **Start test**. You get a table with one row per proxy and one column per manga site. Each cell shows how many seconds it takes to connect, with the fastest in green.
 
-![The Proxy tab: the list, the test table, and the daily test switch](proxy-en.png)
+![The Proxy tab: the list, the test table, and the daily test switch](proxy-en.webp)
 
 - **Why every site**: Some proxies work everywhere except for one manga site.
 - **Order by result**: One click puts the fastest first for each site, and the ones that can't reach it last. You can **Undo** it right away. Sites set to use no proxy are left alone.
@@ -217,7 +217,7 @@ When all downloads have ended, a notification appears at the bottom right of you
 
 CBZ is the format most comic readers open, one file per chapter. MangaGet saves an **extra copy**. Your images are never changed or recompressed, but the copy does take up space.
 
-![The CBZ page: the folder and the automatic switch at the top, and each manga's progress and status below](cbz-en.png)
+![The CBZ page: the folder and the automatic switch at the top, and each manga's progress and status below](cbz-en.webp)
 
 1. Open **CBZ** on the left and choose a **CBZ folder**. It's separate from your downloads and can be on another drive.
 2. Tick the manga you want and click **Convert**. The list shows your bookmarks, or your whole shelf if you switch.
@@ -243,7 +243,7 @@ If you stop a move yourself, the rest stay where they were. To go on, click **Ch
 
 Once connected, you can ask an AI app like Claude or Antigravity in your own words, and it will use MangaGet for you.
 
-![The AI page: the main switch, Connect buttons, and a three-way choice for each permission](ai-en.png)
+![The AI page: the main switch, Connect buttons, and a three-way choice for each permission](ai-en.webp)
 
 ### Connecting
 
@@ -386,7 +386,7 @@ The computer has to be on and you have to be signed in (locked is fine). A small
 
 ### What AI Has Done
 
-![The log at the bottom of the AI page: when, which AI, the result, who allowed it, and which manga](ai-log-en.png)
+![The log at the bottom of the AI page: when, which AI, the result, who allowed it, and which manga](ai-log-en.webp)
 
 The log is at the bottom of the same page: when, which AI, what it did, and to which manga. It also says who allowed it, or that it was set to Allow, and why something failed. **Undo** appears where it's possible, until you close MangaGet.
 
@@ -531,7 +531,7 @@ page_interval: 10
 
 | Field | What to enter |
 |-------|---------------|
-| `url_patterns` | Which addresses belong to this site, as regular expressions |
+| `url_patterns` | Which addresses belong to this site, as regular expressions. Start with the domain, such as `example\.com/comic/`. A prefix like `www.` can be left out |
 | `list_container` | The part of the page with the chapter list, so recommended manga aren't picked up |
 | `list_item` | The link to each chapter |
 | `image_selector` | The manga images on a chapter page |

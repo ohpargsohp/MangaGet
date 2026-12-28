@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hmac
 import itertools
+import re
 import secrets
 import threading
 import time
@@ -58,15 +59,31 @@ WAITING = "ai_waiting.json"
 MERGE = 600                 # 幾秒內連續看同樣的東西，合成一筆
 
 
+# 印得出來、畫面上卻什麼都沒有的字：韓文的填充字、點字的空白、變體選擇符。整個名稱都是這些，就會像沒有名稱
+_BLANK = re.compile(r"[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")
+_MARKS = {0x300A: 0x3008, 0x300B: 0x3009, **dict.fromkeys(map(ord, '"\u201c\u201d'), "'")}      # 我們拿來框漫畫名的（《》和引號），名稱裡面不能有
+
+
 def one_line(value, most: int = 300):
     """
     漫畫名和話名是網站寫的，AI 給的字也不能全信：換行和看不見的字都變成空格，
     不然它可以在「要不要允許」的視窗裡多寫幾行，假裝是 MangaGet 說的。
     """
     if isinstance(value, str):
-        text = " ".join("".join(c if c.isprintable() else " " for c in value).split())
+        text = " ".join("".join(c if c.isprintable() else " " for c in _BLANK.sub("", value)).split())
+        if value and not text:
+            return tr("（看不見的名稱）")
         return text if len(text) <= most else text[:most] + "…"
     return [one_line(v, most) for v in value] if isinstance(value, (list, tuple)) else value
+
+
+def one_name(value, most: int = 300):
+    """放在《》或引號裡的漫畫名。名稱自己帶著 》，後面的字就會像是 MangaGet 說的。"""
+    return one_line(value, most).translate(_MARKS) if isinstance(value, str) else value
+
+
+def _shown(args: dict) -> dict:
+    return {k: one_name(v) if k == "title" else one_line(v) for k, v in args.items()}
 
 
 def how(by, state: str) -> str:
@@ -113,7 +130,7 @@ class Request:
     _over: threading.Event = field(default_factory=threading.Event)
 
     def __post_init__(self) -> None:
-        self.args, self.lines = {k: one_line(v) for k, v in self.args.items()}, one_line(self.lines)
+        self.args, self.lines = _shown(self.args), one_line(self.lines)
 
     def wait(self, seconds: float) -> None:
         self._over.wait(seconds)
@@ -415,7 +432,7 @@ class AiDesk(QObject):
         return out
 
     def note(self, who: str, text: str, args: dict, state: str = "seen", lines: list[str] = ()) -> dict:
-        args = {k: one_line(v) for k, v in args.items()}
+        args = _shown(args)
         ref = self._ref()
         now, last = time.time(), self._store.items[0] if self._store.items else {}
         if state == "seen" and last.get("state") == "seen" and (last.get("who"), last.get("text"), last.get("args")) == (who, text, args) \

@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 from tests.helper import JPG, Case
@@ -12,7 +13,9 @@ from core import chapter_store as cs
 from core import mcp
 from core.ai_tools import TOOLS
 from core.shelf import record_id
+from core.site_registry import SiteConfig
 from core.verify import VerifyBook, judge
+from gui.site_editor import SiteEditor
 
 
 class JudgeTest(Case):
@@ -356,6 +359,57 @@ class ManageTest(VerifyCase):
         got = self.yes("change_settings", theme="dark", download_folder=str(self.dir / "檔案"))
         self.assertIn("error", got)
         self.assertEqual(self.ok("get_settings")["settings"]["theme"], "system", "一項不成就全部不改")
+
+    def later(self, name, **args):
+        """先問著，還沒按。回傳那一件。"""
+        return self.w.desk.requests[self.ok(name, **args)["request"]]
+
+    def test_your_own_change_is_not_overwritten(self):
+        """AI 問了之後使用者自己先改了同一項，回頭才按允許：不能蓋掉他剛改的。"""
+        w = self.w
+        r = self.later("change_settings", theme="dark", notify_when_all_done=False)
+        w._set_theme("light")
+        w.desk.decide(r, True)
+        self.assertEqual((r.state, w._settings["theme"], w._settings.get("notify", True)), ("failed", "light", True), "一項不合，全部不做")
+        self.assertIn("after the question was asked", r.answer()["error"])
+        r = self.later("change_settings", theme="dark")
+        w._set_notify(False)
+        w.desk.decide(r, True)
+        self.assertEqual((r.state, w._settings["theme"]), ("done", "dark"), "改的是別項，照做")
+
+    def test_your_own_site_change_is_not_overwritten(self):
+        w, file = self.w, self.dir / "sites" / "fake.yaml"
+        for args in ({"action": "edit", "fields": {"name": "AI 改的"}}, {"action": "disable"}, {"action": "delete"}):
+            with self.subTest(args["action"]):
+                r = self.later("manage_sites", site="fake", **args)
+                w.registry.save(replace(w.registry.sites["fake"], page_interval=len(args) + len(args["action"])))
+                mine = file.read_text("utf-8")
+                w.desk.decide(r, True)
+                self.assertEqual((r.state, file.read_text("utf-8")), ("failed", mine))
+        new = {"name": "新站", "url_patterns": [r"new\.example\.com/"], "base_url": "https://new.example.com", "list_item": "a"}
+        r = self.later("manage_sites", action="add", site="new-1", fields=new)
+        w.registry.sites["new-1"] = mine = SiteConfig.from_dict("new-1", new | {"name": "我自己加的"})
+        w.registry.save(mine)
+        w.desk.decide(r, True)
+        self.assertEqual((r.state, w.registry.sites["new-1"].name), ("failed", "我自己加的"))
+
+    def test_age_setting_survives_site_changes(self):
+        """按「進階…」再確定、AI 改網站、復原，都不能把使用者開的「自動確認年齡」關掉，也不能替他打開。"""
+        w = self.w
+        self.do("sites")
+        for on in (True, False):
+            w._set_adult("fake", on)
+
+            def now():
+                return w.registry.sites["fake"]._adult
+            cfg = SiteEditor(w.registry.sites["fake"], parent=w).result_config()
+            w.registry.sites["fake"] = cfg
+            w.registry.save(cfg)
+            self.assertEqual(now(), on, "進階…")
+            self.ok("manage_sites", action="edit", site="fake", fields={"name": f"改名{on}"})
+            self.assertEqual(now(), on, "AI 改的")
+            w.desk.undo(w.desk.rows()[0])
+            self.assertEqual(now(), on, "復原")
 
     def test_sites(self):
         w = self.w

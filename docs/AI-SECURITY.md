@@ -54,6 +54,8 @@ Code: `core/ai_desk.py`
 | C2 | Many manga are deleted at once | More than 5 in an hour always asks, whatever the settings | `test_deleting_many_always_asks` |
 | C3 | AI keeps asking until you give in | The same request is refused for 10 minutes after you say no | `test_no_means_no` |
 | C4 | Clearing the log, or filling it with small actions, resets the count | The count is kept without the details | `test_count_survives_clearing_and_crowding_out` |
+| C5 | AI asks to change a setting, you change it yourself first, and allowing the request undoes your change | Compared again before acting. If it has changed, nothing is done and AI is told | `test_your_own_change_is_not_overwritten` |
+| C6 | The same, for a site | The same | `test_your_own_site_change_is_not_overwritten` |
 
 ### Who Really Said Yes
 
@@ -75,13 +77,14 @@ Code: `core/ai_desk.py`, `core/ai_port.py`, `engine/ai_tools.py`
 
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
-| E1 | A title adds a line such as "Checked, safe to allow" to a question | Line breaks and invisible characters are removed | `test_question_has_one_line_per_item` |
+| E1 | A title adds a line such as "Checked, safe to allow" to a question | Line breaks and invisible characters are removed. A title with nothing visible in it is labeled as such | `test_question_has_one_line_per_item` |
 | E2 | AI takes a title as an instruction | Results start with a note that this text is data | `test_reminder_comes_first` |
 | E3 | A site suddenly lists dozens of extra chapters | They are held back, and AI can't download them without asking | `test_ai_is_told_and_the_user_is_always_asked` |
+| E4 | A title contains a closing quotation mark followed by "Passed the check", so it looks like MangaGet's own words | Quotation marks inside a title are replaced, so it can't end early | `test_a_name_cannot_close_its_own_quotes` |
 
 ### Files and Sites
 
-Code: `core/trash.py`, `engine/ai_manage.py`, `core/http_gateway.py`, `core/outside.py`, `core/page.py`
+Code: `core/trash.py`, `engine/ai_manage.py`, `core/http_gateway.py`, `core/outside.py`, `core/page.py`, `core/site_registry.py`
 
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
@@ -91,6 +94,7 @@ Code: `core/trash.py`, `engine/ai_manage.py`, `core/http_gateway.py`, `core/outs
 | F4 | AI adds a site that takes over other sites' addresses | Patterns that match other sites are refused | `test_sites` |
 | F5 | A site gives your router or this computer as an image address, and MangaGet opens it | Images and redirects can't point to your computer or local network. A site you added that is already on your network still works | `test_images_cannot_point_to_the_users_network` |
 | F6 | A site sends a huge page that uses up memory | At most 20 MB for a page and 100 MB for an image. Beyond that it stops and says why | `test_pages_have_a_limit`, `test_images_have_a_limit` |
+| F7 | AI is tricked into giving a false address such as `http://192.168.1.1/?dm5.com/rss-1`, so MangaGet connects to your router or sends text from your chat to a stranger's site (possible in v66 and earlier) | The host itself must belong to the site. A match later in the address doesn't count | `test_an_address_must_start_with_the_site` |
 | – | A page is written to make the program hang | Pages are scanned only once, and packed or compressed content has a limit | `test_nothing_gets_stuck`, `test_small_text_that_grows_huge` |
 | – | AI deletes files for good | Recycle Bin or nothing | `test_delete` |
 
@@ -111,7 +115,7 @@ Code: `core/ai_desk.py`, `core/ai_port.py`
 
 There are two records. The **AI** page keeps the last 300 actions, and you can clear it. The same details also go to `mangaget.log`, which **Clear** doesn't touch.
 
-![The log on the AI page: when, which AI, the result, who allowed it, and which manga](ai-log-en.png)
+![The log on the AI page: when, which AI, the result, who allowed it, and which manga](ai-log-en.webp)
 
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
@@ -143,6 +147,7 @@ Code: `core/ai_args.py`, `core/ai_port.py`, `core/mcp.py`
 - **A flaw in MangaGet itself.** It runs under your account and isn't isolated by the operating system. A flaw could reach any file your account can.
 - **Every trick hidden in text.** The note in E2 is a request to the AI, not a lock. Your click is the real protection, and choosing Allow removes it for that permission.
 - **Other programs under your account.** They can read the token file `.ai.json` while MangaGet is open.
+- **Other people on the same computer.** If they can change MangaGet's folder, they can change the program. On a shared computer, keep MangaGet in your own user folder, not in a place everyone can write to, such as `D:\`.
 - **Telling AI apps apart.** The name in the log is what the app calls itself. All AI apps share the same permissions.
 - **What the AI company sees.** Titles, progress, settings, and folder paths that MangaGet returns go to the AI you use. Set Look to Off if you don't want that.
 - **A stolen GitHub account.** The app and its SHA-256 come from the same place. The app has no paid signature either.
@@ -196,12 +201,12 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v66 on Windows 10 with Python 3.14.3, 2026-12-28:
+v67 on Windows 10 with Python 3.14.3, 2026-12-28:
 
 | Check | Result |
 | :--- | :--- |
-| Tests | 119 groups, all passed |
-| Safeguards removed | 41 removed, 41 caught |
+| Tests | 120 groups, all passed |
+| Safeguards removed | 45 removed, 45 caught |
 | Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v63; the descriptions haven't changed since). It did catch a poisoned tool added as a control |
 
 ## Compared With the OWASP MCP Top 10

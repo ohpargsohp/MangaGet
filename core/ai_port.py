@@ -184,8 +184,9 @@ class AiPort(QObject):
         args = given(args) if isinstance(args, dict) else {}
         call = Call(name, args, chat=ask.get("chat") is True, ref=ref)
         if isinstance(key := ask.get("key"), str) and self.told is not None:
-            return self._run(call, lambda: self.ui(lambda: self.told(key, str(ask.get("answer")), name, args)))
-        got = self._run(call, lambda: self._use(name, args, who))
+            got = self._run(call, lambda: self.ui(lambda: self.told(key, str(ask.get("answer")), name, args)))
+        else:
+            got = self._run(call, lambda: self._use(name, args, who))
         if name in SITE_WORDS and isinstance(result := got.get("result"), dict) and result.get("status") != "waiting_for_user":
             got["result"] = {REMIND_KEY: REMIND, **result}          # 放最前面，後面被截掉也看得到
         return got

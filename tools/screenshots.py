@@ -1,5 +1,5 @@
 """
-tools/screenshots.py — 重拍 README 和使用說明的截圖：docs/*.png，三種語言各一套
+tools/screenshots.py — 重拍 README 和使用說明的截圖：docs/*.webp，三種語言各一套
 
     pip install pillow
     python tools/screenshots.py              全部
@@ -124,8 +124,8 @@ def photo(w: QWidget, scale: float = 2) -> Image.Image:
 
 
 def keep(im: Image.Image, name: str, lang: str) -> None:
-    to = ROOT / "docs" / f"{name}{LANGS[lang]}.png"
-    im.save(to, optimize=True)                  # 不縮成 256 色：紅字、綠字很少，會被併成別的顏色
+    to = ROOT / "docs" / f"{name}{LANGS[lang]}.webp"
+    im.save(to, "WEBP", lossless=True, quality=100, method=6)      # 不失真，檔案不到 PNG 的一半
     print(f"{to.name:20} {im.width}x{im.height}  {to.stat().st_size // 1024} KB", flush=True)
 
 
