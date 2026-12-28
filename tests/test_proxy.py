@@ -1,5 +1,6 @@
 """代理：走對路、壞了不會偷偷直連、位址和密碼不外流。用本機假代理和假網站，manga.test 只有代理認得。"""
 
+import base64
 import http.client
 import json
 import socket
@@ -12,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlsplit
 
+import requests
 from PySide6.QtCore import Qt
 
 from tests.helper import Case, FakeSite, qt_app
@@ -30,7 +32,6 @@ class HttpProxy:
     """HTTP 代理：不管要去哪，都送到假網站。word：要帳密。asked 是有人要去的主機。"""
 
     def __init__(self, site: FakeSite, word: tuple[str, str] | None = None, port: int = 0):
-        import base64
         self.asked, box = [], self
         need = "Basic " + base64.b64encode(":".join(word).encode()).decode() if word else None
 
@@ -347,6 +348,25 @@ class WayTest(Case):
             self.assertNotEqual(t.state, TaskState.DONE)
             self.assertIn("帳號或密碼不對", t.text())
         self.assertEqual(self.site.requests, 0)
+
+    def test_sign_in_that_is_not_english(self):
+        """帳密有中文或 é 也要送對。網頁、圖片、https、轉址，requests 是分開處理的。"""
+        for n, (user, word) in enumerate((("我", "密碼 s3cret:@/%"), ("me", "café-s3cret")), 1):
+            for kind, make in (("http", HttpProxy), ("socks5", SocksProxy)):
+                fake = make(self.site, (user, word))
+                self.addCleanup(fake.close)
+                self.use(kind, fake.port, user=user, password=word)
+                self.assertEqual(self.end(self.start(n * 2 + (kind == "http"))).state, TaskState.DONE, (kind, word))
+            with self.assertRaises(Exception) as got:                   # 最後一個是 SOCKS5，另外開一個 HTTP 的來看 https
+                fake = HttpProxy(self.site, (user, word))
+                self.addCleanup(fake.close)
+                p = Proxy("p", "我的", "http", "127.0.0.1", fake.port, user, word)
+                HttpGateway(HttpPolicy(max_retry=1), route=lambda p=p: Route(p)).get("https://bad.test/")
+            self.assertNotIsInstance(got.exception, ProxyTrouble, "代理收下帳密了，是它連不到網站")
+            self.assertEqual(fake.asked, ["bad.test"])
+            moved = requests.Request("GET", "http://manga.test/").prepare()
+            requests.Session().rebuild_proxies(moved, Route(p).args()["proxies"])
+            self.assertEqual(base64.b64decode(moved.headers["Proxy-Authorization"].split()[1]).decode(), f"{user}:{word}")
 
     def test_too_long_to_send(self):
         """PySocks 1.7.1 超過 127 個位元組就送錯：剛好 127 要通；多一個就馬上說太長，不要等到逾時、再怪代理沒反應。"""

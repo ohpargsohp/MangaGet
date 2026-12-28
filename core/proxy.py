@@ -70,9 +70,13 @@ class Proxy:
 
     def url(self) -> str:
         """socks5h：網址由代理去查。自己查的話，在有些地方查到的是假的。"""
-        who = f"{quote(self.user, safe='')}:{quote(self.password, safe='')}@" if self.user else ""
+        who = f"{self._sent(self.user)}:{self._sent(self.password)}@" if self.user else ""
         host = f"[{self.host}]" if ":" in self.host else self.host
         return f"{'socks5h' if self.kind == 'socks5' else self.kind}://{who}{host}:{self.port}"
+
+    def _sent(self, text: str) -> str:
+        """帳密放進網址的樣子。requests 只會用 latin-1 送 HTTP 代理的帳密，中文會出錯：先換成同樣位元組的字，送出去剛好是 UTF-8。"""
+        return quote(text.encode().decode("latin-1") if self.kind == "http" else text, safe="")
 
     def address(self) -> str:
         return f"{KINDS.get(self.kind, self.kind)}  {self.host}:{self.port}"
@@ -232,7 +236,7 @@ class Route:
         """
         p = self.proxy or (None if self.direct else system_proxy())
         text = str(exc).lower()
-        if p is None or not any(x and x.lower() in text for x in (p.host, p.password, quote(p.password, safe=""))):
+        if p is None or not any(x and x.lower() in text for x in (p.host, p.password, quote(p.password, safe=""), p._sent(p.password))):
             return exc
         said = tr("經過代理「{name}」時，等太久沒有回應" if isinstance(exc, requests.Timeout) or "timed out" in text else
                   "經過代理「{name}」時，連線出錯", name=p.name)
