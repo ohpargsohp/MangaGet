@@ -193,11 +193,15 @@ TOOLS = [
                                                                                           "rescanning sources."},
                                      "check_gap_seconds": {"type": "integer", "description": "Seconds between those."}}}),
     _tool("manage_sites", "Manage sites",
-          "enable or disable a site, add one, edit how one is read, or delete one. A new site can only use the built-in ways of reading "
-          "pages or a plugin that is already installed. After add or edit, try it with get_manga and an address from that site.",
+          "Change which manga sites MangaGet can use and how it reads them. Only when the user asks for it; to move one manga to another "
+          "site, use use_other_site. enable, disable: turn a site on or off; its settings are kept. add: a new site; fields must have name "
+          "and url_patterns, and it can only use the built-in ways of reading pages or a plugin that is already installed. edit: change only "
+          "the fields given; get_settings with site shows the current ones. delete: move the site's settings file to the Recycle Bin. Manga on the shelf and downloaded files stay in every "
+          "case. After add or edit, try it with get_manga and an address from that site.",
           change=True, danger=True, need=["action", "site"],
-          action={"type": "string", "enum": ["enable", "disable", "add", "edit", "delete"]},
-          site={"type": "string", "description": "The site key. For add: a new one, lowercase letters, digits, - and _."},
+          action={"type": "string", "enum": ["enable", "disable", "add", "edit", "delete"],
+                  "description": "add and edit need fields; the others need only site."},
+          site={"type": "string", "description": "The site key, from get_settings. For add: a new one, 1 to 32 lowercase letters, digits, - or _."},
           fields={"type": "object", "additionalProperties": False, "description": "For add and edit. CSS selectors unless noted.",
                   "properties": {k: {"type": "string", "description": d} for k, d in SITE_TEXT.items()} | {
                       "url_patterns": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20,
@@ -210,8 +214,12 @@ TOOLS = [
     _tool("show_window", "Open the MangaGet window",
           "Bring the MangaGet window up on the user's screen, for example so they can click Allow or look at something. Downloads keep going."),
     _tool("check_request", "Check a request",
-          "See whether the user allowed something that was waiting for them, and what came of it.",
-          need=["request"], request={"type": "integer"},
+          "Get the user's answer to a request that needs their permission. Use it after another tool returned status waiting_for_user; for "
+          "download progress, use get_status. Returns as soon as they answer, or when wait runs out. waiting_for_user: no answer yet, so tell "
+          "them where to click and check again later. not_allowed: they said no; do not ask again. expired: nobody answered in time and nothing was done. "
+          "failed: allowed, but it did not work, with the reason. Anything else: allowed and already carried out, with the result, so do not "
+          "send it again. It cannot answer for the user.",
+          need=["request"], request={"type": "integer", "description": "The request number that came with waiting_for_user."},
           wait={"type": "integer", "minimum": 0, "maximum": ASK_WAIT, "default": 20, "description": "Seconds to wait for an answer."}),
 ]
 NAMES = frozenset(t["name"] for t in TOOLS)
