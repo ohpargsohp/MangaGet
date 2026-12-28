@@ -93,7 +93,7 @@ GUARDS = (
           'if text.startswith(("\\\\\\\\", "//")) or not Path(text).is_absolute() or ".." in Path(text).parts:', "if False:",
           "tests.test_verify.ManageTest.test_settings"),
     Guard("F3", "System folders and MangaGet's own folders are refused", MANAGE,
-          "if here == parts(self.base_dir) or any(here[:len(p)] == p for p in map(parts, [*own, *system])):", "if False:",
+          "if here == home or aside or any(here[:len(p)] == p for p in map(parts, [*own, *system])):", "if False:",
           "tests.test_ai.GuardTest.test_folders"),
     Guard("F4", "A new site cannot take over other sites' addresses", MANAGE,
           'if cfg.matches("https://nothing.invalid/a/1") or any(cfg.matches(c.base_url + p) for c in others for p in ("/", "/a/1")):', "if False:",

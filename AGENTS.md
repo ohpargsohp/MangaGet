@@ -43,6 +43,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - `python smoke_test.py <URL>` contacts a real site. Use it only after changing a parser, and only a few times.
 - `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.
 - Every bug fix needs a test that fails without the fix.
+- After you add a test, break the code on purpose and watch that test fail. A test in the wrong class never runs, and the suite still says that everything passed.
 - Most missed bugs work in the place you tested and fail somewhere else. For every change, go through the window, the AI tools, `mangaget-cli`, running without a window, undo, and all three languages.
 - What the last release accepted must still work: `tests/test_kept.py` compares every AI tool, parameter, and command with it. Other people's scripts and AI apps that have not been restarted still use the old ones.
 - A new AI tool must be run in `test_every_tool_reminds_when_it_shows_site_text` in `tests/test_verify.py`, or that test fails.

@@ -115,25 +115,6 @@ class PrepareTest(Case):
             with self.assertRaises(updater.UpdateError):
                 updater.read_release({"tag_name": "v30", "assets": [good | bad]})
 
-
-class FakeApp:
-    """假裝打開程式。ok：會不會說「我開好了」。"""
-
-    def __init__(self, base, ok=True, code=None):
-        self.code, self.killed = code, False
-        if ok:
-            updater.say_ok(base)
-
-    def poll(self):
-        return self.code
-
-    def kill(self):
-        self.killed, self.code = True, 1
-
-    def wait(self, _=None):
-        return self.code
-
-
     def test_next_update_works_while_ai_apps_stay_open(self):
         """更新時 AI 接著：舊檔案還在用、刪不掉。v68 以前，下一次更新會一直失敗。"""
         busy, real = self.dir / "_update" / "old" / "MangaGet.exe", updater.shutil.rmtree
@@ -152,6 +133,24 @@ class FakeApp:
         (self.dir / "_update").mkdir()
         with mock.patch("core.updater.shutil.rmtree"), mock.patch("core.updater.os.rename", side_effect=PermissionError):
             self.assertIn("AI 程式完全關掉", self.run_it()["failed"], "連搬都搬不動，才請使用者處理")
+
+
+class FakeApp:
+    """假裝打開程式。ok：會不會說「我開好了」。"""
+
+    def __init__(self, base, ok=True, code=None):
+        self.code, self.killed = code, False
+        if ok:
+            updater.say_ok(base)
+
+    def poll(self):
+        return self.code
+
+    def kill(self):
+        self.killed, self.code = True, 1
+
+    def wait(self, _=None):
+        return self.code
 
 
 class SwapTest(Case):

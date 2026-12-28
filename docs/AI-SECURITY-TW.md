@@ -199,7 +199,7 @@ mcp-scanner --analyzers yara static --tools tools.json
 
 ### 最近一次的結果
 
-v69，Windows 10、Python 3.14.3，2026-12-28：
+v70，Windows 10、Python 3.14.3，2026-12-28：
 
 | 檢查 | 結果 |
 | :--- | :--- |

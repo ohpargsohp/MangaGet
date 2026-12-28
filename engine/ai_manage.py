@@ -534,11 +534,12 @@ class AiManage:
         """系統的資料夾，和 MangaGet 自己的程式，不能拿來放漫畫。只看字面，不碰硬碟。"""
         def parts(p) -> tuple:
             return Path(os.path.normcase(str(p))).parts
-        own = [self.base_dir / n for n in _OWN] + list(self.base_dir.glob("_update-*"))
+        own = [self.base_dir / n for n in _OWN]
         system = [v for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData") if (v := os.environ.get(k))] \
             if sys.platform == "win32" else _SYSTEM
-        here = parts(path)
-        if here == parts(self.base_dir) or any(here[:len(p)] == p for p in map(parts, [*own, *system])):
+        here, home = parts(path), parts(self.base_dir)
+        aside = len(here) > len(home) and here[:len(home)] == home and here[len(home)].startswith("_update-")       # 更新時搬到旁邊的，之後會刪掉
+        if here == home or aside or any(here[:len(p)] == p for p in map(parts, [*own, *system])):
             raise ToolError("That folder belongs to the system or to MangaGet itself. Choose another one.")
 
     def _ai_path(self, text) -> str:

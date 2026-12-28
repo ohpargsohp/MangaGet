@@ -214,6 +214,7 @@ class Server:
         self._busy: set[tuple] = set()              # 還沒回答的請求編號
         self.tools, self._names = TOOLS, NAMES      # 現在有哪些工具
         self._face, self._now = NOW, NOW            # AI 程式手上的是哪一種、主程式現在是哪一種（見 ai_tools.face）
+        self._turn = threading.Lock()               # 換清單、通知，一次一件
         self._listening: dict[tuple, bool] = {}     # 2026-07-28 的：一直開著的請求 → 要不要聽「工具變了」
 
     def _send(self, message: dict) -> None:
@@ -328,14 +329,15 @@ class Server:
 
     def _changed(self, now) -> None:
         """回答裡說主程式更新過了：換上新的清單，通知 AI 程式。它不理的話，舊的工具照樣能用。"""
-        if not isinstance(now, str) or now == self._now:
-            return
-        before = self.tools
-        if not self._renew():
-            return                                  # 下一次回答再試
-        self._now = now
-        if self.tools == before:
-            return
+        with self._turn:                            # AI 可能同時送好幾件，通知一次就好
+            if not isinstance(now, str) or now == self._now:
+                return
+            before = self.tools
+            if not self._renew():
+                return                              # 下一次回答再試
+            self._now = now
+            if self.tools == before:
+                return
         if self.spec:                               # 先 initialize 的那一種
             self._send({"method": "notifications/tools/list_changed"})
         for (_kind, rid), on in list(self._listening.items()):

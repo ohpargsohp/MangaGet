@@ -236,6 +236,23 @@ class TalkTest(Case):
         got = json.loads(say("tools/call", 4, name="new_tool")[0]["result"]["content"][0]["text"])
         self.assertEqual(got["face"], face(listed), "現在手上是新的，MangaGet 才不會再叫使用者重開")
 
+    def test_one_notice_for_calls_at_the_same_time(self):
+        out, gate = io.BytesIO(), threading.Barrier(3)
+
+        class Slow(Echo):
+            def tools(self):
+                time.sleep(0.05)
+                return TOOLS[:3]
+
+            def ask(self, *_a):
+                gate.wait(5)
+                return {"result": {}, "now": "newer", "fit": True}
+        server = mcp.Server(self.dir, out, Slow())
+        server.line(b'{"id": 0, "method": "initialize", "params": {}}')
+        for t in [server.line(json.dumps({"id": n, "method": "tools/call", "params": {"name": "get_status"}}).encode()) for n in (1, 2, 3)]:
+            t.join(5)
+        self.assertEqual(out.getvalue().count(b"list_changed\""), 1)
+
     def test_new_tools_when_the_app_has_to_ask_for_notices(self):
         """2026-07-28：沒有說要聽的，不能送；要聽的，每一則都要寫是哪一個請求。"""
         key, call = "io.modelcontextprotocol/subscriptionId", {"name": "get_status", **NEW}
@@ -878,6 +895,26 @@ class ToolTest(_Window):
             self.assertEqual(ask({"spec": "x", "face": NOW}, "list_shelf")["result"], {"short": "list_shelf"}, "由主程式縮短")
             self.assertEqual(ask({"app": "指令"}, "list_shelf")["result"]["total"], 8, "指令版要完整的")
 
+    def test_the_first_thing_after_an_update_asks_the_user(self):
+        """要先問使用者的那一次，回答不會到 AI 手上：不能算講過了，也不能開始算時間。"""
+        w = self.on()
+        w._set_level("settings", "ask")
+
+        def run(fn, *args):
+            box = []
+            threading.Thread(target=lambda: box.append(fn(*args)), daemon=True).start()
+            self.pump(lambda: box)
+            return box[0]
+        for about, late, theme in (({"spec": "x"}, True, "dark"), ({"spec": "x", "face": "older"}, False, "light")):
+            window, args = mcp.Window(self.dir), {"theme": theme}
+            window.about = about
+            with mock.patch("core.ai_port.CATCH_UP", 0.3):
+                got = run(window.ask, "change_settings", args, "test", True)
+                self.assertNotIn("about_update", got["result"])
+                time.sleep(0.5)                                     # 使用者想了一下才按
+                got = run(window.tell, got["ask"]["key"], "yes", "change_settings", args, "test")
+            self.assertEqual((got["result"]["status"], "about_update" in got["result"]), ("done", late), about)
+
     def test_all_tools_exist(self):
         self.assertEqual(set(self.on().ai.tools), NAMES)
 
@@ -1424,7 +1461,7 @@ class GuardTest(ToolTest):
     def test_folders(self):
         w = self.on()
         w._set_level("settings", "do")
-        for bad in (self.dir, self.dir / "sites", self.dir / "Core" if sys.platform == "win32" else self.dir / "core",
+        for bad in (self.dir, self.dir / "_update-123" / "漫畫", self.dir / "sites", self.dir / "Core" if sys.platform == "win32" else self.dir / "core",
                     "C:\\Windows\\Temp" if sys.platform == "win32" else "/etc/x"):
             self.assertIn("belongs to", self.ask(w, "change_settings", download_folder=str(bad)).get("error", ""), bad)
         new = self.dir / "新位置"

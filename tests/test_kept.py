@@ -8,8 +8,10 @@ AI 工具和指令也一樣（v68）：上一版收的參數，這一版還要�
 """
 
 import ast
+import importlib
 import re
 import subprocess
+import types
 import unittest
 from collections import Counter
 
@@ -38,6 +40,21 @@ def checks(source: str) -> Counter:
 
 def lost(before: Counter, now: Counter) -> dict[str, str]:
     return {k: "不見了" if k not in now else f"少了 {n - now[k]} 個檢查" for k, n in before.items() if now[k] < n}
+
+
+def misplaced(module, source: str) -> list[str]:
+    """寫了、但不會被執行到的測試：放在不是 TestCase 的類別裡、放在類別外面、同一個類別裡名稱重複（前面的被蓋掉）。"""
+    out = []
+
+    def walk(body, where: str, runs: bool) -> None:
+        names = Counter(n.name for n in body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"))
+        out.extend(f"{where}.{k}" for k, n in names.items() if not runs or n > 1)
+        for node in body:
+            if isinstance(node, ast.ClassDef):
+                here = getattr(module, node.name, None) if where == module.__name__ else None
+                walk(node.body, f"{where}.{node.name}", isinstance(here, type) and issubclass(here, unittest.TestCase))
+    walk(ast.parse(source).body, module.__name__, False)
+    return out
 
 
 def reasons(text: str) -> dict[str, str]:
@@ -159,6 +176,21 @@ class KeptTest(unittest.TestCase):
         why = reasons(WHY.read_text(encoding="utf-8"))
         bad = [f"{k}：{what}" for k, what in lost(before, now).items() if len(why.get(k, "")) < 8]
         self.assertEqual(bad, [], f"跟 {tag} 比，這些測試變少了。放回去，或在 tests/REMOVED.md 寫原因")
+
+    def test_every_test_is_run(self):
+        """v69 有一個測試放錯類別，從來沒跑過，畫面上卻是「全部通過」。"""
+        bad = []
+        for f in sorted((ROOT / "tests").glob("test_*.py")):
+            bad += misplaced(importlib.import_module(f"tests.{f.stem}"), f.read_text(encoding="utf-8"))
+        self.assertEqual(bad, [], "這些測試不會被執行到")
+
+    def test_it_notices_misplaced_tests(self):
+        source = ("import unittest\nclass Fake:\n def test_a(self): pass\n def ok(self): pass\nclass T(unittest.TestCase):\n"
+                  " def test_b(self): pass\n def test_c(self): pass\n def test_c(self): pass\n class In:\n  def test_d(self): pass\n"
+                  "class Sub(T):\n def test_e(self): pass\ndef test_f(): pass\n")
+        module = types.ModuleType("m")
+        exec(source, vars(module))
+        self.assertEqual(sorted(misplaced(module, source)), ["m.Fake.test_a", "m.T.In.test_d", "m.T.test_c", "m.test_f"])
 
     def test_it_notices(self):
         old = checks("class A:\n def test_a(self):\n  self.assertEqual(1, 1)\n  self.assertTrue(1)\n def test_b(self): pass\n def ok(self): self.assertIn(1, [1])\n")

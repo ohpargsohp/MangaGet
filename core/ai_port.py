@@ -194,7 +194,8 @@ class AiPort(QObject):
             got = self._run(call, lambda: self._use(name, args, who))
         if name in SITE_WORDS and isinstance(result := got.get("result"), dict) and result.get("status") != "waiting_for_user":
             got["result"] = {REMIND_KEY: REMIND, **result}          # 放最前面，後面被截掉也看得到
-        if ask.get("spec") and isinstance(got.get("result"), dict) and self._is_behind(ref.partition("-")[0], ask.get("face")):
+        # 還要先問使用者的那一次不算：回答會被傳話的那邊換掉，AI 看不到，也還沒通知它工具變了
+        if ask.get("spec") and not got.get("ask") and isinstance(got.get("result"), dict) and self._is_behind(ref.partition("-")[0], ask.get("face")):
             got["result"] = {**got["result"], "about_update": UPDATED}
         if isinstance(ask.get("face"), str):                        # v69 起的傳話程式：縮短由這裡做，並告訴它現在是哪一版的樣子
             if "result" in got:
@@ -204,16 +205,17 @@ class AiPort(QObject):
 
     def _is_behind(self, mark: str, has) -> bool:
         """這條連線的 AI 手上是舊的工具，而且該講了：一條連線只講一次。v69 起會自己換新，先給它一點時間。"""
-        if has == NOW:
-            self._behind.pop(mark, None)
-            return False
-        if len(self._behind) > 500:
-            self._behind.clear()
-        found = self._behind.setdefault(mark, time.monotonic() - (0 if isinstance(has, str) else CATCH_UP))
-        if found is None or time.monotonic() - found < CATCH_UP:
-            return False
-        self._behind[mark] = None
-        return True
+        with self._count:                           # AI 可能同時送好幾件
+            if has == NOW:
+                self._behind.pop(mark, None)
+                return False
+            if len(self._behind) > 500:
+                self._behind.clear()
+            found = self._behind.setdefault(mark, time.monotonic() - (0 if isinstance(has, str) else CATCH_UP))
+            if found is None or time.monotonic() - found < CATCH_UP:
+                return False
+            self._behind[mark] = None
+            return True
 
     def _hello(self, mark: str, app: str, spec: str) -> None:
         """每次連線記一行：哪個 AI 程式、哪一版、講哪一版 MCP。後面的請求用編號的前四個字對得回來。"""

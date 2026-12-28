@@ -24,7 +24,7 @@ For the projects it refers to and the license, see the [README](../README.md#cre
 - Set the full requirements for proxies, including a separate order for each site, automatic failover, and adjustment by health, and ruled out rotating IPs to avoid blocks
 - Insisted that the speed test cover every manga site, that the Simplified Chinese interface use local wording, and that AI safeguards come with evidence others can check and be compared with MCP security benchmarks
 
-### Recent (v56–v69)
+### Recent (v56–v70)
 
 - Reported manga on Manhuagui whose chapters couldn't be read, and decided the app should be able to confirm age automatically
 - Asked for a public step-by-step diagram for adding a site, had tests added for 8comic, and had download efficiency and review comments evaluated before choosing what to change
@@ -44,7 +44,7 @@ For the projects it refers to and the license, see the [README](../README.md#cre
 - Built proxy failover, per-site speed tests, and daily adjustment, the interface and documents in three languages, the AI audit log, and the security page
 - Checked the tests by removing 38 safeguards one at a time, and found and fixed flaws such as a way around the hourly limits and unknown arguments being ignored
 
-### Recent (v56–v69)
+### Recent (v56–v70)
 
 - Built age confirmation for Manhuagui, a single exit for error messages sent to AI, and the diagram and examples for adding a site
 - Checked 8comic parsing against Node.js, and fixed a way to use up memory and some silent wrong answers
@@ -71,7 +71,7 @@ For the projects it refers to and the license, see the [README](../README.md#cre
 - Compared MangaGet with the CIS benchmark, and pointed out gaps in request numbers, message size, and error messages
 - Pointed out slow searches and a problem with the packaging list
 
-### Recent (v56–v69)
+### Recent (v56–v70)
 
 - Reviewed v55 and pointed out error messages that exposed raw text and incomplete argument checks
 - Reviewed the download code and pointed out repeated plugin loading, repeated checks of downloaded images, frequent reconnections, and speed that never recovered
@@ -81,3 +81,4 @@ For the projects it refers to and the license, see the [README](../README.md#cre
 - Found that address matching could be bypassed and that automatic age confirmation turned itself off. Pointed out that an old AI request could overwrite a setting and that some answers lacked the reminder
 - Reviewed Arroxy again and suggested tracing marked text to find missing reminders, and comparing tools and parameters with the last release
 - Reviewed v68 and pointed out that the tests missed renamed commands and swapped parameters
+- Reviewed v69 and pointed out that one test never ran and that the reminder to reopen AI apps could be missed or shown by mistake
