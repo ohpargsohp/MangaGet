@@ -61,6 +61,15 @@ def home(base: Path) -> Path:
     return Path(base) / HOME
 
 
+def _aside(base: Path) -> list[Path]:
+    """clean() 刪不掉、先搬到旁邊的。"""
+    return [p for p in Path(base).glob(HOME + "-*") if p.is_dir()]
+
+
+def leftovers(base: Path) -> bool:
+    return home(base).exists() or bool(_aside(base))
+
+
 # ---------- 第一段：下載（舊版裡跑） ----------
 def read_release(data: dict) -> Release:
     """GitHub 的回答 → 要下載哪個檔案。少了指紋就不更新：沒辦法確定檔案對不對。"""
@@ -87,10 +96,18 @@ def unpack(zip_path: Path, to: Path) -> None:
 
 
 def clean(base: Path) -> bool:
-    """清掉更新用的暫存檔。還有檔案被佔住就回 False，下次打開再清。"""
+    """
+    清掉更新用的暫存檔。更新時 AI 程式接著的話，傳話的那一份（core/mcp.py）還在用舊檔案，刪不掉：
+    先搬到旁邊，把位置空出來，不然下一次更新會被擋住（v68 以前就是這樣）。搬走的等 AI 關掉，下次再刪。連搬都搬不動才回 False。
+    """
+    for p in _aside(base):
+        shutil.rmtree(p, ignore_errors=True)
     shutil.rmtree(home(base), ignore_errors=True)
     if home(base).exists():
-        return False
+        try:
+            os.rename(home(base), Path(base) / f"{HOME}-{time.time_ns()}")
+        except OSError:
+            return False
     try:
         (Path(base) / FINISH_CMD).unlink(missing_ok=True)
     except OSError:
@@ -145,7 +162,7 @@ class Updater(QThread):
             if not 0 < new.size <= MAX_ZIP:
                 raise UpdateError(tr("下載的檔案內容不對"))
             if home(self.base).exists() and not clean(self.base):
-                raise UpdateError(tr("上次更新的暫存檔還被佔用，重開電腦再試"))
+                raise UpdateError(tr("上次更新的暫存檔還被佔用，把 AI 程式完全關掉再試"))
             home(self.base).mkdir()
             if shutil.disk_usage(self.base).free < new.size * 9:       # 壓縮檔加上解開的兩份
                 raise UpdateError(tr("磁碟空間不夠，要先空出 {n} MB", n=round(new.size * 9 / 1e6)))
@@ -375,7 +392,7 @@ def unfinished(base: Path, args: list[str]) -> bool:
 
 def clean_up(base: Path) -> None:
     """更新完一陣子之後清掉暫存檔。還沒做完的不能清。"""
-    if home(base).exists() and not (Path(base) / FINISH_CMD).exists():
+    if leftovers(base) and not (Path(base) / FINISH_CMD).exists():
         clean(base)
 
 

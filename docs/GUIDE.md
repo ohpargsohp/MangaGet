@@ -400,6 +400,7 @@ The same details go to `mangaget.log`, along with requests that were turned away
 
 - **Windows won't let you open it**: See [When Windows Blocks MangaGet](#when-windows-blocks-mangaget).
 - **The AI can't find MangaGet**: Check that the switch at the top of the **AI** page is on, then quit the AI app completely and open it again.
+- **Whether to reopen your AI app after updating MangaGet**: MangaGet tells you when the update is done. Your AI app keeps working either way, but it may not see new features until you reopen it. If you updated from v68 or earlier, reopen it once.
 - **It stopped working after you moved the MangaGet folder**: On the **AI** page, click **Use this one** next to that app. If you used **Copy instructions**, copy and paste them again.
 - **The AI says it's waiting for you**: Open MangaGet, or look for the window in it. If another window is open there, close it first.
 - **Its settings couldn't be changed**: The file has an unusual format, so MangaGet left it alone. Click **Copy settings** and paste them yourself.

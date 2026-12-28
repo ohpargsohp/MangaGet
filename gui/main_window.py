@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from core import chapter_store, net, updater
+from core.ai_tools import NOW
 from core.chapter_store import safe_name
 from core.download_manager import TaskState
 from core.i18n import LANGUAGES, language, tr
@@ -315,8 +316,12 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
             self._log(tr("更新沒有完成：{reason}", reason=why))
             self.toast.say("更新沒有成功，已經換回 v{n}。{reason}", n=VERSION, reason=why)
         elif updated:
-            self.toast.say("已經更新到 v{n}", n=VERSION)
-        if updater.home(self.base_dir).exists():
+            self.toast.say("已經更新到 v{n}" if not self._ai_on() else "已經更新到 v{n}，AI 程式不用重開" if self._settings.get("ai_face") == NOW
+                           else "已經更新到 v{n}。AI 的功能有變，請把接上的 AI 程式完全關掉再打開", n=VERSION)
+        if self._settings.get("ai_face") != NOW:            # 下次更新時比得出來，AI 看到的有沒有變
+            self._settings["ai_face"] = NOW
+            self._save_settings()
+        if updater.leftovers(self.base_dir):
             QTimer.singleShot(12000, lambda: updater.clean_up(self.base_dir))
         self._carry_on()
         self._ai_ask_outside()

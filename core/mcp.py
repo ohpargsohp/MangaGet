@@ -15,6 +15,9 @@ MCP 有新舊兩種開場，都要會：
 這個檔案只用 Python 內建的東西，也不載入 Qt，才會一叫就醒。
 用得到的一開始就全部載入（ctypes、encodings.idna 平常是用到才載入）：AI 連著的時候可能會一鍵更新，
 檔案換掉以後才去讀，就讀不到了。
+
+更新之後，這一份還是舊的，直到 AI 程式重開。所以它只傳話（v69 起）：工具清單跟主程式拿，回答也由主程式縮短；
+發現主程式更新過，就換上新的清單，通知 AI 程式再拿一次（tools/list_changed；2026-07-28 的要先 subscriptions/listen）。
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ from pathlib import Path
 
 from . import VERSION
 from .ai_fit import fit
-from .ai_tools import INSTRUCTIONS, NAMES, TOOLS
+from .ai_tools import INSTRUCTIONS, NAMES, NOW, TOOLS, face
 from .spawn import spawn
 
 OLD = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
@@ -123,9 +126,19 @@ class Window:
             raise Refused(SILENT)
         return got
 
+    def tools(self) -> list[dict] | None:
+        """正在跑的那一個有哪些工具。沒在跑、或是 v68 以前的，回 None；不會為了這個把它叫起來。"""
+        try:
+            got = (self._post({"tool": "", "tools": True}, 3) or {}).get("tools")
+        except Refused:
+            return None
+        good = isinstance(got, list) and got and all(isinstance(t, dict) and isinstance(t.get("name"), str) and isinstance(t.get("inputSchema"), dict)
+                                                     for t in got)
+        return got if good else None
+
     def tell(self, key: str, answer: str, name: str, args: dict, who: str, rid=None) -> dict:
         """使用者在 AI 程式裡回答了。"""
-        got = self._post({"tool": name, "args": args, "who": who, "key": key, "answer": answer, "ref": self._ref(rid)}, ANSWER_WAIT)
+        got = self._post({"tool": name, "args": args, "who": who, "key": key, "answer": answer, "ref": self._ref(rid), **self.about}, ANSWER_WAIT)
         if got is None:
             raise Refused("MangaGet was closed before the user answered, so nothing was done.")
         return got
@@ -199,6 +212,9 @@ class Server:
         self._asking: dict[str, list] = {}          # 送去問使用者、還沒回來的：編號 → [有答案了, 答案]
         self._count = itertools.count(1)
         self._busy: set[tuple] = set()              # 還沒回答的請求編號
+        self.tools, self._names = TOOLS, NAMES      # 現在有哪些工具
+        self._face, self._now = NOW, NOW            # AI 程式手上的是哪一種、主程式現在是哪一種（見 ai_tools.face）
+        self._listening: dict[tuple, bool] = {}     # 2026-07-28 的：一直開著的請求 → 要不要聽「工具變了」
 
     def _send(self, message: dict) -> None:
         raw = json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False).encode("utf-8") + b"\n"
@@ -223,8 +239,12 @@ class Server:
             else:
                 self._fail(m.get("id") if isinstance(m, dict) else None, BAD_REQUEST, "Invalid request")
             return None
-        if "id" not in m:
-            return None                     # 只是通知（initialized、cancelled…），不用回
+        if "id" not in m:                   # 只是通知（initialized、cancelled…），不用回
+            stop = (m.get("params") if isinstance(m.get("params"), dict) else {}).get("requestId")
+            if m["method"] == "notifications/cancelled" and isinstance(stop, (str, int)) and (type(stop), stop) in self._listening:
+                del self._listening[type(stop), stop]
+                self._busy.discard((type(stop), stop))
+            return None
         rid, method = m["id"], m["method"]
         if not isinstance(rid, (str, int)) or isinstance(rid, bool):        # 規格不准空的；沒有編號，之後也查不到是哪一次
             return self._fail(None, BAD_REQUEST, "id must be a string or an integer")
@@ -255,14 +275,23 @@ class Server:
             self.can_ask = _can_ask(params.get("capabilities"))
             asked = params.get("protocolVersion")
             self.spec = asked if asked in OLD else OLD[-1]
-            reply({"protocolVersion": self.spec, "capabilities": {"tools": {}},
+            reply({"protocolVersion": self.spec, "capabilities": {"tools": {"listChanged": True}},
                    "serverInfo": {"name": "MangaGet", "version": str(VERSION)}, "instructions": INSTRUCTIONS})
         elif method == "server/discover":
-            reply({"supportedVersions": list(NEW), "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS}, keep=True)
+            reply({"supportedVersions": list(NEW), "capabilities": {"tools": {"listChanged": True}}, "instructions": INSTRUCTIONS}, keep=True)
         elif method == "ping":
             reply({})
         elif method == "tools/list":
-            reply({"tools": TOOLS}, keep=True)
+            self._renew()
+            self._face = face(self.tools)
+            reply({"tools": self.tools}, keep=True)
+        elif method == "subscriptions/listen" and new:
+            wants = params.get("notifications") if isinstance(params.get("notifications"), dict) else {}
+            on = wants.get("toolsListChanged") is True
+            self._busy.add(busy)                    # 這個請求一直開著，到對方取消為止
+            self._listening[busy] = on
+            self._send({"method": "notifications/subscriptions/acknowledged", "params": {
+                "_meta": {META + "subscriptionId": rid}, "notifications": {"toolsListChanged": True} if on else {}}})
         elif method == "tools/call":
             args = {} if params.get("arguments") is None else params["arguments"]       # [] 和 "" 不是沒給，是給錯
             if not isinstance(args, dict):
@@ -275,7 +304,7 @@ class Server:
                 more = {"chat": _can_ask(meta.get(META + "clientCapabilities")), "new": True, "back": back}
             else:
                 more = {"chat": self.can_ask, "new": False, "back": None}
-            self.window.about = {"app": self.app, "spec": version or self.spec}
+            self.window.about = {"app": self.app, "spec": version or self.spec, "face": self._face}
             self._busy.add(busy)
 
             def answer(result: dict) -> None:
@@ -291,9 +320,32 @@ class Server:
     def too_long(self) -> None:
         self._fail(None, BAD_REQUEST, f"Request too large. One message can be {LINE >> 10} KB at most")
 
+    def _renew(self) -> bool:
+        """跟主程式拿現在的工具清單。拿不到就繼續用手上的，回 False。"""
+        if got := self.window.tools():
+            self.tools, self._names = got, frozenset(t["name"] for t in got)
+        return bool(got)
+
+    def _changed(self, now) -> None:
+        """回答裡說主程式更新過了：換上新的清單，通知 AI 程式。它不理的話，舊的工具照樣能用。"""
+        if not isinstance(now, str) or now == self._now:
+            return
+        before = self.tools
+        if not self._renew():
+            return                                  # 下一次回答再試
+        self._now = now
+        if self.tools == before:
+            return
+        if self.spec:                               # 先 initialize 的那一種
+            self._send({"method": "notifications/tools/list_changed"})
+        for (_kind, rid), on in list(self._listening.items()):
+            if on:
+                self._send({"method": "notifications/tools/list_changed", "params": {"_meta": {META + "subscriptionId": rid}}})
+
     def _call(self, name, args: dict, reply, rid, chat: bool, new: bool, back: tuple | None) -> None:
+        got: dict = {}
         try:
-            if name not in NAMES:
+            if name not in self._names:
                 raise Refused(f"Unknown tool: {name}")
             if back:
                 got = self.window.tell(back[0], "" if back[1] is None else _meant(back[1]), name, args, self.who, rid)
@@ -304,7 +356,8 @@ class Server:
                     return reply({"resultType": "input_required", "requestState": ask["key"], "inputRequests": {
                         QUESTION: {"method": "elicitation/create", "params": {"mode": "form", **ask["params"]}}}})
                 got = self._ask_here(ask, name, args, rid) or got
-            text, bad = json.dumps(fit(name, args, got.get("result")), ensure_ascii=False), False
+            result = got.get("result")
+            text, bad = json.dumps(result if got.get("fit") is True else fit(name, args, result), ensure_ascii=False), False
             if "error" in got:
                 text, bad = str(got["error"]), True
         except Refused as exc:
@@ -312,6 +365,7 @@ class Server:
         except Exception as exc:  # noqa: BLE001  不管出什麼事都要回答，不然 AI 會一直等
             text, bad = f"MangaGet could not do this ({type(exc).__name__}).", True
         reply({"content": [{"type": "text", "text": text}], "isError": bad})
+        quiet(lambda: self._changed(got.get("now")))
 
     def _ask_here(self, ask: dict, name: str, args: dict, call) -> dict | None:
         """舊的規格：直接送問題過去。太久沒回先回 None，答案晚點來也算數（MangaGet 那邊會自己改跳視窗）。"""

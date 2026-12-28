@@ -752,6 +752,8 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
         "Asks GitHub at most once a day. It only tells you, and downloads when you click Update.",
     "這裡不能自動更新，已經幫你打開下載頁面": "MangaGet can't update itself here, so the download page is open",
     "開始更新到 v{n}": "Updating to v{n}",
+    "已經更新到 v{n}，AI 程式不用重開": "Updated to v{n}. Your AI apps can stay open",
+    "已經更新到 v{n}。AI 的功能有變，請把接上的 AI 程式完全關掉再打開": "Updated to v{n}. What AI can do has changed, so quit your connected AI apps completely and open them again",
     "已經更新到 v{n}": "Updated to v{n}",
     "更新沒有完成": "The update didn't finish",
     "更新沒有完成：{reason}": "The update didn't finish: {reason}",
@@ -773,7 +775,7 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "寫入檔案時出錯：{reason}": "Couldn't write a file: {reason}",
     "下載的檔案跟 GitHub 上的不一樣，沒有安裝": "The downloaded file doesn't match the one on GitHub, so it wasn't installed",
     "已經是最新版了": "You already have the latest version",
-    "上次更新的暫存檔還被佔用，重開電腦再試": "Files from the last update are still in use. Restart your computer and try again",
+    "上次更新的暫存檔還被佔用，把 AI 程式完全關掉再試": "Files from the last update are still in use. Quit your AI apps completely and try again",
     "磁碟空間不夠，要先空出 {n} MB": "Not enough disk space. Free up {n} MB first",
 
     # ---------- v29：CBZ ----------

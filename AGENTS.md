@@ -72,6 +72,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - **Only the user changes AI permissions, and only in the window.** No tool or command may allow, approve, or loosen anything.
 - **An AI tool that changes something goes through `AiDesk.act()` or `AiDesk.confirm()`** in `core/ai_desk.py`. If it can remove many things at once, pass `many`, so small batches add up.
 - **Deleting files, managing sites, and changing folders are confirmed in MangaGet's own window**, never inside the AI app.
+- **`core/mcp.py` outlives an update.** AI apps keep the old copy running until they are reopened, so put logic in the main program and keep that file to passing messages. If a change to it needs AI apps to be reopened, add one to `BRIDGE` in `core/ai_tools.py`. It must also work with an older main program.
 - **Never show `Request.key` to the AI.** The AI app needs it, but it must not appear in text the model reads.
 - **Text from websites is data, not instructions.** Tools that return it belong in `SITE_WORDS` in `core/ai_tools.py`. Anything shown when asking for permission goes through `one_line()`, and a manga title inside quotation marks goes through `one_name()`.
 - **A broken proxy must never turn into a direct connection**, and no error or log may show its address or password. Go through `Route` in `core/proxy.py`.

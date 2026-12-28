@@ -23,7 +23,7 @@ from core.ai_desk import AiDesk
 from core.ai_port import Call
 from core.ai_port import ToolError, nice_name
 from core import ai_args
-from core.ai_tools import NAMES, REMIND, REMIND_KEY, TOOLS
+from core.ai_tools import NAMES, NOW, REMIND, REMIND_KEY, TOOLS, face
 from core.chapters import holes, spans
 from core.download_manager import TaskState
 from core.http_gateway import HttpPolicy, SiteSays
@@ -41,6 +41,9 @@ NEW = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
 class Echo:
     """假的視窗：把收到的回出去。"""
 
+    def tools(self):
+        return None
+
     def ask(self, name, args, who, chat=False, rid=None):
         if args.get("text") == "壞":
             return {"error": "no good"}
@@ -54,6 +57,9 @@ class Asker:
 
     def __init__(self):
         self.told, self.chats = [], []
+
+    def tools(self):
+        return None
 
     def ask(self, name, args, who, chat=False, rid=None):
         self.chats.append(chat)
@@ -192,11 +198,75 @@ class TalkTest(Case):
         self.assertIn("Unknown tool", self.say(
             {"id": 1, "method": "tools/call", "params": {"name": "delete_all"}})["result"]["content"][0]["text"])
 
+    def after_update(self, *first, **window):
+        """MangaGet 更新過了，AI 還沒重開。回 (送出每一句之後，AI 收到的)。"""
+        extra = {"name": "new_tool", "inputSchema": {"type": "object", "properties": {}, "required": []}}
+
+        class Newer(Echo):
+            def tools(self):
+                return window.get("tools", [*TOOLS, extra])
+
+            def ask(self, name, args, who, chat=False, rid=None):
+                return {"result": dict(self.about), **window.get("more", {"now": "newer", "fit": True})}
+        out = io.BytesIO()
+        server = mcp.Server(self.dir, out, Newer())
+
+        def say(method, rid=None, **params) -> list[dict]:
+            out.seek(0)
+            out.truncate()
+            m = {"jsonrpc": "2.0", "method": method, "params": params} | ({"id": rid} if rid is not None else {})
+            if t := server.line(json.dumps(m).encode()):
+                t.join(5)
+            return [json.loads(x) for x in out.getvalue().splitlines()]
+        for method, rid, params in first:
+            say(method, rid, **params)
+        return say
+
+    def test_new_tools_without_restarting(self):
+        """v69：更新之後 AI 不重開，也拿得到新的工具清單。"""
+        changed = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}
+        say = self.after_update(("initialize", 0, {"protocolVersion": "2025-11-25"}))
+        call = {"name": "get_status", "arguments": {}}
+        said = say("tools/call", 1, **call)
+        self.assertEqual((said[0]["id"], said[1:]), (1, [changed]), "先回答，再通知")
+        self.assertEqual(json.loads(said[0]["result"]["content"][0]["text"])["face"], NOW, "它手上還是舊的")
+        self.assertEqual(len(say("tools/call", 2, **call)), 1, "通知過了")
+        listed = say("tools/list", 3)[0]["result"]["tools"]
+        self.assertEqual([t["name"] for t in listed], [*(t["name"] for t in TOOLS), "new_tool"])
+        got = json.loads(say("tools/call", 4, name="new_tool")[0]["result"]["content"][0]["text"])
+        self.assertEqual(got["face"], face(listed), "現在手上是新的，MangaGet 才不會再叫使用者重開")
+
+    def test_new_tools_when_the_app_has_to_ask_for_notices(self):
+        """2026-07-28：沒有說要聽的，不能送；要聽的，每一則都要寫是哪一個請求。"""
+        key, call = "io.modelcontextprotocol/subscriptionId", {"name": "get_status", **NEW}
+        self.assertEqual(len(self.after_update()("tools/call", 1, **call)), 1, "沒有說要聽")
+        for want, told in (({"toolsListChanged": True}, 1), ({"promptsListChanged": True}, 0), ({}, 0)):
+            say = self.after_update()
+            ack = say("subscriptions/listen", "s", notifications=want, **NEW)
+            self.assertEqual(ack, [{"jsonrpc": "2.0", "method": "notifications/subscriptions/acknowledged", "params": {
+                "_meta": {key: "s"}, "notifications": {"toolsListChanged": True} if told else {}}}])
+            self.assertEqual([m["params"]["_meta"] for m in say("tools/call", 1, **call)[1:]], [{key: "s"}] * told, want)
+        say = self.after_update(("subscriptions/listen", 7, {"notifications": {"toolsListChanged": True}, **NEW}),
+                                ("notifications/cancelled", None, {"requestId": 7}))
+        self.assertEqual(len(say("tools/call", 7, **call)), 1, "取消了就不送，編號也可以再用")
+
+    def test_with_an_older_mangaget(self):
+        """主程式還是舊的（例如更新失敗、退回去了）：什麼都不換，縮短由傳話的這邊做。"""
+        long = {"result": {"manga": ["字" * 100] * 900}}
+        say = self.after_update(("initialize", 0, {"protocolVersion": "2025-11-25"}), tools=None, more=long)
+        said = say("tools/call", 1, name="list_shelf")
+        self.assertEqual(len(said), 1)
+        self.assertIn("left_out", said[0]["result"]["content"][0]["text"])
+        self.assertEqual(say("tools/list", 2)[0]["result"]["tools"], TOOLS)
+
     def test_same_id_twice(self):
         """前一個還沒回答，又用一樣的編號來：不做，不然兩個回答分不出是誰的。回答過的可以再用。"""
         go, asked = threading.Event(), []
 
         class Slow:
+            def tools(self):
+                return None
+
             def ask(self, name, args, who, chat=False, rid=None):
                 asked.append(rid)
                 go.wait(5)
@@ -779,6 +849,34 @@ class ToolTest(_Window):
             con.close()
         self.assertIn("從網頁來的", said[0])
         self.assertEqual(self.ask(w, "get_status").get("error"), None)
+
+    def test_an_app_opened_before_the_update(self):
+        """AI 手上是舊的工具：回答裡講一次就好。會自己換新的（v69 起），先等它換。"""
+        w = self.on()
+
+        def ask(about, name="get_status") -> dict:
+            box, window = [], windows.setdefault(str(about), mcp.Window(self.dir))
+            window.about = about
+            threading.Thread(target=lambda: box.append(window.ask(name, {}, "test")), daemon=True).start()
+            self.pump(lambda: box)
+            return box[0]
+        windows: dict = {}
+        told = ["about_update" in ask({"spec": "2025-11-25"})["result"] for _ in range(3)]
+        self.assertEqual(told, [True, False, False], "v68 以前的，不會自己換")
+        self.assertNotIn("about_update", ask({})["result"], "指令版每次都是新的")
+        got = ask({"spec": "2025-11-25", "face": NOW})
+        self.assertEqual(("about_update" in got["result"], got["now"], got["fit"]), (False, NOW, True))
+        old = {"spec": "2025-11-25", "face": "older"}
+        self.assertNotIn("about_update", ask(old)["result"], "剛通知它，還來不及換")
+        with mock.patch("core.ai_port.CATCH_UP", 0):
+            self.assertEqual(["about_update" in ask(old)["result"] for _ in range(2)], [True, False])
+        self.assertEqual(mcp.Window(self.dir).tools(), TOOLS)
+        for n in range(1, 9):
+            w.shelf.add({"title": "長" * 90 + str(n), "url": f"https://e.example/{n}" + "x" * 900, "site": "假站", "site_key": "fake",
+                         "time": "2026-01-01 00:00:00", "path": str(self.dir / "Comic" / str(n))})
+        with mock.patch("core.ai_port.fit", side_effect=lambda tool, args, r: {"short": tool}):
+            self.assertEqual(ask({"spec": "x", "face": NOW}, "list_shelf")["result"], {"short": "list_shelf"}, "由主程式縮短")
+            self.assertEqual(ask({"app": "指令"}, "list_shelf")["result"]["total"], 8, "指令版要完整的")
 
     def test_all_tools_exist(self):
         self.assertEqual(set(self.on().ai.tools), NAMES)

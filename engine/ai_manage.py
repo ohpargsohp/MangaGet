@@ -534,7 +534,7 @@ class AiManage:
         """系統的資料夾，和 MangaGet 自己的程式，不能拿來放漫畫。只看字面，不碰硬碟。"""
         def parts(p) -> tuple:
             return Path(os.path.normcase(str(p))).parts
-        own = [self.base_dir / n for n in _OWN]
+        own = [self.base_dir / n for n in _OWN] + list(self.base_dir.glob("_update-*"))
         system = [v for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData") if (v := os.environ.get(k))] \
             if sys.platform == "win32" else _SYSTEM
         here = parts(path)

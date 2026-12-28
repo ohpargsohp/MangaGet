@@ -26,7 +26,8 @@ import requests
 from PySide6.QtCore import QObject, Qt, Signal
 
 from .ai_args import given, plain, wrong
-from .ai_tools import REMIND, REMIND_KEY, SITE_WORDS
+from .ai_fit import fit
+from .ai_tools import NOW, REMIND, REMIND_KEY, SITE_WORDS, TOOLS
 from .http_gateway import SiteBusy, SiteSays
 from .i18n import tr
 from .mcp import BIGGEST, PORT_FILE
@@ -34,6 +35,9 @@ from .proxy import ProxyTrouble
 
 UI_WAIT = 20.0              # 等主執行緒最多幾秒
 FOR_AI = (requests.RequestException, ProxyTrouble, SiteBusy, SiteSays, re.error)       # 原文可以告訴 AI 的，見 for_ai
+CATCH_UP = 5.0              # 通知 AI 程式工具變了之後，給它幾秒重新拿清單
+UPDATED = ("MangaGet was updated while this app was open. Everything still works, but this app may still have the older tools and advice. "
+           "To get the new ones, the user has to quit this app completely and open it again. Tell them once.")
 KNOCK = 600.0               # 通關碼不對的，幾秒內合成一筆，不然一直敲會洗掉日誌
 
 
@@ -108,6 +112,7 @@ class AiPort(QObject):
         self._local = threading.local()                     # 這條執行緒在做哪一件（Call）
         self.current: Call | None = None                   # ui() 裡正在做的那一件，見 AiDesk.context
         self._known: set[tuple] = set()                     # 記過「接上了」的：哪次連線、哪個程式、哪一版 MCP
+        self._behind: dict[str, float | None] = {}          # 手上工具還是舊的那幾條連線：什麼時候發現的；講過了是 None
         self._knocks, self._knocked = 0, -KNOCK             # 還沒寫進日誌的有幾次、上次寫是什麼時候
         self._asked.connect(lambda job: job(), Qt.QueuedConnection)
 
@@ -173,7 +178,7 @@ class AiPort(QObject):
             if ask.get("leave") and self.headless:
                 self.leave.emit()
                 return {"result": "leaving"}
-            return {"result": "headless" if self.headless else "here"}
+            return {"result": "headless" if self.headless else "here", **({"tools": TOOLS} if ask.get("tools") is True else {})}
         tool = self.tools.get(name) if isinstance(name, str) else None
         if tool is None:
             self.log(tr("AI（{who}）：沒有「{what}」這個工具，沒做", who=nice_name(ask.get("who")), what=" ".join(str(name).split())[:60]) + tag(ref))
@@ -189,7 +194,26 @@ class AiPort(QObject):
             got = self._run(call, lambda: self._use(name, args, who))
         if name in SITE_WORDS and isinstance(result := got.get("result"), dict) and result.get("status") != "waiting_for_user":
             got["result"] = {REMIND_KEY: REMIND, **result}          # 放最前面，後面被截掉也看得到
+        if ask.get("spec") and isinstance(got.get("result"), dict) and self._is_behind(ref.partition("-")[0], ask.get("face")):
+            got["result"] = {**got["result"], "about_update": UPDATED}
+        if isinstance(ask.get("face"), str):                        # v69 起的傳話程式：縮短由這裡做，並告訴它現在是哪一版的樣子
+            if "result" in got:
+                got["result"] = fit(name, args, got["result"])
+            got |= {"fit": True, "now": NOW}
         return got
+
+    def _is_behind(self, mark: str, has) -> bool:
+        """這條連線的 AI 手上是舊的工具，而且該講了：一條連線只講一次。v69 起會自己換新，先給它一點時間。"""
+        if has == NOW:
+            self._behind.pop(mark, None)
+            return False
+        if len(self._behind) > 500:
+            self._behind.clear()
+        found = self._behind.setdefault(mark, time.monotonic() - (0 if isinstance(has, str) else CATCH_UP))
+        if found is None or time.monotonic() - found < CATCH_UP:
+            return False
+        self._behind[mark] = None
+        return True
 
     def _hello(self, mark: str, app: str, spec: str) -> None:
         """每次連線記一行：哪個 AI 程式、哪一版、講哪一版 MCP。後面的請求用編號的前四個字對得回來。"""

@@ -134,6 +134,26 @@ class FakeApp:
         return self.code
 
 
+    def test_next_update_works_while_ai_apps_stay_open(self):
+        """更新時 AI 接著：舊檔案還在用、刪不掉。v68 以前，下一次更新會一直失敗。"""
+        busy, real = self.dir / "_update" / "old" / "MangaGet.exe", updater.shutil.rmtree
+        busy.parent.mkdir(parents=True)
+        busy.write_text("in use")
+        with mock.patch("core.updater.shutil.rmtree"):              # 一樣都刪不掉
+            FakeGitHub(self, package())
+            self.assertEqual(self.run_it(), {"ready": True})
+        aside = [p for p in self.dir.glob("_update-*") if (p / "old" / "MangaGet.exe").exists()]
+        self.assertEqual(len(aside), 1, "搬到旁邊，還在用的那一份不能不見")
+        self.assertTrue((self.dir / "_update" / "new" / "MangaGet" / "MangaGet.exe").is_file())
+        real(self.dir / "_update")
+        self.assertTrue(updater.leftovers(self.dir), "AI 關掉之後，下次打開要清掉")
+        updater.clean_up(self.dir)
+        self.assertEqual((updater.leftovers(self.dir), (self.dir / "shelf.json").read_text()), (False, "mine"))
+        (self.dir / "_update").mkdir()
+        with mock.patch("core.updater.shutil.rmtree"), mock.patch("core.updater.os.rename", side_effect=PermissionError):
+            self.assertIn("AI 程式完全關掉", self.run_it()["failed"], "連搬都搬不動，才請使用者處理")
+
+
 class SwapTest(Case):
     def setUp(self):
         super().setUp()
@@ -291,6 +311,20 @@ class WindowTest(ManageCase):
         self.finish()
         self.assertTrue((self.comic / "第1話" / ".done").exists(), "更新前正在抓的要接著抓")
         self.assertNotIn("resume", w._settings)
+
+    def test_says_whether_ai_apps_have_to_be_reopened(self):
+        w = self.w
+
+        def after(**settings) -> str:
+            w._settings.update(settings)
+            w.after_start(True)
+            return w.toast.words.text()
+        self.assertEqual(after(), f"已經更新到 v{VERSION}", "沒有在用 AI 的，不用講")
+        self.assertIn("不用重開", after(ai={"on": True}))
+        self.assertIn("完全關掉再打開", after(ai_face="older"))
+        self.assertIn("不用重開", after(), "記住這一版的樣子了")
+        del w._settings["ai_face"]
+        self.assertIn("完全關掉再打開", after(), "從 v68 以前更新上來")
 
     def test_failure_keeps_everything_open(self):
         with mock.patch("gui.main_window.QMessageBox.exec") as box, \

@@ -74,9 +74,19 @@ def tools(source: str) -> dict[str, dict]:
     return {t["name"]: t["inputSchema"] for t in space["TOOLS"]}
 
 
-def commands(source: str) -> dict[str, str]:
+def table(source: str, name: str) -> dict:
     return next(ast.literal_eval(n.value) for n in ast.parse(source).body
-                if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SHORT")
+                if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == name)
+
+
+def typed(schemas: dict[str, dict], short: dict, first: dict) -> dict[str, list[str]]:
+    """{工具: 使用者怎麼打}：指令，後面照順序直接打的參數。跟 core/cli.py 的 parser() 一樣。"""
+    return {k: [short.get(k, k.replace("_", "-")), *s["required"], *first.get(k, ())] for k, s in schemas.items()}
+
+
+def retyped(old: dict[str, list[str]], new: dict[str, list[str]]) -> dict[str, str]:
+    """照舊的打法，還會不會是同一個意思。後面多一個沒關係；順序對調最糟：不會報錯，但會做錯。"""
+    return {k: f"以前打 {' '.join(v)}，現在是 {' '.join(new[k])}" for k, v in old.items() if k in new and new[k][:len(v)] != v}
 
 
 def git(*args: str) -> str:
@@ -98,12 +108,29 @@ class KeptTest(unittest.TestCase):
         bad = {k: "不見了" for k in old if k not in now}
         for k in old.keys() & now.keys():
             bad |= broken(old[k], now[k], k)
-        for k, word in commands(git("show", f"{tag}:core/cli.py")).items():
-            if cli.SHORT.get(k) != word:
-                bad[k] = f"指令 {word} 改名了"
+        source = git("show", f"{tag}:core/cli.py")
+        bad |= retyped(typed(old, table(source, "SHORT"), table(source, "FIRST")), typed(now, cli.SHORT, cli.FIRST))
         why = reasons(WHY.read_text(encoding="utf-8"))
         self.assertEqual([f"{k}：{what}" for k, what in sorted(bad.items()) if len(why.get(k, "")) < 8], [],
                          f"跟 {tag} 比，以前的用法會壞掉。改回來，或在 tests/REMOVED.md 寫原因")
+
+    def test_it_notices_what_people_type(self):
+        s = {"download": {"required": ["id", "chapters"]}, "list_shelf": {"required": []}}
+        old = typed(s, {"list_shelf": "shelf"}, {"list_shelf": ("text",)})
+        self.assertEqual(old, {"download": ["download", "id", "chapters"], "list_shelf": ["shelf", "text"]})
+
+        def new(short=None, first=None, **need) -> set:
+            return set(retyped(old, typed(s | {k: {"required": v} for k, v in need.items()}, {"list_shelf": "shelf"} | (short or {}),
+                                          {"list_shelf": ("text",)} if first is None else first)))
+        self.assertEqual(new(first={"list_shelf": ("text", "show")}), set(), "後面多一個沒關係")
+        self.assertEqual(new({"download": "dl"}), {"download"}, "本來沒有短名字的，也算改名")
+        self.assertEqual(new(download=["chapters", "id"]), {"download"}, "對調")
+        self.assertEqual(new(download=["id"]), {"download"}, "變成要用 -- 打")
+        self.assertEqual(new(first={}), {"list_shelf"}, "可以不填、但能直接打的")
+        for t in ai_tools.TOOLS:                            # typed() 跟真的 parser 要一致
+            word, *names = typed({t["name"]: t["inputSchema"]}, cli.SHORT, cli.FIRST)[t["name"]]
+            sub = next(a for a in cli.parser()._actions if a.dest == "tool").choices[word]
+            self.assertEqual([a.dest for a in sub._actions if not a.option_strings], names)
 
     def test_it_notices_broken_calls(self):
         text, some = {"type": "string"}, {"type": "array", "items": {"type": "string", "enum": ["a", "b"]}, "maxItems": 9}

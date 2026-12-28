@@ -6,6 +6,9 @@ ai_tools.py — 給 AI 用的工具清單：叫什麼、做什麼、要給什麼
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 SHELF_MAX = 200         # 一次最多回幾部，太長 AI 會記不住前面的
 ASK_WAIT = 45           # check_request 最多幫忙等幾秒；很多 AI 程式一分鐘沒回答就放棄
 
@@ -212,6 +215,15 @@ TOOLS = [
           wait={"type": "integer", "minimum": 0, "maximum": ASK_WAIT, "default": 20, "description": "Seconds to wait for an answer."}),
 ]
 NAMES = frozenset(t["name"] for t in TOOLS)
+BRIDGE = 1              # 改了 core/mcp.py（AI 程式叫起來、更新後還活著的那一份），而且要重開 AI 才有用的話，加一
+
+
+def face(tools: list[dict] = TOOLS) -> str:
+    """AI 看到的樣子。跟上次不一樣，才要請使用者重開 AI 程式。"""
+    return hashlib.sha256(json.dumps([tools, INSTRUCTIONS, BRIDGE], sort_keys=True).encode()).hexdigest()[:12]
+
+
+NOW = face()
 # 回答裡會有漫畫名、話名、簡介這些網站寫的字的工具。每次都附一句提醒：INSTRUCTIONS 只在接上時講一次，指令版更是看不到
 SITE_WORDS = frozenset({"list_shelf", "get_manga", "search_manga", "get_status", "find_other_sites", "rescan_sources", "review_new",
                         "verify_chapters", "check_health", "download", "download_new", "use_other_site", "edit_shelf", "manage_downloads",

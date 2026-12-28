@@ -6,7 +6,7 @@ AI 程式收到太長的回答會自己切掉後面，AI 不知道少了什麼�
 任務（tasks）最多只縮成編號，不會不見：下載已經開始了，沒有編號就再也問不到進度。
 失敗的（FAILED）最後才拿：AI 要告訴使用者的就是這些。
 已經做了的事，不能說「少問一點」：AI 會以為沒做成，再送一次。
-只有 MCP 用（core/mcp.py）。指令版 mangaget-cli 是給人和程式讀的，要完整的。
+只有 MCP 用，由主程式做（core/ai_port.py）：更新之後，還沒重開的 AI 也用得到新的。主程式比較舊時，才由 core/mcp.py 做。指令版 mangaget-cli 是給人和程式讀的，要完整的。
 """
 
 from __future__ import annotations
