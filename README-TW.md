@@ -306,6 +306,14 @@ MangaGet 完全免費。AI 程式的費用與用量依各家規定。
 
 ---
 
+## 回報與參與
+
+發現問題或有建議，請到 [Issues](https://github.com/ohpargsohp/MangaGet/issues) 告訴我們，也歡迎送 Pull Request。[參與方式](CONTRIBUTING.md)（英文）
+
+資安問題請私下回報。[回報方式](SECURITY.md)
+
+---
+
 ## 使用須知
 
 下載內容僅供個人閱讀，請勿散布，並遵守各網站的規定。若有正版，請支持正版。MangaGet 為個人獨立專案，與上述網站無關。

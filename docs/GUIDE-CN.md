@@ -478,7 +478,7 @@ gh attestation verify MangaGet-v1.1.1-windows-x64.zip -R ohpargsohp/MangaGet
 
 **1. 先准备**
 
-需要 Python 3.10 以上和 Git 2.29 以上。Ubuntu、Debian 再装这几样：
+需要 Python 3.10 以上和 Git 2.30 以上。Ubuntu、Debian 再装这几样：
 
 ```
 sudo apt install git python3-venv libxcb-cursor0 fonts-noto-cjk

@@ -308,6 +308,14 @@ Yes, renamed in v25. Copy the new version over the old folder. If you use a new 
 
 ---
 
+## Feedback and Contributing
+
+Found a bug or have an idea? Open an [issue](https://github.com/ohpargsohp/MangaGet/issues). Pull requests are welcome too. [How to contribute](CONTRIBUTING.md)
+
+Report security problems privately. [How to report](SECURITY.md)
+
+---
+
 ## Terms of Use
 
 Downloads are for personal reading only. Please don't redistribute them, follow each site's rules, and support official releases where they exist. MangaGet is an independent personal project with no connection to these sites.

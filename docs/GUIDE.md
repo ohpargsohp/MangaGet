@@ -478,7 +478,7 @@ There is no ready-made download, so you run it from the source code. Linux was t
 
 **1. Get ready**
 
-You need Python 3.10 or later and Git 2.29 or later. On Ubuntu and Debian, install these too:
+You need Python 3.10 or later and Git 2.30 or later. On Ubuntu and Debian, install these too:
 
 ```
 sudo apt install git python3-venv libxcb-cursor0 fonts-noto-cjk

@@ -24,7 +24,7 @@ Needs 64-bit Windows 10 or later. If the user already has MangaGet, do not insta
 
 ## Install on Linux
 
-Tested on Ubuntu 24.04. Needs Python 3.10 or later and Git 2.29 or later. The same steps should work on macOS without the first line, but nobody has tried.
+Tested on Ubuntu 24.04. Needs Python 3.10 or later and Git 2.30 or later. The same steps should work on macOS without the first line, but nobody has tried.
 
 ```
 sudo apt install git python3-venv libxcb-cursor0 fonts-noto-cjk

@@ -20,7 +20,7 @@ from tests.test_i18n import TAIWAN
 from tools import diagram, guard_check
 
 REPO = "https://github.com/ohpargsohp/MangaGet"
-DOCS = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("AGENTS.md", "llms.txt", "SECURITY.md")}
+DOCS = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("AGENTS.md", "llms.txt", "SECURITY.md", "CONTRIBUTING.md")}
 RAW = "https://raw.githubusercontent.com/ohpargsohp/MangaGet/main/llms.txt"
 
 
