@@ -159,9 +159,11 @@ def _network(f: Facts) -> list[Finding]:
         out.append(Finding("proxy", *{
             "ok": ("ok", "代理「{name}」有反應"),
             "auth": ("bad", "代理「{name}」說帳號或密碼不對"),
+            "long": ("bad", "代理「{name}」的帳號或密碼太長，最多 127 個英數字"),
             "dead": ("bad", "代理「{name}」沒反應")}[state], {"name": proxy.name}, *{
             "ok": (),
             "auth": ("到「網站」頁改這個代理的帳號和密碼",),
+            "long": ("到「網站」頁改這個代理的帳號和密碼",),
             "dead": ("看看代理軟體有沒有打開，或到「網站」頁換一個。用它的網站會先等著，不會自己改成直接連",)}[state]))
         if (proxy, True) in proxies:
             out.append(Finding("proxy", "warn", "代理「{name}」剛才壞過，排在它後面的先頂著", {"name": proxy.name},

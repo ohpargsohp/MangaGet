@@ -448,6 +448,7 @@ class HttpGateway:
                 raise Cancelled
             route = self.route()
             try:
+                route.ready()
                 return op()
             except (Cancelled, SiteBusy):
                 raise

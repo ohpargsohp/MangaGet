@@ -270,6 +270,13 @@ ftp://1.2.3.4:21
         for odd in ("port: [", "proxies: 5", "port: 99999999", "socks-port: 1080\n"):
             parse_many(odd)             # 怪檔案不能讓程式停掉
 
+    def test_import_skips_the_too_long(self):
+        long = "p" * 128
+        got = parse_many(f"socks5://me:{long}@1.1.1.1:1\nhttp://me:{long}@1.1.1.1:2\n1.1.1.1:3:me:{long}\n1.1.1.1:4", "socks5")
+        self.assertEqual(([i["port"] for i in got.items], got.long, got.bad), ([2, 4], 2, []))
+        got = parse_many(f"proxies:\n  - {{name: a, type: socks5, server: h, port: 5, username: u, password: {long}}}\n")
+        self.assertEqual((got.items, got.long), ([], 1))
+
     def test_import_adds_only_new_ones(self):
         b = ProxyBook()
         old = b.put("原本的", "http", "Host.example", 80, "me", WORD)
@@ -340,6 +347,32 @@ class WayTest(Case):
             self.assertNotEqual(t.state, TaskState.DONE)
             self.assertIn("帳號或密碼不對", t.text())
         self.assertEqual(self.site.requests, 0)
+
+    def test_too_long_to_send(self):
+        """PySocks 1.7.1 超過 127 個位元組就送錯：剛好 127 要通；多一個就馬上說太長，不要等到逾時、再怪代理沒反應。"""
+        fits, over = "u" * 127, "p" * 128
+        self.assertTrue(proxy.too_long("socks5", "me", "密" * 43), "中文一個字 3 個位元組，43 個字是 129")
+        self.assertFalse(proxy.too_long("socks5", over, ""), "沒有密碼就不會送帳號")
+        for user, word in ((fits, WORD), ("me", fits)):
+            fake = SocksProxy(self.site, (user, word))
+            self.addCleanup(fake.close)
+            self.use("socks5", fake.port, user=user, password=word)
+            self.assertEqual(self.end(self.start(1 if user == fits else 2)).state, TaskState.DONE)
+        chapter = 2
+        for kind, make, works in (("http", HttpProxy, True), ("socks5", SocksProxy, False)):
+            for user, word in ((fits + "u", WORD), ("me", over)):
+                chapter += 1                    # 抓過的不會再連，所以每次都抓不同話
+                fake = make(self.site, (user, word))
+                self.addCleanup(fake.close)
+                p = self.use(kind, fake.port, user=user, password=word)
+                start = time.monotonic()
+                t = self.end(self.start(chapter))
+                self.assertEqual(t.state == TaskState.DONE, works, kind)
+                self.assertEqual(Route(p).check() == "long", not works)
+                if not works:
+                    self.assertLess(time.monotonic() - start, 4)
+                    self.assertIn("太長", t.text())
+                    self.assertEqual(fake.asked, [])
 
     def test_errors_never_show_the_address(self):
         """代理壞掉的每一種樣子，錯誤訊息和日誌都不能有它的位址或密碼。會寫進日誌，也會告訴 AI。"""
@@ -605,7 +638,7 @@ class FailoverWayTest(WayTest):
     """真的抓，主要的壞了。"""
     test_http = test_socks = test_wrong_password_stops_and_says_so = test_dead_proxy_waits_and_never_goes_direct = None
     test_changing_the_proxy_while_waiting = test_stop_while_the_proxy_is_dead = test_site_says_wait_even_after_a_new_proxy = None
-    test_direct_ignores_the_system_proxy = test_changing_to_a_proxy_while_offline = None
+    test_direct_ignores_the_system_proxy = test_changing_to_a_proxy_while_offline = test_too_long_to_send = None
 
     def setUp(self):
         super().setUp()
@@ -1036,6 +1069,13 @@ class PageTest(Case):
         self.assertEqual(e.word.text(), "", "存好的密碼不顯示")
         e._save()
         self.assertIsNone(e.result_args["password"], "沒動就是不改")
+        e = ProxyDialog(ProxyBook().put("長的", "http", "10.0.0.1", 80, "me", "p" * 128))
+        e._kind = "socks5"                      # HTTP 沒有這個限制；存好的密碼沒有重填，也要算進去
+        e._save()
+        self.assertEqual((e.result(), e.note.text()), (0, "帳號或密碼太長，SOCKS5 代理最多 127 個英數字"))
+        e._kind = "http"
+        e._save()
+        self.assertEqual(e.result(), 1)
 
     def words(self, w):
         from PySide6.QtWidgets import QLabel

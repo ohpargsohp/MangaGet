@@ -87,6 +87,8 @@ class ProxyImport(QDialog):
             words.append(tr("{n} 行看不懂（第 {lines} 行）", n=len(got.bad), lines=[*got.bad[:8], *(["…"] if len(got.bad) > 8 else [])]))
         if got.other:
             words.append(tr("{n} 個不是 HTTP 或 SOCKS5，連不了，跳過", n=got.other))
+        if got.long:
+            words.append(tr("{n} 個的帳號或密碼太長，連不了，跳過", n=got.long))
         if self.text.toPlainText().strip():
             self.found.setText(tr("；").join(words))
         else:

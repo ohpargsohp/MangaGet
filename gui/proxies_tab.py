@@ -232,7 +232,8 @@ class ProxiesTab:
         for (pid, key), w in self._cells.items():
             r = self._tested.get(pid)
             if not key:
-                text, tone, args = ("正在測…", "", {}) if r is None else ("帳號或密碼不對", "bad", {}) if r.auth else ("不通", "bad", {}) if not r.good else (
+                text, tone, args = ("正在測…", "", {}) if r is None else ("帳號或密碼太長", "bad", {}) if r.long else (
+                    "帳號或密碼不對", "bad", {}) if r.auth else ("不通", "bad", {}) if not r.good else (
                     "{n} 次通 {good} 次", "ok" if r.good == TRIES else "warn", {"n": TRIES, "good": r.good})
                 put(w, text, **args)
                 set_look(w, "tone", tone)

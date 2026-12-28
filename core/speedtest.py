@@ -28,6 +28,7 @@ class Result:
     seconds: float | None = None                                    # 平常多久有人應；一次都沒通是 None
     good: int = 0                                                   # TRIES 次裡通了幾次
     auth: bool = False                                              # 代理說帳密不對
+    long: bool = False                                              # 帳密太長，送不出去
 
 
 def measure(route: Route, cancel: threading.Event | None = None) -> Result:
@@ -43,7 +44,7 @@ def measure(route: Route, cancel: threading.Event | None = None) -> Result:
                 break
             except ProxyTrouble as exc:
                 if exc.auth:
-                    out.auth = True
+                    out.auth, out.long = True, exc.long
                     return out
                 break                       # 代理沒反應，這次算不通
             except (OSError, ValueError):

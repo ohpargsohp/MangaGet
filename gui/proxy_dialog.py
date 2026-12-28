@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QDialog, QFormLayout, QHBoxLayout, QLineEdit, QPus
 
 from core import secret
 from core.i18n import tr
-from core.proxy import KINDS, Proxy, parse
+from core.proxy import KINDS, Proxy, parse, too_long
 from gui import lang
 from gui.widgets import button, choices, label, put, set_look
 
@@ -105,6 +105,8 @@ class ProxyDialog(QDialog):
         if word and not user:
             return self._wrong("有密碼的話，帳號也要填", self.user)
         keep = self.proxy is not None and not word and user == self.proxy.user
+        if too_long(self._kind, user, self.proxy.password if keep else word):
+            return self._wrong("帳號或密碼太長，SOCKS5 代理最多 127 個英數字", self.user if len(user.encode()) > 127 else self.word)
         self.result_args = {"name": self.name.text(), "kind": self._kind, "host": host, "port": int(port), "user": user,
                             "password": None if keep else word, "pid": self.proxy.id if self.proxy else ""}
         self.accept()

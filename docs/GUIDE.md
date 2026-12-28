@@ -99,7 +99,7 @@ Both of these are on the **Sites** page:
 
 If Windows already has a proxy set (software such as Clash usually does this), MangaGet follows it and **there is nothing to set up**. To choose your own, open the **Sites** page and switch to **Proxy** at the top:
 
-1. Click **Add proxy** and fill in a name, the type (HTTP or SOCKS5), the address, and the port. You can also paste something like `socks5://127.0.0.1:7890` into **Address**, and it is split up for you.
+1. Click **Add proxy** and fill in a name, the type (HTTP or SOCKS5), the address, and the port. You can also paste something like `socks5://127.0.0.1:7890` into **Address**, and it is split up for you. For SOCKS5, the user name and password can each have up to 127 letters and digits.
 2. Switch back to **Sites**. Under **All sites**, find **Proxy** and select **Use proxies from the list, in order**. All sites now go through a proxy.
 3. To use something else for one site, or no proxy at all, click that site and choose under its own **Proxy**. Sites without a choice of their own follow **All sites**.
 

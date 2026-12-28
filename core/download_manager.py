@@ -380,6 +380,8 @@ class _TaskRunner(QRunnable):
             self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=busy)
         except ProxyTrouble as trouble:
             self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=trouble)
+            if trouble.long:
+                raise _SiteTrouble("代理「{name}」的帳號或密碼太長（最多 127 個英數字），換一組再按「全部開始」", name=trouble.name) from None
             if trouble.auth:
                 raise _SiteTrouble("代理「{name}」說帳號或密碼不對，改好再按「全部開始」", name=trouble.name) from None
         except Exception as ce:  # noqa: BLE001

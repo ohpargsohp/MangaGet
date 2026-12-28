@@ -194,7 +194,7 @@ v6 的「下載到一半視窗消失」正是因為第 2 條路當時沒有做�
 
 - **不能偷偷直連**：代理壞了就等（`_wait_for_net`），每 `net.AGAIN` 秒重問一次 `gate.route()`，使用者可能中途換了代理。
 - **該等的時間記在閘門，不在 `Route`**：換代理不會讓網站的 `Retry-After` 或規定的間隔重新計算。所以每個網站只有一個代理，不做輪流換 IP。
-- **是誰的問題**：`Route.blame()` 把例外分成「代理沒反應」「代理說帳密不對」（`ProxyTrouble`）和「網站的問題」。帳密不對時等下去也不會好，任務直接停。PySocks 會把真正的原因包在 `GeneralProxyError` 裡，要整串看過（`_socks_says`）。
+- **是誰的問題**：`Route.blame()` 把例外分成「代理沒反應」「代理說帳密不對」（`ProxyTrouble`）和「網站的問題」。帳密不對時等下去也不會好，任務直接停。PySocks 會把真正的原因包在 `GeneralProxyError` 裡，要整串看過（`_socks_says`）。SOCKS5 的帳號或密碼超過 127 個位元組時 PySocks 會送錯（`too_long()`），還沒連就先說太長；不換 PySocks 的原因見 [決定清單](DECISIONS-TW.md) 第 20 項。
 - **通不通要做到 TLS 握手才算**（`dial()`）：很多代理程式不管連不連得到，都先回「好了」。
 - **SOCKS5 一律用 `socks5h`**：網址交給代理去查，自己查的話，在有些地方查到的是假的。
 - **位址和密碼不外流**：密碼用 `core/secret.py`（Windows 的 DPAPI）鎖起來；錯誤訊息只寫使用者取的名稱；AI 只看得到 `uses_proxy`。新增會印例外的地方時，先經過 `blame()`。

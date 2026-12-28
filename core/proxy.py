@@ -43,11 +43,17 @@ NEUTRAL = (("www.microsoft.com", 443), ("github.com", 443), ("1.1.1.1", 443))   
 
 
 class ProxyTrouble(Exception):
-    """是代理的問題，不是網站的。auth：代理說帳號或密碼不對，等也沒有用。"""
+    """是代理的問題，不是網站的。auth：帳號或密碼不行，等也沒有用；其中 long 是太長，根本送不出去。"""
 
-    def __init__(self, name: str, auth: bool = False):
-        self.name, self.auth = name, auth
-        super().__init__(tr("代理「{name}」說帳號或密碼不對" if auth else "代理「{name}」沒反應", name=name))
+    def __init__(self, name: str, auth: bool = False, long: bool = False):
+        self.name, self.auth, self.long = name, auth or long, long
+        super().__init__(tr("代理「{name}」的帳號或密碼太長，最多 127 個英數字" if long else
+                            "代理「{name}」說帳號或密碼不對" if auth else "代理「{name}」沒反應", name=name))
+
+
+def too_long(kind: str, user: str, password: str) -> bool:
+    """SOCKS5 的帳號或密碼超過 127 個位元組時，PySocks 1.7.1 會把長度寫錯，代理就一直等不到後面的字。"""
+    return kind == "socks5" and bool(user and password) and max(len(x.encode()) for x in (user, password)) > 127
 
 
 @dataclass(frozen=True)
@@ -105,6 +111,8 @@ def dial(proxy: Proxy | None, host: str, port: int, timeout: float = 8.0, tls: b
     要做到 TLS 握手才算通：很多代理程式不管連不連得到都先回「好了」，只看這句會被騙。
     """
     start = time.monotonic()
+    if proxy and too_long(proxy.kind, proxy.user, proxy.password):
+        raise ProxyTrouble(proxy.name, long=True)
     if proxy is None:
         s = socket.create_connection((host, port), timeout)
     elif proxy.kind == "socks5":
@@ -196,6 +204,11 @@ class Route:
             return {"proxies": dict.fromkeys(("http", "https"), self.proxy.url())}
         return {"proxies": {"http": "", "https": ""}} if self.direct else {}        # 空字串：有設系統代理也不要用
 
+    def ready(self) -> None:
+        """連出去之前就知道不會成的，直接說原因，不要等到逾時。"""
+        if (p := self.proxy) and too_long(p.kind, p.user, p.password):
+            raise ProxyTrouble(p.name, long=True)
+
     def blame(self, exc: Exception) -> ProxyTrouble | None:
         """這個失敗是代理的問題嗎？不是、或還看不出來，就回 None。"""
         name = self.proxy.name if self.proxy else tr("Windows 設定的代理")
@@ -203,6 +216,8 @@ class Route:
             if isinstance(e, ProxyTrouble):
                 return e
         if says := _socks_says(exc):
+            if (p := self.proxy or (None if self.direct else system_proxy())) and says != "site" and too_long(p.kind, p.user, p.password):
+                return ProxyTrouble(name, long=True)
             return None if says == "site" else ProxyTrouble(name, auth=says == "auth")
         if isinstance(exc, requests.exceptions.ProxyError):
             code = re.search(r"Tunnel connection failed: (\d{3})", str(exc))
@@ -237,13 +252,13 @@ class Route:
         return dial(self.proxy or (None if self.direct else system_proxy()), host, port, timeout, tls)
 
     def check(self) -> str:
-        """這條路現在怎麼樣："ok"、"auth" 代理說帳密不對、"dead" 不通。"""
+        """這條路現在怎麼樣："ok"、"auth" 代理說帳密不對、"long" 帳密太長、"dead" 不通。"""
         for host, port in NEUTRAL:
             try:
                 self.dial(host, port, net.TIMEOUT, tls=self.own)
                 return "ok"
             except ProxyTrouble as exc:
-                return "auth" if exc.auth else "dead"       # 代理自己沒反應，換個地方連也一樣
+                return "long" if exc.long else "auth" if exc.auth else "dead"       # 代理自己沒反應，換個地方連也一樣
             except (OSError, ValueError):
                 continue
         return "dead"
@@ -507,6 +522,13 @@ class Import:
     bad: list[int] = field(default_factory=list)        # 看不懂的是第幾行
     other: int = 0                                      # 不是 HTTP、SOCKS5 的（vmess、trojan 這類），MangaGet 連不了
     clash: bool = False
+    long: int = 0                                       # 帳號或密碼太長，連不了的
+
+    def add(self, item: dict) -> None:
+        if too_long(item["kind"], item["user"], item["password"]):
+            self.long += 1
+        else:
+            self.items.append(item)
 
 
 _OTHER = ("ss", "ssr", "vmess", "vless", "trojan", "hysteria", "hysteria2", "hy2", "tuic", "wireguard", "snell", "socks4", "socks4a", "anytls")
@@ -535,7 +557,7 @@ def parse_many(text: str, kind: str = "http") -> Import:
         if not item.get("host") or not item.get("port") or any(c.isspace() for c in line) or ("://" in line and not item.get("kind")):
             out.bad.append(n)
             continue
-        out.items.append({"kind": kind, "user": "", "password": ""} | item | {"name": name.strip()[:30]})
+        out.add({"kind": kind, "user": "", "password": ""} | item | {"name": name.strip()[:30]})
     return out
 
 
@@ -557,8 +579,8 @@ def _clash(text: str) -> Import | None:
         if not kind or not p.get("server") or not _port(p.get("port")):
             out.other += 1
             continue
-        out.items.append({"name": str(p.get("name") or "")[:30], "kind": kind, "host": str(p["server"]), "port": int(p["port"]),
-                          "user": str(p.get("username") or ""), "password": str(p.get("password") or "")})
+        out.add({"name": str(p.get("name") or "")[:30], "kind": kind, "host": str(p["server"]), "port": int(p["port"]),
+                 "user": str(p.get("username") or ""), "password": str(p.get("password") or "")})
     return out
 
 
