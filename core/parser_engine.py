@@ -263,6 +263,9 @@ def postprocess_image(cfg: SiteConfig, meta: dict, raw_bytes: bytes) -> bytes:
     return raw_bytes
 
 
+_DTD = ("<!ENTITY", "<!ATTLIST", "<!ELEMENT")      # RSS 用不到；Python 內附的 Expat 遇到惡意寫的會很慢
+
+
 def _parse_rss(cfg: SiteConfig, xml: str, debug: dict) -> ParseResult:
     """
     以 Python 內建的 xml.etree.ElementTree 解析 RSS，不依賴 lxml。
@@ -279,6 +282,10 @@ def _parse_rss(cfg: SiteConfig, xml: str, debug: dict) -> ParseResult:
         # 去掉 namespace，例如 '{http://...}title' -> 'title'
         return tag.rsplit("}", 1)[-1] if "}" in tag else tag
 
+    text = xml if isinstance(xml, str) else xml.decode("utf-8", "replace")
+    if any(word in text for word in _DTD):
+        debug["xml_parse_error"] = "DTD"
+        return ParseResult("", [], debug)
     try:
         root = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
     except ET.ParseError as exc:

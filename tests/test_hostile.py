@@ -14,7 +14,7 @@ from core.http_gateway import HttpGateway, HttpPolicy, Refused, SiteGate
 from core.lzstring import decompress
 from core.packed import unpack
 from core.page import array_of, between, clean_name, page_count, scripts
-from core.parser_engine import Chapter, ParseResult, parse_chapter_list
+from core.parser_engine import Chapter, ParseResult, _parse_rss, parse_chapter_list
 from core.site_registry import SiteConfig, SiteRegistry
 from plugins import copymanga, dm5, eightcomic, mangabz, manhuagui
 
@@ -52,6 +52,17 @@ class SlowPageTest(unittest.TestCase):
                 start = time.perf_counter()
                 quiet(fn, *args)
                 self.assertLess(time.perf_counter() - start, 3)
+
+    def test_rss_with_its_own_declarations_is_not_read(self):
+        """手寫的惡意 RSS：Python 內附的 Expat 2.11.0 遇到這幾種宣告會很慢或當掉。一般的照常讀。"""
+        cfg = SiteConfig("x", "x", list_mode="rss")
+        item = "<rss><channel><title>書</title><item><title>第1話</title><link>https://x/1</link></item></channel></rss>"
+        self.assertEqual(len(_parse_rss(cfg, '<?xml version="1.0"?>' + item, {}).chapters), 1)
+        for word in ('<!ENTITY a "b">', '<!ATTLIST item a CDATA #IMPLIED>', "<!ELEMENT item ANY>"):
+            debug: dict = {}
+            for text in (f"<!DOCTYPE rss [{word}]>{item}", f"<!DOCTYPE rss [{word}]>{item}".encode()):
+                self.assertEqual(_parse_rss(cfg, text, debug).chapters, [], word)
+                self.assertEqual(debug["xml_parse_error"], "DTD")
 
     def test_small_text_that_grows_huge(self):
         """LZString：同一個字一直重複，4 萬多個字可以解出 2 億個字。"""

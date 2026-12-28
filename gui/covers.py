@@ -20,6 +20,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QImageReader, QPainter, QPainte
 
 from core.http_gateway import HttpGateway
 from core.i18n import tr
+from core.image_check import HEAD, picture_kind
 from core.parser_engine import about_comic
 from gui.theme import soften
 
@@ -93,8 +94,10 @@ class _Job(QRunnable):
 
 
 def _shrink(src: Path, dest: Path) -> bool:
-    reader = QImageReader(str(src))
-    reader.setDecideFormatFromContent(True)
+    with open(src, "rb") as f:
+        kind = picture_kind(f.read(HEAD))
+    reader = QImageReader(str(src), kind.encode())      # 只用這一種格式打開；不是一般圖片就打不開
+    reader.setAutoDetectImageFormat(False)              # 讓 Qt 自己猜，會把 SVG 也打開，而 SVG 能讓 Qt 當掉（CVE-2026-8168）
     size = reader.size()
     if size.isValid() and size.width() > _WIDTH:
         reader.setScaledSize(size.scaled(_WIDTH, size.height(), Qt.KeepAspectRatio))

@@ -5,25 +5,94 @@ MangaGet itself is released under the MIT License (see LICENSE.txt).
 The packages below keep their own licenses. License files shipped with
 each package are in the folders next to this file.
 
-Python 3.14.3 - PSF License
-PySide6 6.11.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-PySide6-Essentials 6.11.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-PySide6-Addons 6.11.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-shiboken6 6.11.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+Python 3.14.11 - PSF-2.0
 requests 2.32.5 - Apache-2.0
-urllib3 2.6.3 - MIT
-certifi 2026.2.25 - MPL-2.0
+urllib3 2.8.1 - MIT
+certifi 2026.11.20 - MPL-2.0
 charset-normalizer 3.4.5 - MIT
-idna 3.11 - BSD-3-Clause
-beautifulsoup4 4.15.0 - MIT License
-soupsieve 2.8.4 - MIT
+idna 3.22 - BSD-3-Clause
+PySocks 1.7.1 - BSD-3-Clause
+beautifulsoup4 4.15.0 - MIT
+soupsieve 4.1.6 - MIT
 typing_extensions 4.15.0 - PSF-2.0
 PyYAML 6.0.3 - MIT
-PySocks 1.7.1 - BSD-3-Clause
-OpenCC 1.4.2 (character tables in core/hanzi_data.py, trimmed and edited) - Apache-2.0
-keiyoushi/extensions-source (decode() in plugins/goda.py, rewritten in Python from its Kotlin code) - Apache-2.0,
-  same license text as OpenCC\LICENSE
-pyinstaller 6.21.0 - GPLv2-or-later with a special exception which allows to use PyInstaller to build
+PyInstaller bootloader 6.21.0 - GPL-2.0-or-later WITH Bootloader-exception
+PySide6 6.12.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+shiboken6 6.12.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+Qt 6.12.1 - LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+libyaml 0.2.5 - MIT
+OpenCC character tables 1.4.2 - Apache-2.0
+keiyoushi/extensions-source: GoDa decode() - Apache-2.0
+
+Inside Python (license texts: Python\LICENSE.txt and Python\THIRD-PARTY.txt)
+
+OpenSSL 3.5.10 - Apache-2.0
+Expat 2.11.0 - MIT
+libffi 3.4.4 - MIT
+zlib-ng 2.2.5 - Zlib
+bzip2 1.0.8 - bzip2-1.0.6
+XZ Utils (liblzma) 5.2.5 - LicenseRef-public-domain
+Zstandard 1.6.0 - BSD-3-Clause OR GPL-2.0-only
+mpdecimal 4.0.0 - BSD-2-Clause
+HACL* 8ba599b2f6c9701b3dc961db895b0856a2210f76 - Apache-2.0 OR MIT
+
+Inside Qt (license texts: Qt\THIRD-PARTY.txt)
+
+D3D12 Memory Allocator 3.1.0 - MIT
+Vulkan Memory Allocator 3.3.0 - MIT
+BLAKE2 (reference implementation) ed1974ea83433eba7b2d95c5dcd9ac33cb847913 - CC0-1.0 OR Apache-2.0
+Efficient Binary-Decimal and Decimal-Binary Conversion Routines for IEEE Doubles 3.4.0 - BSD-3-Clause
+Easing Equations by Robert Penner - BSD-3-Clause
+Emoji Segmenter 0.4.0 - Apache-2.0
+Freetype 2 2.15.0 - FTL OR GPL-2.0-only
+Freetype 2 - zlib - Zlib
+Freetype 2 - Bitmap Distribution Format (BDF) support - MIT
+Freetype 2 - Portable Compiled Format (PCF) support - MIT AND MIT-open-group
+HarfBuzz-NG 15.1.0 - MIT
+sRGB color profile icc file - LicenseRef-ICC-License
+LibJPEG-turbo 3.2.1 - IJG AND BSD-3-Clause
+LibPNG 1.6.59 - Libpng AND libpng-2.0
+MD4 - CC0-1.0
+MD4C 0.6.0 - MIT
+MD5 - CC0-1.0
+PCRE2 10.49 - LicenseRef-BSD-3-Clause-with-PCRE2-Binary-Like-Packages-Exception
+PCRE2 - Stack-less Just-In-Time Compiler 10.49 - BSD-2-Clause
+Secure Hash Algorithms SHA-384 and SHA-512 - BSD-3-Clause
+Secure Hash Algorithm SHA-1 - LicenseRef-SHA1-Public-Domain
+Secure Hash Algorithm SHA-3 - brg_endian 1.0.0 - BSD-2-Clause
+Secure Hash Algorithm SHA-3 - Keccak 3.2 - CC0-1.0
+SipHash Algorithm - CC0-1.0
+TinyCBOR 7.1 - MIT
+Wintab API - LicenseRef-Lcs-Telegraphics
+Data Compression Library (zlib) 1.4 - Zlib
+tl::expected 41d3e1f48d682992a2230b2a715bca38b848b269 - CC0-1.0
+Apache Tika MimeType Definitions c29724782854bb5a319f4a1940d0828a58ace3f9 - Apache-2.0
+Unicode Character Database (UCD) 36 - Unicode-3.0
+Unicode Common Locale Data Repository (CLDR) 48.2 - Unicode-3.0
+OpenGL Headers 27684 - MIT
+OpenGL ES 2 Headers 27673 - MIT
+Anti-aliasing rasterizer from FreeType 2 - FTL OR GPL-2.0-only
+Smooth Scaling Algorithm - BSD-2-Clause AND Imlib2
+X Server helper - X11 AND HPND
+Mipmap generator for D3D12 0aa79bad78992da0b6a8279ddb9002c1753cb849 - MIT
+Adobe Glyph List For New Fonts 1.7 - BSD-3-Clause
+XSVG 0.2.1 - HPND-sell-variant
+Vulkan API Registry 1.4.308 - Apache-2.0 OR MIT
+WebGradients - MIT
+WebP (libwebp) 1.6.0 - BSD-3-Clause
+
+From Microsoft (redistributable files, under Microsoft's own terms)
+
+Microsoft Visual C++ Runtime, used by Python and Qt
+Microsoft Universal C Runtime
+
+Changes made to third-party code
+  OpenCC character tables: in core/hanzi_data.py, trimmed and edited.
+  keiyoushi/extensions-source: decode() in plugins/goda.py, rewritten in Python
+  from its Kotlin code. Same license text as OpenCC\LICENSE.
+
+PyInstaller is GPLv2-or-later with a special exception which allows to use
+PyInstaller to build and distribute non-free programs (including commercial ones).
 
 PySide6 / Qt for Python is used under the LGPLv3. Its libraries are included
 unmodified as separate files in _internal/PySide6 and _internal/shiboken6, so you

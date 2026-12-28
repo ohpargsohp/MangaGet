@@ -95,7 +95,8 @@ MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這�
 | F5 | 網站把圖片網址寫成你家的路由器或這台電腦，MangaGet 就去連 | 圖片和轉址都不准指向自己的電腦和區域網路。你自己加的、本來就在區網裡的網站照常 | `test_images_cannot_point_to_the_users_network` |
 | F6 | 網站給一個超大的網頁，把記憶體吃光 | 網頁最多讀 20 MB、圖片 100 MB，超過就停下來說原因 | `test_pages_have_a_limit`、`test_images_have_a_limit` |
 | F7 | 騙 AI 給一個假網址，例如 `http://192.168.1.1/?dm5.com/rss-1`，讓 MangaGet 連到你的路由器，或把對話內容送到別人的網站（v66 以前會） | 網址的主機本身要是那個網站，寫在後面的不算 | `test_an_address_must_start_with_the_site` |
-| – | 網頁故意寫得很怪，讓程式卡住 | 看懂網頁一律只掃一次；解開壓縮、打包的內容有上限 | `test_nothing_gets_stuck`、`test_small_text_that_grows_huge` |
+| F8 | 網站把封面換成動過手腳的 SVG 圖，讓視窗當掉（v70 以前會打開） | 封面只收 JPG、PNG、WebP、GIF、BMP，SVG 不管怎麼包都不打開 | `test_only_ordinary_pictures_are_opened` |
+| – | 網頁故意寫得很怪，讓程式卡住 | 看懂網頁一律只掃一次；解開壓縮、打包的內容有上限 | `test_nothing_gets_stuck`、`test_small_text_that_grows_huge`、`test_rss_with_its_own_declarations_is_not_read` |
 | – | AI 把檔案永久刪掉 | 只丟資源回收筒，丟不進去就不刪 | `test_delete` |
 
 ### 密碼和更新
@@ -199,12 +200,12 @@ mcp-scanner --analyzers yara static --tools tools.json
 
 ### 最近一次的結果
 
-v70，Windows 10、Python 3.14.3，2026-12-28：
+v71，Windows 10、Python 3.14.11，2026-12-28：
 
 | 檢查 | 結果 |
 | :--- | :--- |
-| 測試 | 120 組，全部通過 |
-| 拿掉防護 | 拿掉 45 道，45 道都抓到 |
+| 測試 | 123 組，全部通過 |
+| 拿掉防護 | 拿掉 46 道，46 道都抓到 |
 | 掃描工具說明 | 22 個工具都沒有問題（Cisco MCP Scanner 4.8.9，在 Linux 上掃 v63，之後說明沒有改過）。另外放一個有毒的假工具，它抓得到 |
 
 ## 對照 OWASP MCP Top 10
@@ -216,7 +217,7 @@ v70，Windows 10、Python 3.14.3，2026-12-28：
 | MCP01 通關碼管理不當、密碼外洩 | 部分 | 通關碼每次都換，密碼不會給 AI 看（A3、G1、G3）。但用你的帳號跑的程式讀得到通關碼；Linux 和 Mac 上，代理的密碼沒有加密 |
 | MCP02 權限越開越大 | 有處理 | 權限照操作的種類分開，只有你能放寬（B1～B7） |
 | MCP03 工具被下毒 | 部分 | 工具都內建在程式裡，不從網路載入。但你的 AI 另外接的 MCP，MangaGet 管不到 |
-| MCP04 供應鏈攻擊、套件被竄改 | 部分 | 套件固定版本，更新會核對（G2）。沒有付費簽章，也沒有簽過名的來源證明 |
+| MCP04 供應鏈攻擊、套件被竄改 | 部分 | 套件固定版本，發布前查已知漏洞，每一版附元件清單，更新會核對（G2）。沒有付費簽章，也沒有簽過名的來源證明 |
 | MCP05 被騙去執行指令 | 有處理 | 沒有工具能執行指令，AI 也不能加外掛，參數不對就不做（F2～F4、I1～I2） |
 | MCP06 藏在內容裡的提示注入 | 部分 | 清理文字、提醒 AI、由你按允許（E1～E3）。沒辦法完全排除 |
 | MCP07 身分驗證和授權不足 | 部分 | 有通關碼和權限（A1～B5），但是沒有每個 AI 分開設 |

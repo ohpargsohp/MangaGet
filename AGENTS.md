@@ -42,6 +42,8 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - On Linux without a screen, put `QT_QPA_PLATFORM=offscreen` in front.
 - `python smoke_test.py <URL>` contacts a real site. Use it only after changing a parser, and only a few times.
 - `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.
+- Before a release, run `python tools/vulns.py`. Update anything it reports. Add an entry to `tools/known_issues.json` only after you have checked in the code that MangaGet can't reach the problem.
+- After changing a version in `requirements-build.txt`, run `python tools/third_party.py`. It refreshes the licenses and the component list.
 - Every bug fix needs a test that fails without the fix.
 - After you add a test, break the code on purpose and watch that test fail. A test in the wrong class never runs, and the suite still says that everything passed.
 - Most missed bugs work in the place you tested and fail somewhere else. For every change, go through the window, the AI tools, `mangaget-cli`, running without a window, undo, and all three languages.

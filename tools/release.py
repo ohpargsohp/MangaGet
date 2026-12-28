@@ -3,7 +3,8 @@ tools/release.py — 打包成發布用的 zip（只在 Windows 上執行）
 
     python tools/release.py
 
-做五件事：用 MangaGet.spec 打包、放進授權檔、看執行檔的名稱和版本對不對、把打包好的程式真的打開來檢查、壓成 dist/MangaGet-vNN-windows-x64.zip。
+先查用到的元件有沒有已知的漏洞，有還沒處理的就停（tools/vulns.py）。
+再做六件事：用 MangaGet.spec 打包、放進授權檔、看執行檔的名稱和版本對不對、把打包好的程式真的打開來檢查、壓成 dist/MangaGet-vNN-windows-x64.zip、做出成分表（tools/sbom.py）。
 自己的電腦和 GitHub 自動打包（.github/workflows/windows.yml）用的是同一支，做出來才會一樣。
 """
 
@@ -17,14 +18,25 @@ import sys
 import tempfile
 import time
 import zipfile
+from importlib import metadata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from core import VERSION  # noqa: E402
+from tools import sbom, vulns  # noqa: E402
 
 APP = ROOT / "dist" / "MangaGet"
 ZIP = ROOT / "dist" / f"MangaGet-v{VERSION}-windows-x64.zip"
+
+
+def check_versions() -> None:
+    """查漏洞和成分表看的是寫下來的版本，要跟真的裝著的一樣。"""
+    wrong = [f"{name} 裝的是 {have}，要 {want}" for name, want in sbom.pins().items() if (have := metadata.version(name)) != want]
+    if (now := ".".join(map(str, sys.version_info[:3]))) != sbom.PARTS["python"]:
+        wrong.append(f"Python 是 {now}，要 {sbom.PARTS['python']}")
+    if wrong:
+        raise SystemExit("版本跟寫的不一樣，先跑 pip install -r requirements-build.txt：\n" + "\n".join(wrong))
 
 
 def build() -> None:
@@ -93,7 +105,10 @@ def pack() -> None:
 if __name__ == "__main__":
     if sys.platform != "win32":
         raise SystemExit("只能在 Windows 上打包")
+    check_versions()
+    issues = vulns.check(sbom.components())
     build()
     check_about()
     try_it()
     pack()
+    sbom.write(VERSION, APP, ZIP, issues)

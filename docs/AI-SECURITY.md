@@ -95,7 +95,8 @@ Code: `core/trash.py`, `engine/ai_manage.py`, `core/http_gateway.py`, `core/outs
 | F5 | A site gives your router or this computer as an image address, and MangaGet opens it | Images and redirects can't point to your computer or local network. A site you added that is already on your network still works | `test_images_cannot_point_to_the_users_network` |
 | F6 | A site sends a huge page that uses up memory | At most 20 MB for a page and 100 MB for an image. Beyond that it stops and says why | `test_pages_have_a_limit`, `test_images_have_a_limit` |
 | F7 | AI is tricked into giving a false address such as `http://192.168.1.1/?dm5.com/rss-1`, so MangaGet connects to your router or sends text from your chat to a stranger's site (possible in v66 and earlier) | The host itself must belong to the site. A match later in the address doesn't count | `test_an_address_must_start_with_the_site` |
-| – | A page is written to make the program hang | Pages are scanned only once, and packed or compressed content has a limit | `test_nothing_gets_stuck`, `test_small_text_that_grows_huge` |
+| F8 | A site swaps a cover for a crafted SVG picture that crashes the window (v70 and earlier would open it) | Covers may only be JPG, PNG, WebP, GIF, or BMP. An SVG is never opened, however it is wrapped | `test_only_ordinary_pictures_are_opened` |
+| – | A page is written to make the program hang | Pages are scanned only once, and packed or compressed content has a limit | `test_nothing_gets_stuck`, `test_small_text_that_grows_huge`, `test_rss_with_its_own_declarations_is_not_read` |
 | – | AI deletes files for good | Recycle Bin or nothing | `test_delete` |
 
 ### Secrets and Updates
@@ -201,12 +202,12 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v70 on Windows 10 with Python 3.14.3, 2026-12-28:
+v71 on Windows 10 with Python 3.14.11, 2026-12-28:
 
 | Check | Result |
 | :--- | :--- |
-| Tests | 120 groups, all passed |
-| Safeguards removed | 45 removed, 45 caught |
+| Tests | 123 groups, all passed |
+| Safeguards removed | 46 removed, 46 caught |
 | Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v63; the descriptions haven't changed since). It did catch a poisoned tool added as a control |
 
 ## Compared With the OWASP MCP Top 10
@@ -218,7 +219,7 @@ The [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/) lists common r
 | MCP01 Token mismanagement and secret exposure | Partly | A new token each time, and passwords are never shown (A3, G1, G3). Programs under your account can read the token. On Linux and Mac, proxy passwords are saved as plain text |
 | MCP02 Privilege escalation via scope creep | Addressed | Permissions are per kind of action, and only you can loosen them (B1–B7) |
 | MCP03 Tool poisoning | Partly | The tools are built in and never loaded from the internet. MangaGet has no say over other MCP servers your AI uses |
-| MCP04 Supply chain attacks and dependency tampering | Partly | Fixed package versions and checked updates (G2). No paid signature or signed proof of origin |
+| MCP04 Supply chain attacks and dependency tampering | Partly | Fixed package versions, a check for known vulnerabilities before each release, a component list with every release, and checked updates (G2). No paid signature or signed proof of origin |
 | MCP05 Command injection and execution | Addressed | No tool runs commands, AI can't add plugins, and wrong arguments are refused (F2–F4, I1–I2) |
 | MCP06 Prompt injection via contextual payloads | Partly | Cleaned text, a note to the AI, and your approval (E1–E3). It can't be ruled out |
 | MCP07 Insufficient authentication and authorization | Partly | A token and permissions (A1–B5), but they aren't separate for each AI app |

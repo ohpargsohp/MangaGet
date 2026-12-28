@@ -1,14 +1,17 @@
-# 自動打包用的固定版本。換版本時，licenses/THIRD-PARTY-NOTICES.txt 要一起改。
-PySide6==6.11.1
+# 自動打包用的固定版本。換版本後跑 python tools/third_party.py，授權說明和成分表的資料會跟著更新。
+PySide6==6.12.1
 requests==2.32.5
 beautifulsoup4==4.15.0
 PyYAML==6.0.3
-urllib3==2.6.3
-certifi==2026.2.25
+urllib3==2.8.1
+certifi==2026.11.20
 charset-normalizer==3.4.5
-idna==3.11
-soupsieve==2.8.4
+idna==3.22
+soupsieve==4.1.6
 PySocks==1.7.1
 typing_extensions==4.15.0
 pyinstaller==6.21.0
 pyinstaller-hooks-contrib==2026.6
+# 只用來做成分表，不會放進程式
+openpyxl==3.1.5
+et_xmlfile==2.0.0

@@ -78,6 +78,7 @@ Linux 上沒有螢幕的話，前面加 `QT_QPA_PLATFORM=offscreen`。不需要�
 | `tests/test_engine.py` | 引擎不碰畫面、無頭版、交接、指令版、整批重掃 |
 | `tests/test_updater.py` | 一鍵更新：下載核對、每一步斷電、退回舊版 |
 | `tests/test_old_data.py` | 七個舊版實際產生的資料夾，用現在的程式打開：書架、書籤、設定、權限、代理、抓到一半的都還在 |
+| `tests/test_release.py` | 發布用的工具：查漏洞、成分表、授權說明的版本一不一樣（v71）。不連網路 |
 | `tests/test_kept.py` | 跟上一版比：測試有沒有不見、裡面的檢查有沒有變少；AI 工具、參數和指令以前收的，現在還收不收；有沒有測試放錯地方、從來沒被執行（v70） |
 | `tests/test_fit.py` | 給 AI 的回答太長時怎麼縮，一頁一頁看下去會不會漏 |
 | `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
@@ -529,17 +530,26 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 | `gui/update_dialog.py` | 一鍵更新的進度視窗 |
 | `MangaGet.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
 | `tools/icon.py` | 把標誌存成執行檔用的 `assets/icon.ico` |
-| `tools/release.py` | 打包、放授權檔、真的打開來檢查、壓成 zip |
+| `tools/release.py` | 查漏洞、打包、放授權檔、真的打開來檢查、壓成 zip、做成分表 |
+| `tools/vulns.py` | 查用到的元件有沒有已知的漏洞（v71 起），約 20 秒。有還沒處理的，`tools/release.py` 就不打包 |
+| `tools/known_issues.json` | 查到了、確認過碰不到的漏洞，和碰不到的原因。原因只對寫的那一版有效 |
+| `tools/sbom.py` | 做出 `MangaGet-vNN-components.xlsx`（給人看）和 `MangaGet-vNN-sbom.cdx.json`（給程式讀），跟 zip 一起放上 Release |
+| `tools/parts.json` | 成分表的資料：每個元件是做什麼的、去哪裡查漏洞、哪些檔案是它的 |
+| `tools/third_party.py` | 換版本後跑一次：到官方原始碼抓授權原文，更新 `licenses/` 和 `tools/parts.json` |
 | `tools/screenshots.py` | 重拍 `docs/*.webp`，三種語言各一套，用的漫畫、封面、代理都是假的。畫面改了就重跑，要先 `pip install pillow` |
 | `tools/diagram.py` | 產生 README 的架構圖和新增網站的步驟圖（`docs/agent-*.svg`、`docs/add-site-*.svg`，三種語言、深淺兩色）。改圖要改這裡，不要直接改 SVG |
 | `tools/guard_check.py` | 一次拿掉一道 AI 的防護，看測試抓不抓得到；編號跟 `docs/AI-SECURITY-TW.md` 一樣 |
-| `requirements-build.txt` | 打包用的固定版本；換版本時 `licenses/` 要一起更新 |
+| `requirements-build.txt` | 打包用的固定版本；換版本後跑 `python tools/third_party.py` |
 | `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release |
 
-發布新版：改 `VERSION` → 在自己電腦跑 `python -m tests` → 推到 `main` 和同號的標籤（例如 `git tag v21`、`git push origin main v21`）。
+發布新版：改 `VERSION` → 在自己電腦跑 `python -m tests` 和 `python tools/vulns.py` → 推到 `main` 和同號的標籤（例如 `git tag v21`、`git push origin main v21`）。
 GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。
 `python -m tests` 會好幾組同時跑；只跑某些：`python -m tests test_bulk test_window`。
 `ruff.toml` 只開真的會出錯的規則：重複的名稱、沒用到的匯入、沒定義的變數。先 `pip install ruff`，`python -m tests` 就會一起檢查；沒裝會略過。
+
+**換元件版本**（v71 起）：改 `requirements-build.txt`（Python 改 `.github/workflows/windows.yml`）→ `python tools/third_party.py` → `python tools/vulns.py` → 跑全部測試。
+`tools/vulns.py` 查到漏洞時，先找有沒有修好的新版；沒有的話，看清楚 MangaGet 碰不碰得到，碰不到才寫進 `tools/known_issues.json`，碰得到就要先擋掉。`tests/test_release.py` 會核對各處寫的版本一不一樣。
+查漏洞的網站連不上、或拿已知有問題的舊版去問卻查不到，都算沒過，過一會兒再跑一次就好。
 
 **一鍵更新怎麼換掉自己**（v29 起，流程寫在 `core/updater.py` 開頭）：舊版把新版解壓縮兩份到 `_update/`，再打開其中一份當 helper；helper 等舊版關掉，把舊檔案移到 `_update/old/`、換上新的、打開新版。新版視窗出現後會寫 `_update/ok`，helper 沒等到就全部移回去。
 

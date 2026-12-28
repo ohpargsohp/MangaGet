@@ -1,7 +1,7 @@
 """
 image_check.py — 判斷檔案是不是一張完整的圖（只看頭尾，不解碼，所以很快）
 
-檔頭：認得的圖片格式直接過；不認得但像文字（錯誤頁面、JSON、純文字）就擋下。
+檔頭：認得的圖片格式直接過；不認得但像文字（錯誤頁面、JSON、純文字，含 UTF-16 和壓縮過的）就擋下。
 檔尾：JPEG / PNG / GIF / WebP 都有結尾記號或長度，少了就是只下載到一半。
 """
 
@@ -10,6 +10,15 @@ from __future__ import annotations
 from pathlib import Path
 
 HEAD, TAIL = 64, 4096
+_NOT_PICTURES = (b"\x1f\x8b", b"\xff\xfe", b"\xfe\xff")       # gzip、UTF-16：藏著 SVG 或文字，沒有一種圖片這樣開頭
+
+
+def picture_kind(head: bytes) -> str:
+    """看檔頭是哪一種一般圖片。不是的話（SVG、沒見過的格式）回空字串。"""
+    if head.startswith(b"RIFF"):
+        return "webp" if head[8:12] == b"WEBP" else ""
+    return next((kind for mark, kind in ((b"\xff\xd8\xff", "jpeg"), (b"\x89PNG", "png"), (b"GIF8", "gif"), (b"BM", "bmp"))
+                 if head.startswith(mark)), "")
 
 
 def looks_like_image(head: bytes) -> bool:
@@ -18,6 +27,8 @@ def looks_like_image(head: bytes) -> bool:
         return False
     if head.startswith((b"\xff\xd8\xff", b"\x89PNG", b"GIF8", b"RIFF", b"BM")) or head[4:8] == b"ftyp":
         return True
+    if head.startswith(_NOT_PICTURES):
+        return False
     body = head.removeprefix(b"\xef\xbb\xbf")
     if body.lstrip()[:1] in (b"<", b"{", b"["):
         return False

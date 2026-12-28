@@ -24,7 +24,7 @@ For the projects it refers to and the license, see the [README](../README.md#cre
 - Set the full requirements for proxies, including a separate order for each site, automatic failover, and adjustment by health, and ruled out rotating IPs to avoid blocks
 - Insisted that the speed test cover every manga site, that the Simplified Chinese interface use local wording, and that AI safeguards come with evidence others can check and be compared with MCP security benchmarks
 
-### Recent (v56–v70)
+### Recent (v56–v71)
 
 - Reported manga on Manhuagui whose chapters couldn't be read, and decided the app should be able to confirm age automatically
 - Asked for a public step-by-step diagram for adding a site, had tests added for 8comic, and had download efficiency and review comments evaluated before choosing what to change
@@ -36,6 +36,7 @@ For the projects it refers to and the license, see the [README](../README.md#cre
 - Had Antigravity review the app again and Claude check the findings, and approved the eight changes in v67
 - Asked for a review of how Arroxy's sole developer works with AI, and approved what v68 took from it
 - Asked for updates that don't require reopening AI apps, and had Antigravity review v68
+- Asked for a component list in an easy-to-read table, and approved shipping one with every release
 
 ## Claude
 
@@ -44,7 +45,7 @@ For the projects it refers to and the license, see the [README](../README.md#cre
 - Built proxy failover, per-site speed tests, and daily adjustment, the interface and documents in three languages, the AI audit log, and the security page
 - Checked the tests by removing 38 safeguards one at a time, and found and fixed flaws such as a way around the hourly limits and unknown arguments being ignored
 
-### Recent (v56–v70)
+### Recent (v56–v71)
 
 - Built age confirmation for Manhuagui, a single exit for error messages sent to AI, and the diagram and examples for adding a site
 - Checked 8comic parsing against Node.js, and fixed a way to use up memory and some silent wrong answers
@@ -58,6 +59,7 @@ For the projects it refers to and the license, see the [README](../README.md#cre
 - Reproduced the address flaw, found that it reached strangers' sites too, and made only the host count. Found that titles weren't in quotation marks when asking in English
 - Checked that review against Arroxy's source and chose what suits this project. Found that AI might repeat a finished action when its answer was cut short
 - Found by testing that the next update always failed while an AI app stayed open, and moved the tool list into the main program
+- Listed every component's version, license, and known vulnerabilities, found that covers could open SVG files, and made the check automatic before each release
 
 ## Antigravity
 
@@ -71,7 +73,7 @@ For the projects it refers to and the license, see the [README](../README.md#cre
 - Compared MangaGet with the CIS benchmark, and pointed out gaps in request numbers, message size, and error messages
 - Pointed out slow searches and a problem with the packaging list
 
-### Recent (v56–v70)
+### Recent (v56–v71)
 
 - Reviewed v55 and pointed out error messages that exposed raw text and incomplete argument checks
 - Reviewed the download code and pointed out repeated plugin loading, repeated checks of downloaded images, frequent reconnections, and speed that never recovered

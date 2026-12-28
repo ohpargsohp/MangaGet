@@ -185,9 +185,10 @@ Proxies are not a way around site limits: when a site asks MangaGet to wait, it 
 | **Argument checks** | Nothing runs when AI passes an argument the tool doesn't have, a typo, or an empty list, so "delete one chapter" can't become the whole manga, or the whole shelf |
 | **Files** | Deleted files go only to the Recycle Bin. System folders and network paths are refused |
 | **Updates** | Not installed unless the SHA-256 matches the one on GitHub. A failed update returns to the old version |
+| **Components** | Every release is checked for known vulnerabilities before it is built, and comes with a [list of all its components](https://github.com/ohpargsohp/MangaGet/releases): versions, licenses, and check results |
 | **Audit log** | Records who did what, to which manga, how it was approved, which request it was, and why it failed, as well as refused requests and wrong tokens |
 
-**Verify it yourself**: Every safeguard has a test. `python tools/guard_check.py` removes 45 safeguards one at a time in a temporary copy and confirms that the tests fail.
+**Verify it yourself**: Every safeguard has a test. `python tools/guard_check.py` removes 46 safeguards one at a time in a temporary copy and confirms that the tests fail.
 
 This covers only what goes through MangaGet. It can't restrain an AI that controls your computer directly. **[AI Security](docs/AI-SECURITY.md)** has the full list, comparisons with OWASP, CIS, and CoSAI, known limits, and steps to check them. It is the project's own review, not a third-party audit.
 

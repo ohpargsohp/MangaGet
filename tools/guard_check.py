@@ -105,6 +105,8 @@ GUARDS = (
           "tests.test_hostile.GatewayTest.test_pages_have_a_limit"),
     Guard("F7", "An address must start with the site's own domain", "core/site_registry.py", "return any(m.start() <= start or", "return any(True or",
           "tests.test_hostile.AddressTest.test_an_address_must_start_with_the_site"),
+    Guard("F8", "Qt opens only ordinary pictures, never SVG from a website", "gui/covers.py", "reader.setAutoDetectImageFormat(False)",
+          "reader.setDecideFormatFromContent(True)", "tests.test_images.CoverTest.test_only_ordinary_pictures_are_opened"),
     Guard("G1", "AI cannot see proxy addresses or passwords", MANAGE, '"uses_proxy": self.proxies.route(c.key).own',
           '"uses_proxy": self.proxies.route(c.key).own and self.proxies.route(c.key).proxy.url()', "tests.test_proxy.PageTest.test_ai_only_sees_whether"),
     Guard("G2", "An update that does not match its SHA-256 is not installed", "core/updater.py", "if digest.hexdigest() != new.sha256:", "if False:",
