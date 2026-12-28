@@ -96,7 +96,7 @@ class SbomTest(Case):
         none = {"checked": True, "bad": [], "known": [], "newest": ""}
         found = {p["id"]: dict(none) for p in parts}
         found["idna"] = {**none, "bad": [{"ids": {"CVE-9", "GHSA-9"}, "about": "bad", "why": ""}]}
-        bom = sbom.cyclonedx(1, app, package, parts, found)
+        bom = sbom.cyclonedx("1.0.0", app, package, parts, found)
         json.dumps(bom)
         refs = {c["bom-ref"] for c in bom["components"]} | {"mangaget"}
         self.assertEqual(len(refs), len(parts) + 1)
@@ -108,7 +108,7 @@ class SbomTest(Case):
         self.assertEqual((table[0][0], table[0][1], len(table)), (sbom.BAD, "idna", len(parts)))
         self.assertTrue(all(cell.isascii() for row in table for cell in row) and all(k["why"].isascii() for k in vulns.KNOWN), "公開的報表內容是英文")
         if find_spec("openpyxl"):                       # 只有打包的環境會裝
-            sbom.sheet(1, parts, found, self.dir / "a.xlsx")
+            sbom.sheet("1.0.0", parts, found, self.dir / "a.xlsx")
             self.assertGreater((self.dir / "a.xlsx").stat().st_size, 5000)
 
     def test_versions_agree(self):
@@ -127,6 +127,11 @@ class SbomTest(Case):
         for k in vulns.KNOWN:
             self.assertEqual(ids[k["part"]], k["version"], f"{k['ids']}：元件換版了，要重新看過")
             self.assertTrue(k["why"] and k["ids"])
+        used = re.findall(r"uses: *(\S+) *(.*)", workflow)
+        self.assertGreaterEqual(len(used), 6)
+        for action, note in used:                       # 標籤可以被改指到別的程式，commit 不行
+            self.assertRegex(action, r"^actions/[\w-]+@[0-9a-f]{40}$")
+            self.assertRegex(note, r"^# v\d+\.\d+\.\d+", action)
         for name in re.findall(r"dist/(MangaGet-\S+)", workflow):
             self.assertTrue(name.isascii(), name)
 

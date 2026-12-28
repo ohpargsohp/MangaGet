@@ -8,6 +8,11 @@ import sys
 from pathlib import Path
 
 
+def windows(name: str) -> str:
+    """Windows 內建的程式要寫完整路徑：只寫名稱的話，Windows 會先看目前所在的資料夾，可能打開別人放的同名檔案。"""
+    return str(Path(os.environ.get("SystemRoot") or r"C:\Windows") / name)
+
+
 def spawn(exe: Path, *args: str, cwd: Path | None = None, leave_job: bool = False,
           note: Path | None = None) -> subprocess.Popen:
     """
@@ -34,7 +39,7 @@ def spawn(exe: Path, *args: str, cwd: Path | None = None, leave_job: bool = Fals
                 if note is not None:
                     note.touch()
                 if note is not None or not args:
-                    return subprocess.Popen(["explorer.exe", str(exe)], **more, creationflags=flags)
+                    return subprocess.Popen([windows("explorer.exe"), str(exe)], **more, creationflags=flags)
         return subprocess.Popen([str(exe), *args], **more, creationflags=flags)
     finally:
         kernel.SetDllDirectoryW(now.value or None)

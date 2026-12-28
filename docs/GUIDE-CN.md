@@ -406,6 +406,7 @@ schtasks /Create /SC DAILY /ST 02:00 /TN "MangaGet 下载更新" /TR "\"D:\Manga
 - **接入时说配置文件改不了**：那个文件的格式特别，MangaGet 不敢动它。点**复制设置**自己粘贴。
 - **想回到接入之前的设置**：点**去掉**。原来的文件也有备份，文件名结尾是 `.bak-mangaget`。
 
+- **v73 或更早的版本没有出现更新**：1.0.0 起版本号改成三段，旧版无法识别，这一次要自己换。完全退出 MangaGet 和接上的 AI 程序，[下载新版](https://github.com/ohpargsohp/MangaGet/releases/latest)并解压，把里面的所有内容复制到原来的 MangaGet 文件夹，选“替换”。书架、设置和漫画都会保留，之后就能照常一键更新。
 - **一键更新没有成功**：会自动换回原来的版本，可以照常用。多半是杀毒软件拦截，过一段时间再试，或到下载页面下载新版，关掉 MangaGet 后把文件盖过去。
 - **更新到一半停电，MangaGet 打不开**：再点一次 `MangaGet.exe`，它会先把更新做完再打开。还是不行的话，双击同文件夹的 `点我完成更新 (Finish update).cmd`。
 - **任务提示“未确认完整”**：有几话的图还没下全。点那一行的**补全缺图**，只会补缺的部分。
@@ -456,7 +457,7 @@ certutil -hashfile MangaGet-v38-windows-x64.zip SHA256
 **想确认文件是从公开的代码做出来的**（v72 起）：GitHub 会为每一版签名，写明是哪个 commit 做的。装好 [GitHub CLI](https://cli.github.com/)，登录后执行：
 
 ```
-gh attestation verify MangaGet-v73-windows-x64.zip -R ohpargsohp/MangaGet
+gh attestation verify MangaGet-v1.0.0-windows-x64.zip -R ohpargsohp/MangaGet
 ```
 
 看到 `Verification succeeded` 就对了。这只证明文件的来源，不代表程序没有问题。

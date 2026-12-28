@@ -70,7 +70,7 @@ def dll_version(path: Path) -> str:
     return f"{f.fileVersionMS >> 16}.{f.fileVersionMS & 0xffff}.{f.fileVersionLS >> 16}.{f.fileVersionLS & 0xffff}"
 
 
-def cyclonedx(version: int, app: Path, package: Path, parts: list[dict], found: dict[str, dict]) -> dict:
+def cyclonedx(version: str, app: Path, package: Path, parts: list[dict], found: dict[str, dict]) -> dict:
     files, mine = sort_files(sorted(f.relative_to(app).as_posix() for f in app.rglob("*") if f.is_file()), parts)
 
     def sha(f: Path) -> list[dict]:
@@ -101,8 +101,8 @@ def cyclonedx(version: int, app: Path, package: Path, parts: list[dict], found: 
     return {"$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json", "bomFormat": "CycloneDX", "specVersion": "1.6",
             "serialNumber": f"urn:uuid:{uuid.uuid4()}", "version": 1,
             "metadata": {"timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "lifecycles": [{"phase": "post-build"}],
-                         "tools": {"components": [{"type": "application", "name": "tools/sbom.py", "version": str(version)}]},
-                         "component": {"type": "application", "bom-ref": "mangaget", "name": "MangaGet", "version": str(version), "hashes": sha(package),
+                         "tools": {"components": [{"type": "application", "name": "tools/sbom.py", "version": version}]},
+                         "component": {"type": "application", "bom-ref": "mangaget", "name": "MangaGet", "version": version, "hashes": sha(package),
                                        "licenses": [{"expression": "MIT"}], "purl": f"pkg:github/ohpargsohp/MangaGet@v{version}",
                                        "externalReferences": [{"type": "distribution", "url": f"{REPO}/releases/download/v{version}/{package.name}"},
                                                               {"type": "vcs", "url": REPO}],
@@ -125,7 +125,7 @@ def rows(parts: list[dict], found: dict[str, dict]) -> list[list[str]]:
     return sorted(out, key=lambda x: list(COLORS).index(x[0]))
 
 
-def sheet(version: int, parts: list[dict], found: dict[str, dict], to: Path) -> None:
+def sheet(version: str, parts: list[dict], found: dict[str, dict], to: Path) -> None:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.worksheet.table import Table
@@ -163,7 +163,7 @@ def sheet(version: int, parts: list[dict], found: dict[str, dict], to: Path) -> 
     book.save(to)
 
 
-def write(version: int, app: Path, package: Path, found: dict[str, dict]) -> None:
+def write(version: str, app: Path, package: Path, found: dict[str, dict]) -> None:
     parts = components()
     for p in parts:
         if "dll" in p:

@@ -7,9 +7,10 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
-from tests.helper import JPG, Case
+from tests.helper import JPG, NEXT, Case
 from tests.test_window import WindowTest as _Window
 from core import VERSION, chapter_store, version
+from core.version import key
 from core.chapter_store import safe_name
 from core.parser_engine import Chapter, reading_order
 
@@ -178,10 +179,10 @@ class ShelfTest(_Window):
     def test_new_version_is_shown_and_remembered(self):
         w = self.open()
         self.assertTrue(w.new_version_btn.isHidden())
-        with self.github(f"v{VERSION + 1}"):
+        with self.github(f"v{NEXT}"):
             self.ask(w)
         self.assertFalse(w.new_version_btn.isHidden())
-        self.assertIn(f"v{VERSION + 1}", w.new_version_btn.text())
+        self.assertIn(f"v{NEXT}", w.new_version_btn.text())
         w._auto_check_version()
         self.assertIsNone(w._version_checker, "一天只問一次")
         with mock.patch("gui.main_window.QDesktopServices.openUrl") as url:
@@ -194,13 +195,34 @@ class ShelfTest(_Window):
         self.assertIn("Update", w.new_version_btn.text())
         w.close()
 
+    def test_order_of_versions(self):
+        """1.0.0 以前只有一個數字（v73），一定比 1.0.0 舊；看不懂的標籤不能當成新版。"""
+        line = ["72", "73", "1.0.0", "1.0.1", "1.0.10", "1.2.0", "1.10.0", "2.0.0"]
+        self.assertEqual(sorted(reversed(line), key=key), line)
+        self.assertEqual([version.version_number(f"v{n}") for n in line], line)
+        for tag in ("1.0.1", "v1.0", "v1.0.1-beta", "v01.0.1", "v1.0.1.1", "v１.0.1", "v1.0.99999", "v1.0.1\n", "v0.0.0", "v", "", None, 101):
+            self.assertEqual(version.version_number(tag), "", repr(tag))
+        self.assertTrue(version.newer(NEXT))
+        self.assertFalse(version.newer(VERSION) or version.newer("9999") or version.newer(""))
+
+    def test_settings_from_before_three_part_versions(self):
+        """v73 存的是整數。讀得懂，也不要改掉它：退回舊版時還用得到。"""
+        w = self.open()
+        w._settings["latest_version"] = 99
+        w._refresh_version()
+        self.assertTrue(w.new_version_btn.isHidden())
+        with self.github(f"v{NEXT}"):
+            self.ask(w)
+        self.assertEqual((w._settings["latest_version"], w._settings["newest"]), (99, NEXT))
+        w.close()
+
     def test_same_version_failure_and_switch(self):
         w = self.open()
         with self.github(f"v{VERSION}"):
             self.ask(w)
         self.assertTrue(w.new_version_btn.isHidden())
         self.assertIn("已經是最新版", w.version_hint.text())
-        for tag, code in (("v99", 403), ("nightly", 200), (None, 200)):
+        for tag, code in ((f"v{NEXT}", 403), ("nightly", 200), (None, 200)):
             w._settings["version_checked"] = 0
             with self.github(tag, code):
                 self.ask(w)

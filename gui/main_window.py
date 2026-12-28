@@ -23,7 +23,7 @@ from core.mcp import ALLOW_FILE
 from core.parser_engine import reading_order, typo_urls
 from core.proxy import GITHUB
 from core.shelf import record_id
-from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker
+from core.version import CHECK_EVERY, DOWNLOAD_PAGE, VERSION, VersionChecker, newer
 from engine.ai_manage import AiManage
 from engine.ai_tools import AiTools
 from engine.base import Engine
@@ -233,12 +233,16 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
         self._refresh_version()
         c.start()
 
-    def _on_version_found(self, latest: int) -> None:
+    def _latest(self) -> str:
+        """上次問到的最新版。1.0.0 以前存在 latest_version，是整數；換了名字，退回舊版時它才不會看不懂。"""
+        return str(self._settings.get("newest") or "")
+
+    def _on_version_found(self, latest: str) -> None:
         self._version_failed = not latest
         if latest:                                  # 問不到就下次再問，保留原本知道的
-            if latest > max(VERSION, self._settings.get("latest_version", 0)):
+            if newer(latest) and newer(latest, self._latest()):
                 self._log(tr("MangaGet 有新版 v{n}", n=latest))
-            self._settings.update(latest_version=latest, version_checked=time.time())
+            self._settings.update(newest=latest, version_checked=time.time())
             self._save_settings()
 
     def _on_version_checked(self) -> None:
@@ -248,27 +252,27 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
 
     def _refresh_version(self) -> None:
         """側欄的新版提醒，和設定頁那一行。"""
-        latest = self._settings.get("latest_version", 0)
-        newer = latest > VERSION
-        self.new_version_btn.setVisible(newer)
-        if newer:
+        latest = self._latest()
+        has_new = newer(latest)
+        self.new_version_btn.setVisible(has_new)
+        if has_new:
             put(self.new_version_btn, "更新到 v{n}", n=latest)
         busy = self._version_checker is not None
         text = "目前是 v{n}。"
         if busy:
             text = "目前是 v{n}。正在檢查…"
-        elif newer:
+        elif has_new:
             text = "目前是 v{n}，最新是 v{latest}。按「更新」就會自己下載、換成新版，書籤和設定都會留著。"
         elif getattr(self, "_version_failed", False):
             text = "目前是 v{n}。這次問不到 GitHub，晚點再試。"
         elif latest:
             text = "目前是 v{n}，已經是最新版。"
         put(self.version_hint, text, n=VERSION, latest=latest)
-        put(self.version_btn, "更新" if newer else "檢查新版")
+        put(self.version_btn, "更新" if has_new else "檢查新版")
         self.version_btn.setEnabled(not busy)
 
     def _on_version_clicked(self) -> None:
-        if self._settings.get("latest_version", 0) > VERSION:
+        if newer(self._latest()):
             self._update_now()
         else:
             self._check_version()
@@ -290,8 +294,8 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
             self.toast.say("這裡不能自動更新，已經幫你打開下載頁面")
             self._open_download_page()
             return
-        self._log(tr("開始更新到 v{n}", n=self._settings.get("latest_version", 0)))
-        d = UpdateDialog(self, self._settings.get("latest_version", 0))
+        self._log(tr("開始更新到 v{n}", n=self._latest()))
+        d = UpdateDialog(self, self._latest())
         ok = d.exec()
         why = d.why
         d.deleteLater()

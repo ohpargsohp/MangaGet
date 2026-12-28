@@ -202,7 +202,7 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v73 on Windows 10 with Python 3.14.11, 2026-12-28:
+v1.0.0 on Windows 10 with Python 3.14.11, 2026-12-28:
 
 | Check | Result |
 | :--- | :--- |

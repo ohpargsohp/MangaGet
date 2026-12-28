@@ -267,7 +267,7 @@ class Server:
         def reply(result: dict, keep: bool = False) -> None:
             if new:
                 result = {"resultType": "complete", **result,
-                          "_meta": {META + "serverInfo": {"name": "MangaGet", "version": str(VERSION)}}}
+                          "_meta": {META + "serverInfo": {"name": "MangaGet", "version": VERSION}}}
                 if keep:
                     result |= {"ttlMs": 0, "cacheScope": "private"}
             self._send({"id": rid, "result": result})
@@ -277,7 +277,7 @@ class Server:
             asked = params.get("protocolVersion")
             self.spec = asked if asked in OLD else OLD[-1]
             reply({"protocolVersion": self.spec, "capabilities": {"tools": {"listChanged": True}},
-                   "serverInfo": {"name": "MangaGet", "version": str(VERSION)}, "instructions": INSTRUCTIONS})
+                   "serverInfo": {"name": "MangaGet", "version": VERSION}, "instructions": INSTRUCTIONS})
         elif method == "server/discover":
             reply({"supportedVersions": list(NEW), "capabilities": {"tools": {"listChanged": True}}, "instructions": INSTRUCTIONS}, keep=True)
         elif method == "ping":

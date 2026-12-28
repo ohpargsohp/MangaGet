@@ -1,6 +1,13 @@
-# 在自己電腦跑 python -m tests 時會一起檢查，GitHub 上不跑。只開「真的會出錯」的規則，不管排版
+# 在自己電腦跑 python -m tests 時會一起檢查，GitHub 上不跑。只開「真的會出錯」和「一定不安全」的規則，不管排版
 target-version = "py310"
 
 [lint]
-select = ["E9", "F", "B", "PLE"]
+select = ["E9", "F", "B", "PLE",
+          "S301", "S302", "S306", "S307",       # pickle、marshal、不安全的暫存檔、eval
+          "S501", "S506",                       # 不檢查憑證、會執行內容的 yaml.load
+          "S602", "S604", "S605", "S607"]       # 經過 shell 執行、叫別的程式沒寫完整路徑
 ignore = ["B905"]           # zip() 長度不同是故意的
+
+[lint.per-file-ignores]
+"tests/*" = ["S"]
+"tools/*" = ["S607"]          # 只在自己的電腦跑

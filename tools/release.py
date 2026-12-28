@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -33,10 +34,13 @@ ZIP = ROOT / "dist" / f"MangaGet-v{VERSION}-windows-x64.zip"
 def check_versions() -> None:
     """查漏洞和成分表看的是寫下來的版本，要跟真的裝著的一樣。"""
     wrong = [f"{name} 裝的是 {have}，要 {want}" for name, want in sbom.pins().items() if (have := metadata.version(name)) != want]
+    # 沒寫在 requirements-build.txt 的，每次會裝到當天最新的，不知道換了什麼。PySide6 拆成的那幾個，它自己有固定版本
+    loose = {re.sub(r"[-_.]+", "-", d.name).lower() for d in metadata.distributions()} - {re.sub(r"[-_.]+", "-", n) for n in sbom.pins()}
+    wrong += [f"{name} 沒有固定版本" for name in sorted(loose - {"pip", "ruff"}) if not name.startswith(("pyside6-", "shiboken6"))]
     if (now := ".".join(map(str, sys.version_info[:3]))) != sbom.PARTS["python"]:
         wrong.append(f"Python 是 {now}，要 {sbom.PARTS['python']}")
     if wrong:
-        raise SystemExit("版本跟寫的不一樣，先跑 pip install -r requirements-build.txt：\n" + "\n".join(wrong))
+        raise SystemExit("版本不對，請用乾淨的環境跑 pip install -r requirements-build.txt：\n" + "\n".join(wrong))
 
 
 def build() -> None:
@@ -56,7 +60,7 @@ def check_about() -> None:
     from PyInstaller.utils.win32.versioninfo import read_version_info_from_executable
     for name in ("MangaGet.exe", "mangaget-cli.exe"):
         info = str(read_version_info_from_executable(str(APP / name)) or "")
-        if "'ProductName', 'MangaGet'" not in info.replace('"', "'").replace("u'", "'") or f"{VERSION}.0.0.0" not in info:
+        if "'ProductName', 'MangaGet'" not in info.replace('"', "'").replace("u'", "'") or f"'{VERSION}.0'" not in info.replace('"', "'").replace("u'", "'"):
             raise SystemExit(f"{name} 的名稱或版本不對：\n{info}")
     print("名稱和版本：正常")
 

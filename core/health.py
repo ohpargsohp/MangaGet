@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 from . import VERSION, ai_apps, net
 from .cbz import has_disk
 from .proxy import FOLLOW, ProxyTrouble, Route, system_proxy
+from .spawn import windows
 
 FILES = ("settings.json", "shelf.json", "bookmarks.json", "history.json", "updates.json", "tasks.json", "intros.json", "cbz.json",
          "ai_log.json", "ai_allow.json")
@@ -253,7 +254,7 @@ def scheduled(xml: str) -> list[str]:
 def _tasks_xml() -> str:
     if sys.platform != "win32":
         return ""
-    got = subprocess.run(["schtasks", "/Query", "/XML"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
+    got = subprocess.run([windows(r"System32\schtasks.exe"), "/Query", "/XML"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
                          creationflags=subprocess.CREATE_NO_WINDOW)
     raw = got.stdout
     return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "mbcs", errors="replace")

@@ -406,6 +406,7 @@ The same details go to `mangaget.log`, along with requests that were turned away
 - **Its settings couldn't be changed**: The file has an unusual format, so MangaGet left it alone. Click **Copy settings** and paste them yourself.
 - **To go back to the old settings**: Click **Remove**. There is also a backup with a name ending in `.bak-mangaget`.
 
+- **If v73 or earlier shows no update**: Version numbers have had three parts since 1.0.0, and older versions can't read them, so you need to replace the files yourself this once. Close MangaGet and every AI app connected to it, [download the new version](https://github.com/ohpargsohp/MangaGet/releases/latest), unzip it, copy everything inside into your existing MangaGet folder, and choose to replace. Your shelf, settings, and manga stay, and one-click updates work again from then on.
 - **If the one-click update doesn't work**: Your old version comes back by itself and works as before. Antivirus software is the usual cause. Try again later, or get the new version from the download page, close MangaGet, and copy the files over.
 - **If the power went out during an update and MangaGet won't open**: Open `MangaGet.exe` again and it finishes the update first. If that doesn't work, double-click `點我完成更新 (Finish update).cmd` in the same folder.
 - **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
@@ -456,7 +457,7 @@ If the two match, you have the same file that is on GitHub, unchanged. **One-cli
 **To confirm that the file was built from the public code** (v72 and later): GitHub signs every release and records which commit it came from. Install the [GitHub CLI](https://cli.github.com/), sign in, and run:
 
 ```
-gh attestation verify MangaGet-v73-windows-x64.zip -R ohpargsohp/MangaGet
+gh attestation verify MangaGet-v1.0.0-windows-x64.zip -R ohpargsohp/MangaGet
 ```
 
 Look for `Verification succeeded`. This proves only where the file came from, not that the app has no flaws.

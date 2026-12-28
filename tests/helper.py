@@ -18,6 +18,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import core.version  # noqa: E402
+NEXT = "{}.{}.{}".format(*core.version.key(core.version.VERSION)[:2], core.version.key(core.version.VERSION)[2] + 1)      # 下一版
 core.version.LATEST_API = "http://127.0.0.1:9/"        # 測試時不要真的去問 GitHub
 import gui.shelf_page  # noqa: E402
 gui.shelf_page.INTRO_DELAY = 10 ** 8                   # 不要自己去找說明，要測的時候再叫它

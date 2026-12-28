@@ -21,6 +21,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 OLD, HERE = Path(sys.argv[1]).resolve(), Path(__file__).resolve().parent
 sys.path[0] = str(OLD)
 os.chdir(OLD)
+NUMBER = 10 ** 6                 # 下面用。1.0.0 以前的版本是一個數字
 KEEP_OUT = {"covers", "plugins", "__pycache__", ".lock", ".ai.json"}         # 快取、內建的檔案、每次打開都換的
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -28,6 +29,8 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from core import VERSION  # noqa: E402
 from core.download_manager import TaskState  # noqa: E402
 from tests.helper import FakeSite  # noqa: E402
+if isinstance(VERSION, int):
+    NUMBER = VERSION
 
 
 def make(base: Path) -> str:
@@ -72,10 +75,10 @@ def make(base: Path) -> str:
     if hasattr(w, "_set_level"):                        # v31 起有 AI 權限
         w._set_ai(True)
         w._set_level("tasks", "ask")
-        w._set_level("delete" if VERSION >= 32 else "shelf", "off")
+        w._set_level("delete" if NUMBER >= 32 else "shelf", "off")
     if hasattr(w, "_pick_proxy"):                       # v47 起有代理；只讓檢查新版走它，假網站照舊直接連
         pid = w.proxies.put("範例代理", "socks5", "proxy.example", 1080).id
-        w._pick_proxy("github", [pid] if VERSION >= 51 else pid)
+        w._pick_proxy("github", [pid] if NUMBER >= 51 else pid)
     pump(lambda: True, "")
     time.sleep(1.2)                                     # 有的檔案晚一秒才存
     app.processEvents()

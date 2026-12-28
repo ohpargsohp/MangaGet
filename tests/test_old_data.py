@@ -9,10 +9,11 @@ import unittest
 from core import ai_desk
 from core.chapter_store import count_saved
 from core.download_manager import TaskState
+from core.version import key
 from tests.helper import JPG, ROOT, Case, FakeSite, qt_app
 
 OLD = ROOT / "tests" / "old"
-VERSIONS = sorted((p for p in OLD.iterdir() if p.is_dir() and p.name.startswith("v")), key=lambda p: int(p.name[1:]))
+VERSIONS = sorted((p for p in OLD.iterdir() if p.is_dir() and p.name.startswith("v")), key=lambda p: key(p.name[1:]))
 
 
 class OldDataTest(Case):

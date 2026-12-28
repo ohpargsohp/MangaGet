@@ -10,7 +10,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-from tests.helper import Case, qt_app
+from tests.helper import NEXT, Case, qt_app
 from tests.test_manage import ManageCase
 from core import VERSION, updater, version
 
@@ -26,7 +26,7 @@ def package(text="new", evil=""):
 
 
 class FakeGitHub:
-    def __init__(self, test, data, number=VERSION + 1, digest=None, cut=0, size=None):
+    def __init__(self, test, data, number=NEXT, digest=None, cut=0, size=None):
         self.data, self.cut, self.ranges = data, cut, []
         fake = self
         name = f"MangaGet-v{number}-windows-x64.zip"
@@ -108,12 +108,12 @@ class PrepareTest(Case):
                 self.assertIn("內容不對", self.run_it()["failed"])
 
     def test_only_our_own_release_files(self):
-        good = {"name": "MangaGet-v30-windows-x64.zip", "size": 5, "digest": "sha256:" + "a" * 64,
-                "browser_download_url": updater.SOURCE + "v30/MangaGet-v30-windows-x64.zip"}
-        self.assertEqual(updater.read_release({"tag_name": "v30", "assets": [good]}).number, 30)
+        good = {"name": "MangaGet-v3.0.1-windows-x64.zip", "size": 5, "digest": "sha256:" + "a" * 64,
+                "browser_download_url": updater.SOURCE + "v3.0.1/MangaGet-v3.0.1-windows-x64.zip"}
+        self.assertEqual(updater.read_release({"tag_name": "v3.0.1", "assets": [good]}).number, "3.0.1")
         for bad in ({"digest": None}, {"digest": "md5:1"}, {"browser_download_url": "https://example.com/a.zip"}, {"name": "x.zip"}):
             with self.assertRaises(updater.UpdateError):
-                updater.read_release({"tag_name": "v30", "assets": [good | bad]})
+                updater.read_release({"tag_name": "v3.0.1", "assets": [good | bad]})
 
     def test_next_update_works_while_ai_apps_stay_open(self):
         """更新時 AI 接著：舊檔案還在用、刪不掉。v68 以前，下一次更新會一直失敗。"""
@@ -285,9 +285,9 @@ class WindowTest(ManageCase):
     def press(self, **github):
         FakeGitHub(self, package(), **github)
         w = self.w
-        w._settings["latest_version"] = VERSION + 1
+        w._settings["newest"] = NEXT
         w._refresh_version()
-        self.assertIn(f"v{VERSION + 1}", w.new_version_btn.text())
+        self.assertIn(f"v{NEXT}", w.new_version_btn.text())
         with mock.patch.object(w, "_can_update", return_value=True):
             w.new_version_btn.click()
 
@@ -345,7 +345,7 @@ class WindowTest(ManageCase):
         self.assertIn("已經換回", self.w.toast.words.text())
 
     def test_source_copy_opens_the_page(self):
-        self.w._settings["latest_version"] = VERSION + 1
+        self.w._settings["newest"] = NEXT
         with mock.patch("gui.main_window.QDesktopServices.openUrl") as url:
             self.w._on_version_clicked()
         self.assertEqual(url.call_args[0][0].toString(), version.DOWNLOAD_PAGE)

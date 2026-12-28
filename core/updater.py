@@ -51,7 +51,7 @@ class UpdateError(Exception):
 
 @dataclass
 class Release:
-    number: int
+    number: str
     url: str
     size: int
     sha256: str
@@ -157,7 +157,7 @@ class Updater(QThread):
             r = s.get(version.LATEST_API, headers={"Accept": "application/vnd.github+json"}, timeout=15, **self.route.args())
             r.raise_for_status()
             new = read_release(r.json())
-            if new.number <= VERSION:
+            if not version.newer(new.number):
                 raise UpdateError(tr("已經是最新版了"))
             if not 0 < new.size <= MAX_ZIP:
                 raise UpdateError(tr("下載的檔案內容不對"))
@@ -335,7 +335,7 @@ def finish(base: Path, pid: int, spawn=spawn, start_wait: float = START_WAIT, mo
         log.info("開始換檔案")
         _swap(base)
         why = "start"
-        app = spawn(base / EXE, ARG_AFTER, str(VERSION))
+        app = spawn(base / EXE, ARG_AFTER, VERSION)
         if _started(base, app, start_wait):
             cmd.unlink(missing_ok=True)
             log.info(f"完成，現在是 v{VERSION}")

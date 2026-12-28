@@ -93,15 +93,15 @@ a.datas = [x for x in a.datas if not unused_file(x[0])]
 print(f"[MangaGet.spec] 拿掉 {before - len(a.binaries) - len(a.datas)} 個用不到的檔案")
 pyz = PYZ(a.pure)
 
-VERSION = int(re.search(r"^VERSION = (\d+)", (ROOT / "core" / "__init__.py").read_text(encoding="utf-8"), re.MULTILINE).group(1))
+VERSION = re.search(r'^VERSION = "(\d+\.\d+\.\d+)"', (ROOT / "core" / "__init__.py").read_text(encoding="utf-8"), re.MULTILINE).group(1)
 
 
 def about(name: str, what: str) -> VSVersionInfo:
     """按右鍵 → 內容看得到的名稱和版本。工作管理員、防毒和防火牆的視窗也用 FileDescription 稱呼這個程式。"""
-    number = (VERSION, 0, 0, 0)
-    words = {"CompanyName": "Gregory", "FileDescription": what, "FileVersion": f"{VERSION}.0.0.0", "InternalName": name,
+    number = (*map(int, VERSION.split(".")), 0)
+    words = {"CompanyName": "Gregory", "FileDescription": what, "FileVersion": f"{VERSION}.0", "InternalName": name,
              "LegalCopyright": "Copyright (c) 2026 Gregory. MIT License.", "OriginalFilename": f"{name}.exe",
-             "ProductName": "MangaGet", "ProductVersion": f"{VERSION}.0.0.0"}
+             "ProductName": "MangaGet", "ProductVersion": f"{VERSION}.0"}
     return VSVersionInfo(
         ffi=FixedFileInfo(filevers=number, prodvers=number),
         kids=[StringFileInfo([StringTable("040904B0", [StringStruct(k, v) for k, v in words.items()])]),
