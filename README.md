@@ -4,6 +4,7 @@
 [![Windows 10+](https://img.shields.io/badge/Windows-10%2B-0078D4)](https://github.com/ohpargsohp/MangaGet/releases/latest)
 [![MCP: 22 tools](https://img.shields.io/badge/MCP-22_tools-6E56CF)](docs/GUIDE.md#let-ai-do-it)
 [![License: MIT](https://img.shields.io/github/license/ohpargsohp/MangaGet?label=License&color=0a7bbb)](LICENSE)
+[![MangaGet on Glama](https://glama.ai/mcp/servers/ohpargsohp/MangaGet/badges/score.svg)](https://glama.ai/mcp/servers/ohpargsohp/MangaGet)
 
 *Vibe coded. Vibe used. Human approved.*
 
