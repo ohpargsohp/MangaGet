@@ -456,7 +456,7 @@ If the two match, you have the same file that is on GitHub, unchanged. **One-cli
 **To confirm that the file was built from the public code** (v72 and later): GitHub signs every release and records which commit it came from. Install the [GitHub CLI](https://cli.github.com/), sign in, and run:
 
 ```
-gh attestation verify MangaGet-v72-windows-x64.zip -R ohpargsohp/MangaGet
+gh attestation verify MangaGet-v73-windows-x64.zip -R ohpargsohp/MangaGet
 ```
 
 Look for `Verification succeeded`. This proves only where the file came from, not that the app has no flaws.

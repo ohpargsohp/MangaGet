@@ -1134,7 +1134,14 @@ class ToolTest(_Window):
             self.pump(lambda: all(t.state == TaskState.DONE for t in w.dl.tasks))
             return r
         self.assertEqual(get("1-3")["on_disk_before_this"], {"count": 0})
-        shutil.rmtree(self.dir / "Comic" / "漫畫")
+
+        def deleted():
+            try:
+                shutil.rmtree(self.dir / "Comic" / "漫畫")
+            except PermissionError:             # Windows 上剛好有人在讀（做縮圖、防毒），等一下就能刪；一直刪不掉才是真的沒關檔案
+                return False
+            return True
+        self.pump(deleted)
         r = get("4-5")
         self.assertEqual((r["on_disk_before_this"], r["earlier_not_on_disk"]), ({"count": 0}, {"count": 3, "numbers": "1-3"}))
         self.assertIn("Never say they are downloaded", r["next"])
