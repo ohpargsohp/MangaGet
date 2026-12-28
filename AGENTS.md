@@ -38,6 +38,7 @@ python -m unittest tests.test_ai.DeskTest -v      # one class
 python -m ruff check core/ai_desk.py              # only the file you changed
 ```
 
+- When the maintainer asks you to push, use `python tools/push.py`, never `git push`. It runs every test, builds the app, and opens it, and pushes only if all of that works. If only documents changed, it checks just the documents. It works only on Windows when code changed.
 - Run `pip install ruff` once. Without it, `python -m tests` skips the code check and still passes.
 - On Linux without a screen, put `QT_QPA_PLATFORM=offscreen` in front.
 - `python smoke_test.py` contacts every real site: search, chapter list, image addresses, one image. Run it once before a release, on your own machine, never on GitHub. After changing a parser, test only that site, such as `python smoke_test.py dm5`. A site that fails is something to report, not a reason to skip the release.

@@ -10,7 +10,7 @@ import zipfile
 from unittest import mock
 
 from tests.helper import ROOT, Case
-from tools import connector, sbom, vulns
+from tools import connector, push, sbom, vulns
 
 QT_BUG = {"containers": {"cna": {"title": "SVG", "descriptions": [{"value": "x"}], "affected": [
     {"modules": ["qtsvg"], "versions": [{"status": "affected", "version": "6.9.0", "lessThan": "6.11.2"}, {"status": "unknown", "version": "0"}]}]}}}
@@ -136,6 +136,19 @@ class SbomTest(Case):
             self.assertRegex(note, r"^# v\d+\.\d+\.\d+", action)
         for name in re.findall(r"dist/(MangaGet-\S+)", workflow):
             self.assertTrue(name.isascii(), name)
+
+
+class PushTest(Case):
+    """推上 main 以前要做哪幾步。把程式當成文件的話，沒測過、打包不起來的東西就推上去了。"""
+
+    def test_only_documents_skip_the_tests_and_the_build(self):
+        docs = ["README.md", "docs/GUIDE-TW.md", "docs/demo.webp", "llms.txt", "skills/mangaget/SKILL.md"]
+        self.assertEqual(list(push.steps(docs, []).values()), [["-m", "tests", "test_docs"]])
+        full, build, guard = ["-m", "tests"], ["tools/release.py"], ["tools/guard_check.py"]
+        self.assertEqual(list(push.steps(docs, ["v9.9.9"]).values()), [full, guard, build], "要發布就全部做")
+        for code in ("core/proxy.py", "requirements.txt", "sites/dm5.yaml", ".github/workflows/windows.yml", "tests/REMOVED.md",
+                     "tests/test_docs.py", "connector/README.txt", "assets/icon.ico", "ruff.toml", "docs/tool.py"):
+            self.assertEqual(list(push.steps([*docs, code], []).values()), [full, build], code)
 
 
 class ConnectorTest(Case):
