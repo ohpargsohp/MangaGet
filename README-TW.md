@@ -342,6 +342,6 @@ python main.py
 
 - **網站解析**：程式自行撰寫。8comic、DM5、漫畫櫃、GoDa、漫畫1234 的網頁結構與解讀方式參考 [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)（Apache License 2.0）；其中 GoDa 圖片清單的還原步驟依其做法改寫
 - **8comic** 另參考 [WLComics](https://github.com/WebberLai/WLComics)、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 與 [ComicCrawler](https://github.com/eight04/ComicCrawler)；**DM5** 一次取得整話圖片的做法參考 [ComicCrawler](https://github.com/eight04/ComicCrawler)
-- **網站文字提醒、由 AI 自行接上、回答長度上限、決定清單、舊版資料測試、測試保護**：構想來自 [Arroxy](https://github.com/Arroxy/Arroxy)，程式自行撰寫
+- **網站文字提醒、由 AI 自行接上、回答長度上限、決定清單、舊版資料測試、測試保護、與上一版的相容檢查**：構想來自 [Arroxy](https://github.com/Arroxy/Arroxy)，程式自行撰寫
 - **新話異常攔截、斷網等待、健檢**：構想來自 [MeManga](https://github.com/meellm/MeManga)，程式自行撰寫
 - **授權**：以 [MIT License](LICENSE) 釋出。隨附的第三方套件（包括 PySide6 / Qt）依其各自的授權

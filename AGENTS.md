@@ -12,7 +12,22 @@ Read [docs/DECISIONS.md](docs/DECISIONS.md) before you suggest or change anythin
 - Do not push to `main`, create a tag, or publish a release unless the maintainer asked for exactly that.
 - Never run tests on GitHub. `.github/workflows/` only packages the app. Run tests on your own machine.
 - Do not raise the speed limits in `core/download_manager.py` or shorten the waits. Being gentle on the manga sites matters more than speed.
+- Do not copy code from a GPL, AGPL, LGPL, or MPL project. MangaGet is under the MIT License, so read such a project for ideas only and write your own code. Code under MIT, BSD, or Apache-2.0 may be copied if its notice is kept.
 - In the README credits, list only projects whose code or ideas were really used. If you are not sure, ask. Who did what goes in `docs/CREDITS-TW.md`, `docs/CREDITS-CN.md`, and `docs/CREDITS.md`, not in the README.
+
+## Never touch
+
+- The maintainer's own MangaGet folder, shelf, or downloads. Test with a copy, or with the fake sites in `tests/`. Reading is fine.
+- A MangaGet window you did not start. Stop only processes you started, by their process ID, never by name.
+
+## Reviewing
+
+- To ask for a change, say who would run into the problem, what they would do, and what would go wrong. Anything less, such as a matter of style, is a suggestion and does not block a release.
+- Try it before you report it. Say what you ran and what you only read. Check the finding against the newest version first.
+
+## Handing over
+
+- List what you left undone, what you did not test, and every bug you noticed on the way, even if you did not fix it.
 
 ## Check your work
 
@@ -28,6 +43,9 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - `python smoke_test.py <URL>` contacts a real site. Use it only after changing a parser, and only a few times.
 - `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.
 - Every bug fix needs a test that fails without the fix.
+- Most missed bugs work in the place you tested and fail somewhere else. For every change, go through the window, the AI tools, `mangaget-cli`, running without a window, undo, and all three languages.
+- What the last release accepted must still work: `tests/test_kept.py` compares every AI tool, parameter, and command with it. Other people's scripts and AI apps that have not been restarted still use the old ones.
+- A new AI tool must be run in `test_every_tool_reminds_when_it_shows_site_text` in `tests/test_verify.py`, or that test fails.
 - Before you add a test, name the mistake it would catch and check that no other test catches it. Test what the user or the AI sees, not internal tables.
 - Say where a sample page in a test came from: captured from the real site (with the date), or written by hand (and what it imitates).
 - Before a release, use the new version as a newcomer would: only the first screen and `--help`, with a few mistakes on purpose. Every error message should say what went wrong and what to do next.

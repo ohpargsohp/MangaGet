@@ -3,6 +3,7 @@
 
 跟上一個版本的標籤比：每個測試的名稱要還在，裡面的檢查（assert…）不能變少。真的要拿掉的，在 tests/REMOVED.md 寫一行原因：
     - `test_名稱`：為什麼可以拿掉
+AI 工具和指令也一樣（v68）：上一版收的參數，這一版還要收。寫原因時用 `工具.參數`。
 搬到別的檔案或類別不算；改名算拿掉一個。看不出來的：迴圈裡少列幾種情況、把檢查改鬆但個數一樣，所以改測試時還是要看過。
 """
 
@@ -13,6 +14,7 @@ import unittest
 from collections import Counter
 
 from tests.helper import ROOT
+from core import ai_tools, cli
 
 WHY = ROOT / "tests" / "REMOVED.md"
 
@@ -39,7 +41,42 @@ def lost(before: Counter, now: Counter) -> dict[str, str]:
 
 
 def reasons(text: str) -> dict[str, str]:
-    return {m[1]: m[2].strip() for m in re.finditer(r"(?m)^- `(\w+)`：(.*)$", text)}
+    return {m[1]: m[2].strip() for m in re.finditer(r"(?m)^- `([\w.]+)`：(.*)$", text)}
+
+
+def broken(old: dict, new: dict, where: str) -> dict[str, str]:
+    """照舊說明寫的參數，新版會不會不收。{哪一個: 怎麼了}。放寬、多一個不用填的都沒關係。"""
+    out = {}
+    if old.get("type") != new.get("type"):
+        out[where] = "型別變了"
+    if "enum" in new and "enum" not in old:
+        out[where] = "只收幾種了"
+    elif gone := [v for v in old.get("enum", ()) if v not in new.get("enum", old.get("enum"))]:
+        out[where] = f"不收 {gone} 了"
+    for k, tighter in (("maximum", min), ("maxItems", min), ("minimum", max), ("minItems", max)):
+        if k in new and (k not in old or tighter(old[k], new[k]) != old[k]):
+            out[where] = f"{k} 變嚴了"
+    if "properties" in old:
+        for k, v in old["properties"].items():
+            if k in new.get("properties", {}):
+                out |= broken(v, new["properties"][k], f"{where}.{k}")
+            else:
+                out[f"{where}.{k}"] = "不見了"
+        out |= {f"{where}.{k}": "變成一定要填" for k in new.get("required", ()) if k not in old.get("required", ())}
+    if "items" in old:
+        out |= broken(old["items"], new.get("items", {}), where)
+    return out
+
+
+def tools(source: str) -> dict[str, dict]:
+    space: dict = {}
+    exec(compile(source, "ai_tools.py", "exec"), space)         # 自己以前的程式，只有資料
+    return {t["name"]: t["inputSchema"] for t in space["TOOLS"]}
+
+
+def commands(source: str) -> dict[str, str]:
+    return next(ast.literal_eval(n.value) for n in ast.parse(source).body
+                if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SHORT")
 
 
 def git(*args: str) -> str:
@@ -47,11 +84,45 @@ def git(*args: str) -> str:
 
 
 class KeptTest(unittest.TestCase):
-    def test_nothing_was_quietly_removed(self):
+    def last(self) -> str:
         try:
-            tag = git("describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^").strip()
+            return git("describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^").strip()
         except (OSError, subprocess.CalledProcessError):
             self.skipTest("不是完整的 git 專案，沒有上一版可以比")
+
+    def test_old_calls_still_work(self):
+        """別人的排程、Skill、還沒重開的 AI 程式，用的是上一版的工具、參數和指令。"""
+        tag, now = self.last(), {t["name"]: t["inputSchema"] for t in ai_tools.TOOLS}
+        old = tools(git("show", f"{tag}:core/ai_tools.py"))
+        self.assertGreater(len(old), 20, "上一版的工具沒有讀到")
+        bad = {k: "不見了" for k in old if k not in now}
+        for k in old.keys() & now.keys():
+            bad |= broken(old[k], now[k], k)
+        for k, word in commands(git("show", f"{tag}:core/cli.py")).items():
+            if cli.SHORT.get(k) != word:
+                bad[k] = f"指令 {word} 改名了"
+        why = reasons(WHY.read_text(encoding="utf-8"))
+        self.assertEqual([f"{k}：{what}" for k, what in sorted(bad.items()) if len(why.get(k, "")) < 8], [],
+                         f"跟 {tag} 比，以前的用法會壞掉。改回來，或在 tests/REMOVED.md 寫原因")
+
+    def test_it_notices_broken_calls(self):
+        text, some = {"type": "string"}, {"type": "array", "items": {"type": "string", "enum": ["a", "b"]}, "maxItems": 9}
+        old = {"type": "object", "properties": {"id": text, "n": {"type": "integer", "maximum": 50}, "ids": some}, "required": ["id"]}
+
+        def new(required=("id",), **props) -> dict:
+            return broken(old, {"type": "object", "properties": {k: v for k, v in (old["properties"] | props).items() if v}, "required": list(required)}, "t")
+        self.assertEqual(new(more=text, n={"type": "integer", "maximum": 99}), {}, "多一個不用填的、放寬，都沒關係")
+        self.assertEqual(new(id=None), {"t.id": "不見了"})
+        self.assertEqual(new(("id", "n")), {"t.n": "變成一定要填"})
+        self.assertEqual(new(("id", "x"), x=text), {"t.x": "變成一定要填"})
+        self.assertEqual(new(id={"type": "integer"}), {"t.id": "型別變了"})
+        self.assertEqual(new(n={"type": "integer", "maximum": 20}), {"t.n": "maximum 變嚴了"})
+        self.assertEqual(new(id=text | {"minItems": 1}), {"t.id": "minItems 變嚴了"})
+        self.assertEqual(new(ids=some | {"items": {"type": "string", "enum": ["a"]}}), {"t.ids": "不收 ['b'] 了"})
+        self.assertEqual(new(id=text | {"enum": ["a"]}), {"t.id": "只收幾種了"})
+
+    def test_nothing_was_quietly_removed(self):
+        tag = self.last()
         before: Counter = Counter()
         for name in git("ls-tree", "-r", "--name-only", tag, "tests").splitlines():
             if name.endswith(".py"):

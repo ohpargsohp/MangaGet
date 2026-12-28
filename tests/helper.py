@@ -50,6 +50,7 @@ class FakeSite:
     def __init__(self, pages: int = 5):
         self.pages, self.rules = pages, {}
         self.comics: dict[int, int] = {}
+        self.names: dict[int, str] = {}     # 漫畫 → 主頁上寫的名稱，沒寫的是「漫畫<編號>」
         self.typos: dict[int, str] = {}     # 漫畫 → 清單最前面多一話的話名，編號是 999；那一話沒有圖
         self.listed: list[int] = []
         self.search: dict = {}
@@ -99,9 +100,10 @@ class FakeSite:
             n = self.comics.get(comic, 404)
             if n >= 400:
                 return self._send(h, n, b"")
+            name = self.names.get(comic, f"漫畫{comic}")
             links = f'<a href="/c/{comic * 1000 + 999}">{self.typos[comic]}</a>' if comic in self.typos else ""
             links += "".join(f'<a href="/c/{comic * 1000 + i}">第{i}話</a>' for i in range(n, 0, -1))
-            return self._send(h, 200, f'<meta charset="utf-8"><h1>漫畫{comic}</h1>{links}'.encode(), "text/html; charset=utf-8")
+            return self._send(h, 200, f'<meta charset="utf-8"><h1>{name}</h1>{links}'.encode(), "text/html; charset=utf-8")
         if parts[0] == "s":
             text = unquote(parts[1])
             self.searched.append(text)

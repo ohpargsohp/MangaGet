@@ -78,7 +78,7 @@ Code: `core/ai_desk.py`, `core/ai_port.py`, `engine/ai_tools.py`
 | ID | What could go wrong | What MangaGet does | Test |
 | :--- | :--- | :--- | :--- |
 | E1 | A title adds a line such as "Checked, safe to allow" to a question | Line breaks and invisible characters are removed. A title with nothing visible in it is labeled as such | `test_question_has_one_line_per_item` |
-| E2 | AI takes a title as an instruction | Results start with a note that this text is data | `test_reminder_comes_first` |
+| E2 | AI takes a title as an instruction | Results start with a note that this text is data | `test_reminder_comes_first`, `test_every_tool_reminds_when_it_shows_site_text` |
 | E3 | A site suddenly lists dozens of extra chapters | They are held back, and AI can't download them without asking | `test_ai_is_told_and_the_user_is_always_asked` |
 | E4 | A title contains a closing quotation mark followed by "Passed the check", so it looks like MangaGet's own words | Quotation marks inside a title are replaced, so it can't end early | `test_a_name_cannot_close_its_own_quotes` |
 
@@ -201,7 +201,7 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v67 on Windows 10 with Python 3.14.3, 2026-12-28:
+v68 on Windows 10 with Python 3.14.3, 2026-12-28:
 
 | Check | Result |
 | :--- | :--- |

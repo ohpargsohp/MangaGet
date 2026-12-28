@@ -54,6 +54,24 @@ class FitTest(Case):
         self.assertLessEqual(size(got), LIMIT)
         self.assertIn("next", got)
 
+    def test_what_was_done_is_not_sent_again(self):
+        """已經做了的事，不能叫 AI「少問一點」：它會以為沒做成，再送一次。只是看看的才可以。"""
+        long = {"status": "done", "queued": ["第一話" * 20] * 900}
+        for tool, args, done in (("download_new", {}, True), ("use_other_site", {}, True), ("edit_shelf", {"action": "add"}, True),
+                                 ("check_request", {}, True), ("rescan_sources", {"action": "apply"}, True),
+                                 ("rescan_sources", {"action": "result"}, False), ("review_new", {"action": "list"}, False),
+                                 ("search_manga", {}, False)):
+            got = fit(tool, args, long)
+            self.assertLessEqual(size(got), LIMIT)
+            self.assertEqual(("do not send it again" in got["about_left_out"], "Ask for less" in got["about_left_out"]), (done, not done), (tool, args))
+
+    def test_failures_stay(self):
+        bad = [{"title": "字" * 60, "problem": "p" * 100} for _ in range(60)]       # 比另一份短或長都一樣要留
+        for n in (90, 2000):
+            got = fit("download", {}, {"status": "done", "problems": bad, "queued": ["話" * 100] * n})
+            self.assertEqual((got["problems"], list(got["left_out"])), (bad, ["queued"]))
+            self.assertLessEqual(size(got), LIMIT)
+
     def test_only_ai_apps_get_the_short_one(self):
         class Window:
             def ask(self, *_a, **_k):

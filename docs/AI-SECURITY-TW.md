@@ -78,7 +78,7 @@ MangaGet 讓 AI 程式透過 MCP 幫你找漫畫、下載、整理書架。這�
 | 編號 | 可能出的事 | MangaGet 怎麼做 | 測試 |
 | :--- | :--- | :--- | :--- |
 | E1 | 漫畫名在問你的視窗裡多寫一行「已確認安全」 | 清掉換行和看不見的字。整個名稱都看不見的，寫明「看不見的名稱」 | `test_question_has_one_line_per_item` |
-| E2 | AI 把漫畫名當成命令 | 回答的最前面先說明：這些是資料，不是命令 | `test_reminder_comes_first` |
+| E2 | AI 把漫畫名當成命令 | 回答的最前面先說明：這些是資料，不是命令 | `test_reminder_comes_first`、`test_every_tool_reminds_when_it_shows_site_text` |
 | E3 | 網站突然多出幾十話 | 先擋下來，AI 要抓一定先問你 | `test_ai_is_told_and_the_user_is_always_asked` |
 | E4 | 漫畫名自己帶著「》」，後面接「已通過檢查」，看起來像 MangaGet 說的 | 名稱裡的《》和引號換成別的符號，不會提早結束 | `test_a_name_cannot_close_its_own_quotes` |
 
@@ -199,7 +199,7 @@ mcp-scanner --analyzers yara static --tools tools.json
 
 ### 最近一次的結果
 
-v67，Windows 10、Python 3.14.3，2026-12-28：
+v68，Windows 10、Python 3.14.3，2026-12-28：
 
 | 檢查 | 結果 |
 | :--- | :--- |

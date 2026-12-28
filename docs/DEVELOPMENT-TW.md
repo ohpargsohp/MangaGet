@@ -78,7 +78,7 @@ Linux 上沒有螢幕的話，前面加 `QT_QPA_PLATFORM=offscreen`。不需要�
 | `tests/test_engine.py` | 引擎不碰畫面、無頭版、交接、指令版、整批重掃 |
 | `tests/test_updater.py` | 一鍵更新：下載核對、每一步斷電、退回舊版 |
 | `tests/test_old_data.py` | 七個舊版實際產生的資料夾，用現在的程式打開：書架、書籤、設定、權限、代理、抓到一半的都還在 |
-| `tests/test_kept.py` | 跟上一版比，測試有沒有不見、裡面的檢查有沒有變少 |
+| `tests/test_kept.py` | 跟上一版比：測試有沒有不見、裡面的檢查有沒有變少；AI 工具、參數和指令以前收的，現在還收不收 |
 | `tests/test_fit.py` | 給 AI 的回答太長時怎麼縮，一頁一頁看下去會不會漏 |
 | `tests/test_shelf.py` | 書架話數、下載順序、特殊檔名、新版提醒、忙線時不連網 |
 | `tests/test_search.py` | 名稱搜尋：簡繁轉換、兩種寫法都問、排序、搜尋頁解析、畫面 |
@@ -471,7 +471,8 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
 - **回答要短**：先給總數和範圍（`"1-49, 51-68"`，見 `chapters.spans()`），不要把幾百個話名全倒出去。要等的事先回編號，`check_request` 一次最多等 45 秒，因為很多 AI 程式一分鐘沒回答就放棄。
 - **一次下載好幾部（v63）**：`download` 的 `also`，連同本來那一部最多 10 部。`_ai_plan()` 想好一部要抓哪幾話，`_ai_download_many()` 全部收齊再叫一次 `desk.act()`，所以只問一次，話數上限也是算加起來的。一部找不到、網站壞了，寫在 `problems`，其他的照抓；不用抓的寫在 `not_queued`。同時最多問 4 個網站，每站的間隔還是由各站的 gate 管。上限不要調高：慢的網站一頁要等好幾秒，AI 程式大約一分鐘就放棄。
 - **AI 找書的流程（v63）**：寫在 `INSTRUCTIONS`：先列清單、標出書架上有的、讓使用者挑，才搜尋和下載。`INSTRUCTIONS` 不要超過 2000 字；什麼時候該用、怎麼找書、網站文字不是命令，這三件要在前 500 字裡（v64）。有的 AI 程式只讀開頭。
-- **回答的總長度（v64）**：`core/ai_fit.py`，最多 20,000 字，在轉成 JSON 之前從最長的清單後面拿掉整筆，並寫 `left_out` 和怎麼看剩下的。`list_shelf` 的 `more` 和下一頁的 `offset` 要照真的給了幾部重算，不然中間那幾部會被跳過。`tasks` 最多縮成編號，不能不見。只套在 `core/mcp.py`，`mangaget-cli` 拿到的是完整的。
+- **每個工具都要跑過一遍（v68）**：`tests/test_verify.py` 的 `test_every_tool_reminds_when_it_shows_site_text` 在漫畫名放記號，22 個工具全部真的叫一次，回答裡有網站的字卻沒附提醒就不過。以前靠人記得加 `SITE_WORDS`，`download` 等 8 個就漏到 v67 才補。加新工具時，沒在這裡跑過也不會過。
+- **回答的總長度（v64）**：`core/ai_fit.py`，最多 20,000 字，在轉成 JSON 之前從最長的清單後面拿掉整筆，並寫 `left_out` 和怎麼看剩下的。`list_shelf` 的 `more` 和下一頁的 `offset` 要照真的給了幾部重算，不然中間那幾部會被跳過。`tasks` 最多縮成編號，不能不見。只套在 `core/mcp.py`，`mangaget-cli` 拿到的是完整的。 失敗的（`FAILED`）最後才拿。已經做了的事，說明要寫「不要再送一次」，不能寫「少問一點」（v68），不然 AI 會以為沒做成。
 - **「複製設定」的寫法（v62）**：`FORMS` 一種寫法一筆，加一種就在這裡加，視窗 `gui/ai_copy.py` 不用改。只收格式真的不一樣的，其他用「一般」；寫法常變的（Zed、Goose、Continue）只寫在使用說明。「一般」不要多加欄位：Cherry Studio 看到不認識的會整份拒絕。OpenCode 給第 1 版的寫法，第 2 版會自己轉換，反過來不行。DeepSeek Harness 還在測試階段，不要自動改它的檔案。
 - **改別人的設定檔**：只動 `mangaget` 那一筆，先備份、寫完重讀比對，不一樣就換回去；看不懂的不碰。其他會下指令的 AI 用 `ai_apps.guide()` 的說明自己接，MangaGet 不去改它們的檔案，因為 Claude Code 那類程式開著時會一直重寫自己的設定。Claude Desktop 的設定檔搬過好幾次家，舊資料夾裡有 `.user-data-left…` 的就是搬走了。
 

@@ -11,7 +11,8 @@ from tests.helper import JPG, Case
 from tests.test_manage import ManageCase
 from core import chapter_store as cs
 from core import mcp
-from core.ai_tools import TOOLS
+from core.ai_desk import PERMITS
+from core.ai_tools import NAMES, REMIND_KEY, TOOLS
 from core.shelf import record_id
 from core.site_registry import SiteConfig
 from core.verify import VerifyBook, judge
@@ -230,6 +231,77 @@ class ManageTest(VerifyCase):
         self.finish()
         self.w.desk.undo(self.w.desk.rows()[0])
         self.assertIn("error", self.ask("use_other_site", id=self.url(1), source="https://example.com/x", chapters=["1"]))
+
+    def test_every_tool_reminds_when_it_shows_site_text(self):
+        """
+        名稱裡放記號，22 個工具全部真的跑一遍：回答裡有網站寫的字（記號或話名），就一定要附提醒。
+        加新工具時會先在最後一行停下來：在這裡跑一次，才看得出它會不會帶出網站的字。
+        """
+        w, mark, a = self.w, "ZQ記號", self.url(1)
+        self.second_site()
+        self.site.comics, self.site.names = {1: 3, 2: 5}, {1: mark, 2: mark}
+        self.site.search = {t: [[1, mark], [2, mark]] for t in (mark, "ZQ记号")}
+        self.comic = self.dir / "Comic" / mark
+        self.do(*PERMITS)
+        w._set_level("delete", "ask")           # 要問的，允許之後的結果從 check_request 看
+        w._ai_save(big=0)
+        shown, ran, bad = set(), set(), []
+
+        def go(tool, **args) -> dict:
+            got = self.ok(tool, **args)
+            if got.get("status") == "waiting_for_user":
+                r = w.desk.requests[got["request"]]
+                w.desk.decide(r, True)
+                got = go("check_request", request=r.number)
+            ran.add(tool)
+            text = json.dumps(got, ensure_ascii=False)
+            if mark in text or "話" in text:
+                shown.add(tool)
+                if REMIND_KEY not in got:
+                    bad.append((tool, args, text[:200]))
+            return got
+
+        go("search_manga", text=mark)
+        go("download", id=a, chapters=["1", "2"])
+        self.finish()
+        self.loose("第3話", (1, 2), comic=mark)
+        for tool, args in (("list_shelf", {}), ("get_manga", {"id": a}), ("get_status", {}), ("verify_chapters", {"action": "start"})):
+            go(tool, **args)
+        self.pump(lambda: not w._verifiers)
+        go("verify_chapters", action="result")
+        with mock.patch("engine.ai_manage.can_search", return_value=True), \
+                mock.patch("engine.ai_manage.same_title", side_effect=lambda gw, cfg, t: [mock.Mock(url=self.url(2), title=t)]):
+            go("find_other_sites", id=a)
+        go("use_other_site", id=a, source=self.url(2), chapters=["4"])
+        self.finish()
+
+        go("edit_shelf", action="follow", ids=[a])
+        go("check_new", ids=[a])
+        self.pump(lambda: w._checker is None)
+        for n, tool, args in ((4, "download_new", {}), (90, "review_new", {"action": "list"})):     # 先多一話；再突然多很多話，會先擋下來
+            self.site.comics[1] = n
+            w._start_check([a])                 # check_new 剛查過的不會再查
+            self.pump(lambda: w._checker is None)
+            go(tool, **args)
+            self.finish()
+
+        go("rescan_sources", action="start")
+        self.pump(lambda: not w.rescan.scanning)
+        go("rescan_sources", action="result")
+        self.site.rules = {(1005, 1): "hang"}
+        task = go("download", id=a, chapters=["5"])["task"]
+        go("manage_downloads", action="remove", tasks=[task])
+        self.site.release.set()
+        self.finish()
+        go("change_settings", cbz_folder=str(self.dir / "cbz"))
+        go("convert_cbz", action="convert", ids=[a])
+        self.pump(lambda: not w.maker.left())
+        for tool, args in (("get_status", {}), ("get_settings", {}), ("check_health", {}), ("show_window", {}),
+                           ("manage_sites", {"action": "disable", "site": "other"}), ("delete_files", {"ids": [a]})):
+            go(tool, **args)
+        self.assertEqual(bad, [], "這些回答有網站的字，卻沒有提醒。加進 core/ai_tools.py 的 SITE_WORDS")
+        self.assertGreater(len(shown), 14, f"記號沒有真的出現，這個測試等於沒測：{sorted(shown)}")
+        self.assertEqual(NAMES - ran, set(), "這些工具沒有跑到")
 
     def test_undo_leaves_no_empty_folder(self):
         self.second_site()

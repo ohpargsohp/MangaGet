@@ -344,6 +344,6 @@ python main.py
 
 - **Site parsing**: Original code. How the pages of 8comic, DM5, Manhuagui, GoDa, and Manhua1234 are laid out and read follows [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source) (Apache License 2.0). The steps that restore GoDa's image list are adapted from it
 - **8comic** also refers to [WLComics](https://github.com/WebberLai/WLComics), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler). **DM5**: Getting a whole chapter's images at once follows [ComicCrawler](https://github.com/eight04/ComicCrawler)
-- **Reminders on website text, AI that connects itself, the reply length limit, the decision list, old-data tests, and test protection**: Ideas from [Arroxy](https://github.com/Arroxy/Arroxy), with original code
+- **Reminders on website text, AI that connects itself, the reply length limit, the decision list, old-data tests, test protection, and the check against the last release**: Ideas from [Arroxy](https://github.com/Arroxy/Arroxy), with original code
 - **Holding back unusual new chapters, waiting while offline, health check**: Ideas from [MeManga](https://github.com/meellm/MeManga), with original code
 - **License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses
