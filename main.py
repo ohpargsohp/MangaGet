@@ -129,6 +129,7 @@ def seed_portable_data(base_dir: Path, resource_dir: Path) -> None:
 def run_headless(base_dir: Path, logger) -> int:
     """沒有視窗的那一種：AI 或指令叫起來的。這裡不能載入 gui 或 QtWidgets。"""
     from PySide6.QtCore import QCoreApplication
+
     from core import parser_engine
     from core.one_copy import OneCopy
     from engine.headless import Headless
@@ -155,6 +156,7 @@ def run_headless(base_dir: Path, logger) -> int:
 def take_seat(only, base_dir: Path, seconds: float = 30) -> bool:
     """拿到「只能有一個」的位子。被無頭版佔著的話請它讓位，等它收拾好。"""
     import time
+
     from core import mcp
     if only.take():
         return True
@@ -195,8 +197,9 @@ def main() -> int:
         return run_headless(base_dir, logger)
 
     from PySide6.QtWidgets import QApplication
-    from gui.main_window import MainWindow
+
     from gui import theme
+    from gui.main_window import MainWindow
 
     app = QApplication(sys.argv)
     app.setStyle("Fusion")          # 各版 Windows 外觀一致，樣式表才不會被系統主題干擾
@@ -232,7 +235,7 @@ def main() -> int:
     window.after_start("--after-update" in sys.argv)
     try:
         code = app.exec()
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.critical("app.exec() 崩潰", exc_info=True)
         raise
     if window.still_busy():

@@ -77,7 +77,8 @@ GUARDS = (
     Guard("D2", "An answer from an AI app needs its one-time key", DESK,
           "(r.key and not hmac.compare_digest(r.key.encode(), key.encode()))", "False", "tests.test_ai.DeskTest.test_asked_inside_the_ai_app"),
     Guard("D3", "An answer counts only for the exact request", DESK, "r.call != (tool, args) or ", "", "tests.test_ai.DeskTest.test_asked_inside_the_ai_app"),
-    Guard("E1", "Website text cannot add lines to a question", DESK, 'c if c.isprintable() else " " for c in _BLANK.sub("", value)).split())', "c for c in value).split(' '))",
+    Guard("E1", "Website text cannot add lines to a question", DESK,
+          'c if c.isprintable() else " " for c in _BLANK.sub("", value)).split())', "c for c in value).split(' '))",
           "tests.test_words.OneLineTest"),
     Guard("E2", "Website text reaches the AI with a reminder", PORT, "if name in SITE_WORDS and", "if False and",
           "tests.test_words.SiteWordsTest.test_reminder_comes_first"),
@@ -142,7 +143,7 @@ def run(at: Path, test: str) -> tuple[bool, str]:
     env = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", QT_QPA_PLATFORM="offscreen")
     try:
         p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=at, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           encoding="utf-8", errors="replace", timeout=180)
+                           encoding="utf-8", errors="replace", timeout=180, check=False)
     except subprocess.TimeoutExpired:
         return False, "timed out"
     last = next((x for x in reversed(p.stdout.splitlines()) if re.match(r"(OK|FAILED)\b", x)), "")

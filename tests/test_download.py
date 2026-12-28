@@ -1,5 +1,6 @@
 """下載流程：用本機假網站跑真正的下載管理器。"""
 
+import itertools
 import re
 import shutil
 import time
@@ -8,13 +9,13 @@ from unittest import mock
 
 from PySide6.QtCore import Qt
 
-from tests.helper import JPG, NO_END, Case, FakeSite, picture, qt_app
 from core import chapter_store as cs
 from core import download_manager, net
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy, SiteGate
 from core.parser_engine import Chapter
 from core.site_registry import SiteConfig
+from tests.helper import JPG, NO_END, Case, FakeSite, picture, qt_app
 
 
 class DownloadTest(Case):
@@ -215,7 +216,7 @@ class DownloadTest(Case):
         self.dl.site_speed["fake"] = SiteSpeed(images=4, rest=1)
         self.run_task(self.add(1, 2, 3))
         pages = [t for t, path in self.site.times if path.startswith("/c/")]
-        for a, b in zip(pages, pages[1:]):
+        for a, b in itertools.pairwise(pages):
             self.assertGreaterEqual(b - a, 1.0)
         started = time.monotonic()
         self.run_task(self.add(1, 2, 3))
@@ -374,9 +375,10 @@ class DownloadTest(Case):
 
 class RetryAfterTest(unittest.TestCase):
     def test_values(self):
-        from email.utils import format_datetime
         from datetime import datetime, timedelta, timezone
+        from email.utils import format_datetime
         from types import SimpleNamespace
+
         from core.http_gateway import retry_after
 
         def ask(value):

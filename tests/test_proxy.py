@@ -16,7 +16,6 @@ from urllib.parse import urlsplit
 import requests
 from PySide6.QtCore import Qt
 
-from tests.helper import Case, FakeSite, qt_app
 from core import health, net, proxy, secret, speedtest
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy
@@ -24,6 +23,7 @@ from core.parser_engine import Chapter
 from core.proxy import DIRECT, FOLLOW, GITHUB, MOST, NONE, OWN, SAME, SYSTEM, Proxy, ProxyBook, ProxyTrouble, Route, parse, parse_many
 from core.proxy_diary import Diary
 from core.site_registry import SiteConfig
+from tests.helper import Case, FakeSite, qt_app
 
 WORD = "s3cret:pa/ss@word"
 

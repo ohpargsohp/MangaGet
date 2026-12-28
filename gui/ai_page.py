@@ -152,7 +152,8 @@ class AiPage:
         text = QVBoxLayout()
         text.setSpacing(3)
         text.addWidget(label("讓 AI 使用 MangaGet", "h2"))
-        text.addWidget(_wrap(label("打開後，Claude 這類 AI 程式就能用 MangaGet 幫你找漫畫、看缺哪幾話、排下載。用說的就好。指令版 mangaget-cli 也看這個開關。", "muted")))
+        text.addWidget(_wrap(label("打開後，Claude 這類 AI 程式就能用 MangaGet 幫你找漫畫、看缺哪幾話、排下載。用說的就好。"
+                                   "指令版 mangaget-cli 也看這個開關。", "muted")))
         top.addLayout(text, 1)
         self.ai_toggle = Toggle(self._ai_on(), self._set_ai, "讓 AI 使用 MangaGet")
         top.addWidget(self.ai_toggle, 0, Qt.AlignVCenter)
@@ -217,7 +218,8 @@ class AiPage:
         word = dict(LEVEL_WORDS)
         one = lambda name, old, new: tr("{what}：{old} → {new}", what=tr(name), old=old, new=new)      # noqa: E731
         lines = [one(WHAT[p][0], tr(word[was["allow"][p]]), tr(word[now["allow"][p]])) for p in PERMITS if was["allow"][p] != now["allow"][p]]
-        for key, name, show in (("on", "讓 AI 使用 MangaGet", lambda v: tr("開" if v else "關")), ("chat", "直接在 AI 程式裡問我", lambda v: tr("開" if v else "關")),
+        for key, name, show in (("on", "讓 AI 使用 MangaGet", lambda v: tr("開" if v else "關")),
+                                ("chat", "直接在 AI 程式裡問我", lambda v: tr("開" if v else "關")),
                                 ("big", "一小時超過幾話要先問", lambda v: str(v or tr("不限")))):
             if was[key] != now[key]:
                 lines.append(one(name, show(was[key]), show(now[key])))

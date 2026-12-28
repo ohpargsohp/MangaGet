@@ -338,14 +338,14 @@ def finish(base: Path, pid: int, spawn=spawn, start_wait: float = START_WAIT, mo
         app = spawn(base / EXE, ARG_AFTER, VERSION)
         if _started(base, app, start_wait):
             cmd.unlink(missing_ok=True)
-            log.info(f"完成，現在是 v{VERSION}")
+            log.info(f"完成，現在是 v{VERSION}")    # noqa: G004  這是自己的 _Log，不是 logging
             return 0
         log.info("新版沒有開起來，退回舊版")
         if app.poll() is None:
             app.kill()
             app.wait(10)
     except OSError as exc:
-        log.info(f"換檔案失敗，退回舊版：{exc}")
+        log.info(f"換檔案失敗，退回舊版：{exc}")    # noqa: G004  這是自己的 _Log，不是 logging
     return _undo(base, log, spawn, why)
 
 
@@ -359,7 +359,7 @@ def _undo(base: Path, log: _Log, spawn, why: str) -> int:
         (home(base) / "undo").unlink()
         log.info("已經換回舊版")
     except OSError as exc:                  # 連退回都被擋：FINISH_CMD 和 undo 留著，下次打開再接著退
-        log.info(f"退回舊版時也失敗：{exc}")
+        log.info(f"退回舊版時也失敗：{exc}")    # noqa: G004  這是自己的 _Log，不是 logging
         return 1
     try:
         spawn(base / EXE)

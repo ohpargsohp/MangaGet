@@ -29,6 +29,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from core import VERSION  # noqa: E402
 from core.download_manager import TaskState  # noqa: E402
 from tests.helper import FakeSite  # noqa: E402
+
 if isinstance(VERSION, int):
     NUMBER = VERSION
 
@@ -108,7 +109,7 @@ def keep(base: Path, url: str, to: Path) -> None:
 try:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         keep(Path(d), make(Path(d).resolve()), HERE / f"v{VERSION}")
-except BaseException:
+except BaseException:       # noqa: BLE001  什麼錯都要結束，不然會停在這裡
     traceback.print_exc()
     os._exit(1)                                         # 還有下載停在那裡，正常結束會一直等它
 print(f"v{VERSION}", *sorted(str(p.relative_to(HERE)) for p in (HERE / f"v{VERSION}").rglob("*") if p.is_file()), sep="\n  ")

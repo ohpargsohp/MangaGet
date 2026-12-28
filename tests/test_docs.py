@@ -11,11 +11,11 @@ from unittest import mock
 
 import yaml
 
-from tests.helper import ROOT
 from core import ai_desk, ai_tools, cli
 from core.hanzi import simplified
 from core.i18n import use
 from core.lang_cn import SIMPLIFIED
+from tests.helper import ROOT
 from tests.test_i18n import TAIWAN
 from tools import diagram, guard_check
 

@@ -11,13 +11,13 @@ import time
 import unittest
 from unittest import mock
 
-from tests.helper import ROOT, Case
-from tests.test_sources import TwoSites
-from tests.test_verify import VerifyCase
 from core import chapter_store as cs
 from core import cli, mcp
 from core.ai_tools import REMIND, REMIND_KEY, TOOLS
 from core.download_manager import TaskState
+from tests.helper import ROOT, Case
+from tests.test_sources import TwoSites
+from tests.test_verify import VerifyCase
 
 
 class BoundaryTest(Case):

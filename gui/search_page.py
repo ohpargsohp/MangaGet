@@ -9,8 +9,8 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from core.hanzi import fold
 from core.i18n import tr
-from core.site_registry import short_name
 from core.search import NOT_ALIKE, Searcher, is_searchable
+from core.site_registry import short_name
 from core.updates import _key
 from gui.covers import CoverStore
 from gui.shelf import CoverWall

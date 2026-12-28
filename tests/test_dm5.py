@@ -5,13 +5,13 @@ import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from tests.helper import Case, FakeSite, picture, qt_app
 from core import chapter_store as cs
 from core.download_manager import DownloadManager, SiteSpeed, TaskState
 from core.http_gateway import HttpGateway, HttpPolicy, SiteSays
 from core.parser_engine import Chapter, has_age_gate
 from core.site_registry import SiteConfig
 from plugins import dm5
+from tests.helper import Case, FakeSite, picture, qt_app
 
 
 def packed(script: str) -> bytes:

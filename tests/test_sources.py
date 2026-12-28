@@ -7,8 +7,6 @@ from unittest import mock
 
 from PySide6.QtWidgets import QDialog, QMessageBox
 
-from tests import test_manage
-from tests.helper import JPG, Case, FakeSite, qt_app
 from core import chapter_store as cs
 from core import moving
 from core.download_manager import SiteSpeed, TaskState
@@ -19,6 +17,8 @@ from core.sources import Offer, choose
 from gui import upgrade
 from gui.rescan_dialog import RescanDialog
 from gui.shelf import NEW_ROLE
+from tests import test_manage
+from tests.helper import JPG, Case, FakeSite, qt_app
 
 
 def offer(key, latest, pairs=0, have=0):

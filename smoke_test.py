@@ -24,7 +24,12 @@ sys.path.insert(0, str(ROOT))
 from core.http_gateway import HttpGateway, HttpPolicy, SiteBusy, SiteGate, SiteSays  # noqa: E402
 from core.image_check import check_file  # noqa: E402
 from core.parser_engine import (  # noqa: E402
-    can_search, needs_postprocess, parse_chapter_list, postprocess_image, resolve_images_with_meta, set_plugin_dir,
+    can_search,
+    needs_postprocess,
+    parse_chapter_list,
+    postprocess_image,
+    resolve_images_with_meta,
+    set_plugin_dir,
 )
 from core.search import ask_site  # noqa: E402
 from core.site_registry import SiteRegistry  # noqa: E402
@@ -105,7 +110,7 @@ def main(args: list[str]) -> int:
         if cfg is None:
             print(f"不認得：{what}")
             return 1
-        jobs.append((cfg, COMICS[what] if what in COMICS else what, what in COMICS))
+        jobs.append((cfg, COMICS.get(what, what), what in COMICS))
     started = time.monotonic()
     with ThreadPoolExecutor(len(jobs)) as pool:             # 每站各跑各的，誰也不等誰
         results = list(pool.map(lambda j: try_site(*j), jobs))

@@ -4,9 +4,9 @@ import json
 import unittest
 from unittest import mock
 
-from tests.helper import Case
 from core import safe_json
 from core.json_store import JsonListStore
+from tests.helper import Case
 
 
 class StorageTest(Case):

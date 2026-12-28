@@ -143,7 +143,7 @@ _pages = _Pages()
 
 def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str) -> list[str]:
     chapter = parse_qs(urlsplit(chapter_url).query).get("ch", ["1"])[0]
-    comic = chapter_url.split("?")[0]
+    comic = chapter_url.split("?", maxsplit=1)[0]
     if html := _pages.get(comic, chapter):
         try:
             urls = decode_images(html, chapter, chapter_url)

@@ -8,8 +8,6 @@ from unittest import mock
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication, QDialog
 
-from tests.helper import JPG
-from tests.test_manage import ManageCase
 from core import chapter_store as cs
 from core.http_gateway import HttpPolicy
 from core.sources import SourceBook, SourceScanner, Wanted
@@ -18,6 +16,8 @@ from engine.rescan import SILENT
 from gui.rescan_dialog import RescanDialog
 from gui.shelf_page import GrabDialog
 from gui.source_dialog import SourceDialog
+from tests.helper import JPG
+from tests.test_manage import ManageCase
 
 
 class BulkCase(ManageCase):

@@ -8,7 +8,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 from urllib.parse import unquote
 
-from tests.helper import JPG, ROOT, Case
 from core import http_gateway, outside
 from core.http_gateway import HttpGateway, HttpPolicy, Refused, SiteGate
 from core.lzstring import decompress
@@ -17,6 +16,7 @@ from core.page import array_of, between, clean_name, page_count, scripts
 from core.parser_engine import Chapter, ParseResult, _parse_rss, parse_chapter_list
 from core.site_registry import SiteConfig, SiteRegistry
 from plugins import copymanga, dm5, eightcomic, mangabz, manhuagui
+from tests.helper import JPG, ROOT, Case
 
 SIZE = 200_000
 

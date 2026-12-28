@@ -9,8 +9,8 @@ from PySide6.QtWidgets import QDialog, QLabel
 
 from core import notify
 from core.download_manager import TaskState
-from core.planner import Lane, Load, Pace, estimate, fastest_first, share
 from core.parser_engine import Chapter
+from core.planner import Lane, Load, Pace, estimate, fastest_first, share
 from gui.main_window import PAGE_SITES
 from tests.helper import Case
 from tests.test_sources import TwoSites
@@ -330,8 +330,8 @@ class SpreadTest(TwoSites):
 
     def setUp(self):
         super().setUp()
-        self.site.comics = {n: 9 for n in (1, 2, 3, 4)}
-        self.big.comics = {n: 9 for n in (11, 12, 13)}
+        self.site.comics = dict.fromkeys((1, 2, 3, 4), 9)
+        self.big.comics = dict.fromkeys((11, 12, 13), 9)
         names = {1: "漫甲", 2: "漫乙", 3: "漫丙", 4: "漫丁"}
         self.site.search = {t: [(n, t)] for n, t in names.items()}
         self.big.search = {t: [(n + 10, t)] for n, t in names.items() if n < 4}

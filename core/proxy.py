@@ -21,8 +21,8 @@ import ssl
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import Callable
 from urllib.parse import quote, unquote, urlsplit
 from urllib.request import getproxies
 

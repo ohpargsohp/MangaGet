@@ -20,8 +20,8 @@ from __future__ import annotations
 import gc
 import itertools
 import math
-import re
 import queue
+import re
 import shutil
 import threading
 import time
@@ -34,16 +34,26 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
-from .http_gateway import MAX_HOLD, Cancelled, HttpGateway, SiteBusy, SiteGate
-from .i18n import tr
 from . import chapter_store, net
 from .chapters import chapter_key, looks_huge, match
+from .http_gateway import MAX_HOLD, Cancelled, HttpGateway, SiteBusy, SiteGate
+from .i18n import tr
+from .parser_engine import (
+    AGE,
+    WHY,
+    NeedsAge,
+    comic_of,
+    count_images,
+    get_chapter_downloader,
+    needs_count_first,
+    needs_postprocess,
+    parse_chapter_list,
+    postprocess_image,
+    resolve_images_with_meta,
+    typo_urls,
+)
 from .planner import Lane, Pace, Rate, estimate, pick_next
 from .proxy import FOLLOW, ProxyTrouble
-from .parser_engine import (
-    AGE, WHY, NeedsAge, comic_of, count_images, get_chapter_downloader, needs_count_first, needs_postprocess, parse_chapter_list,
-    postprocess_image, resolve_images_with_meta, typo_urls,
-)
 from .site_registry import SiteConfig
 from .trash import to_trash
 
@@ -144,7 +154,7 @@ class SiteSpeed:
     checks: int = 3               # 檢查新話、重掃來源：一次幾部
     check_rest: int = 1           # 同上：每部之間隔幾秒
 
-    def clamped(self) -> "SiteSpeed":
+    def clamped(self) -> SiteSpeed:
         return SiteSpeed(max(1, min(MAX_COMICS, int(self.comics))),
                          max(1, min(MAX_IMAGE_WORKERS, int(self.images))),
                          max(1, min(MAX_LOOKUP_WORKERS, int(self.lookups))),
@@ -152,7 +162,7 @@ class SiteSpeed:
                          max(1, min(MAX_CHECKS, int(self.checks))),
                          max(1, min(MAX_REST, int(self.check_rest))))
 
-    def changed(self, saved) -> "SiteSpeed":
+    def changed(self, saved) -> SiteSpeed:
         """換上設定檔裡寫的那幾項，沒寫的、看不懂的照原本。"""
         saved = saved if isinstance(saved, dict) else {}
         return replace(self, **{k: saved[k] for k in asdict(self) if type(saved.get(k)) in (int, float)}).clamped()
@@ -341,7 +351,7 @@ class _TaskRunner(QRunnable):
             t.state = TaskState.PARTIAL
             t.say(trouble.message, **trouble.args_)
             self._say("《{title}》先停下來：{reason}", title=t.title, reason=t.text())
-        except Exception as exc:  # noqa: BLE001  終極防線：任何漏網例外都寫 log，不讓程式死
+        except Exception as exc:        # 終極防線：任何漏網例外都寫 log，不讓程式死
             log.exception("任務崩潰: 《%s》", t.title)
             t.state = TaskState.ERROR
             t.say(str(exc))
@@ -385,7 +395,7 @@ class _TaskRunner(QRunnable):
                 raise _SiteTrouble("代理「{name}」的帳號或密碼太長（最多 127 個英數字），換一組再按「全部開始」", name=trouble.name) from None
             if trouble.auth:
                 raise _SiteTrouble("代理「{name}」說帳號或密碼不對，改好再按「全部開始」", name=trouble.name) from None
-        except Exception as ce:  # noqa: BLE001
+        except Exception as ce:
             self.log.exception("章節處理失敗: %s", chapter.title)
             self._say("X {title}: 失敗 {reason}", title=chapter.title, reason=ce)
         return False
@@ -712,7 +722,7 @@ class _TaskRunner(QRunnable):
 class _Worker(QRunnable):
     """跑一個任務；跑完後讓下一個接上。"""
 
-    def __init__(self, manager: "DownloadManager", runner: _TaskRunner):
+    def __init__(self, manager: DownloadManager, runner: _TaskRunner):
         super().__init__()
         self.manager, self.runner = manager, runner
 

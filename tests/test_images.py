@@ -4,10 +4,10 @@ import gzip
 import json
 import unittest
 
-from tests.helper import JPG, NO_END, Case, picture, qt_app
 from core import chapter_store as cs
 from core.image_check import check_file, looks_like_image
 from gui import covers
+from tests.helper import JPG, NO_END, Case, picture, qt_app
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 500 + b"\0\0\0\0IEND\xaeB`\x82"
 GIF = b"GIF89a" + b"\1" * 300 + b"\0;"

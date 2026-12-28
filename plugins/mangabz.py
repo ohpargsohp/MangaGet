@@ -129,7 +129,7 @@ def resolve(gw: HttpGateway, cfg: SiteConfig, chapter_url: str, have=frozenset()
         if not asks or p > asks[-1] + 1:
             asks.append(p)
     found: dict[int, str] = {}
-    for page, urls in zip(asks, gw.map(ask, asks)):
+    for page, urls in zip(asks, gw.map(ask, asks), strict=False):
         found.update((p, u) for p, u in enumerate(urls, page) if p in need)
     for page in need:                               # 沒有順便給到的，一頁一頁補問
         if page not in found:

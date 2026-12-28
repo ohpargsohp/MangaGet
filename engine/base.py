@@ -43,7 +43,6 @@ from engine.backup_work import BackupWork
 from engine.proxy_watch import ProxyWatch
 from engine.saved import SavedCounts
 
-
 CHECK_SECOND = 1.0          # 設定裡的「秒」有多長；測試時改成 0
 NOTIFY_WAIT = 3000          # 全部抓完後，等幾毫秒沒有再排進來才通知
 
@@ -311,8 +310,8 @@ class Engine(ProxyWatch, BackupWork):
         self.dl.set_speed(key, sp)
         self._settings.setdefault("site_speed", {})[key] = asdict(sp)
         self._save_settings()
-        self._log(tr("{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒；檢查新話一次 {checks} 部，每部隔 {check_rest} 秒",
-                     site=key, **asdict(sp)))
+        self._log(tr("{site}：同時下載 {comics} 部，同時抓圖 {images} 張，同時查網址 {lookups} 個，每話休息 {rest} 秒；"
+                     "檢查新話一次 {checks} 部，每部隔 {check_rest} 秒", site=key, **asdict(sp)))
 
     def _speed_default(self, key: str) -> SiteSpeed:
         """網站設定檔寫的預設；沒寫就是大家的預設。"""
@@ -426,9 +425,8 @@ class Engine(ProxyWatch, BackupWork):
             return
         tasks, self._done_tasks = self._done_tasks, []
         text = done_text(tasks)
-        if text and self._settings.get("notify", True) and not self._watching():
-            if not notify.show(tr("抓完了"), text, self._show_me):
-                self._log(tr("沒辦法跳出通知：{text}", text=text))
+        if text and self._settings.get("notify", True) and not self._watching() and not notify.show(tr("抓完了"), text, self._show_me):
+            self._log(tr("沒辦法跳出通知：{text}", text=text))
 
     def _notify_try(self) -> bool:
         """設定頁的「試一下」。"""

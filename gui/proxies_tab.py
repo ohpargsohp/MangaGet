@@ -11,7 +11,17 @@ import time
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QButtonGroup, QDialog, QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox, QRadioButton, QSizePolicy, QVBoxLayout, QWidget,
+    QButtonGroup,
+    QDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QMessageBox,
+    QRadioButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
 )
 
 from core.i18n import tr
@@ -22,7 +32,6 @@ from core.speedtest import TRIES, Result, SpeedTest
 from gui.proxy_dialog import ProxyDialog
 from gui.proxy_import import ProxyImport
 from gui.widgets import ElidedLabel, Toggle, button, label, note, put, scroll_area, set_look
-
 
 SLOWLY = 5.0            # 自動測的不趕，同一個網站隔久一點才換下一個代理
 
@@ -105,10 +114,9 @@ class ProxiesTab:
         return h
 
     def _on_pick_proxy(self, key: str, value) -> None:
-        if value == OWN and not self.proxies.list:
-            if not self._on_add_proxy():
-                self._later()                   # 沒有加，把選項點回原本的
-                return
+        if value == OWN and not self.proxies.list and not self._on_add_proxy():
+            self._later()                       # 沒有加，把選項點回原本的
+            return
         self._pick_proxy(key, value)
         self._later()
 

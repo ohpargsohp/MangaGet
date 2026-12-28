@@ -35,7 +35,6 @@ from core.page import array_of, page_count, scripts
 from core.parser_engine import About, ImageList, NeedsAge, SearchHit, pick_cover, pick_intro
 from core.site_registry import SiteConfig
 
-
 PARALLEL_LOOKUP = True      # 查圖片網址支援同時進行（設定頁會出現對應選項）
 AGE_GATE = True             # 有的漫畫要先確認年齡，見 has_age_gate()
 SIMPLIFIED = True           # 文字是簡體：照名稱找說明時，先問繁體的網站
@@ -324,7 +323,7 @@ def _lookup_missing(gw: HttpGateway, fetch, missing: list[int]) -> dict[int, str
             if p in missing:
                 out.setdefault(p, u)
                 shift.add((_page_no(u) or p) - p)
-    for page, urls in zip(asks, gw.map(fetch, asks)):
+    for page, urls in zip(asks, gw.map(fetch, asks), strict=False):
         take(page, urls)
     for page in missing:                            # 沒有順便給下一頁的，補問
         if page not in out and page not in asks:

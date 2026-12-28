@@ -14,11 +14,12 @@ import random
 import re
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
-from typing import Callable, TypeVar
+from typing import TypeVar
 
 import requests
 
@@ -42,7 +43,7 @@ class HttpPolicy:
     backoff_base: float = 2.0
     extra_headers: dict = field(default_factory=dict)
 
-    def merged(self, overrides: dict | None) -> "HttpPolicy":
+    def merged(self, overrides: dict | None) -> HttpPolicy:
         """以站台級設定覆寫全域預設，回傳新的 policy（不改動原物件）。"""
         if not overrides:
             return self
@@ -256,7 +257,7 @@ class HttpGateway:
         # 同時查詢數（給 plugin 的 map 用），由下載管理器依各站設定填入；1 = 一次一個
         self.lookup_workers = 1
         self.lookup_limit = 99      # slow_down 之後的上限；下載管理器每話套用設定時會遵守
-        self._helpers: list["HttpGateway"] = []
+        self._helpers: list[HttpGateway] = []
         self._retries = 0
         self._new_session()
 
@@ -268,7 +269,7 @@ class HttpGateway:
         self.session.mount("http://", self._adapter)
         self.session.mount("https://", self._adapter)
 
-    def map(self, fn: Callable[["HttpGateway", object], T], items) -> list[T]:
+    def map(self, fn: Callable[[HttpGateway, object], T], items) -> list[T]:
         """
         同時對每個 item 執行 fn(gw, item)，結果依原順序回傳。plugin 要一次查很多頁時用這個，
         不要自己開執行緒：requests.Session 不能跨執行緒共用，這裡會給每條執行緒獨立的連線，
@@ -402,7 +403,7 @@ class HttpGateway:
                     return resp.status_code
                 _fits(_promised(resp), IMAGE_LIMIT)
                 tmp = _Path(str(dest_path) + ".part")
-                size, head, tail, digest = 0, b"", b"", hashlib.sha1()
+                size, head, tail, digest = 0, b"", b"", hashlib.sha1(usedforsecurity=False)
                 with open(tmp, "wb") as f:
                     for chunk in resp.iter_content(chunk_size=65536):
                         if self.cancel.is_set():
@@ -462,14 +463,14 @@ class HttpGateway:
                 last_exc = exc = trouble or route.safe(exc)
                 # 後面還有排別的代理的：查清楚是不是它壞了，換過去就馬上再試。看不出是誰的問題的，最後一次才查
                 lost = isinstance(exc, (requests.ConnectionError, requests.Timeout))
-                if (trouble or lost and attempt == policy.max_retry) and moved < 2 and route.settle(self.cancel):
+                if (trouble or (lost and attempt == policy.max_retry)) and moved < 2 and route.settle(self.cancel):
                     attempt, moved = 0, moved + 1
                     continue
                 if trouble and route.hopeless:      # 排好的代理都查過是壞的，再試也一樣，早點說
                     break
                 if getattr(exc, "auth", False):         # 代理說帳密不對：再試也一樣
                     break
-                wait = policy.backoff_base * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
+                wait = policy.backoff_base * (2 ** (attempt - 1)) + random.uniform(0, 0.5)     # noqa: S311  只是錯開時間
                 wait = self._respect_site(exc, wait)
                 if attempt < policy.max_retry:
                     self._retries += 1
@@ -480,7 +481,7 @@ class HttpGateway:
         self.log(tr("{what} 已重試 {attempts} 次仍失敗", what=desc, attempts=attempt))
         if self.gate:
             self.gate.trouble()
-        assert last_exc is not None
+        assert last_exc is not None     # noqa: S101  上面一定跑過至少一次
         raise last_exc
 
     def _respect_site(self, exc: Exception, wait: float) -> float:

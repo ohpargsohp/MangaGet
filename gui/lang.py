@@ -40,7 +40,7 @@ def pick(tag: str) -> str:
     parts = tag.lower().replace("_", "-").split("-")
     if parts[0] != "zh":
         return "en"
-    return "zh" if "hant" in parts or "hans" not in parts and {"tw", "hk", "mo"} & {*parts} else "cn"
+    return "zh" if "hant" in parts or ("hans" not in parts and {"tw", "hk", "mo"} & {*parts}) else "cn"
 
 
 def use(language: str) -> None:

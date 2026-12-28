@@ -48,7 +48,8 @@ The maintainer reviews every pull request and decides what goes in.
 ## What a Change Needs
 
 - **Tests.** A new feature needs tests that cover it. A bug fix needs a test that fails without the fix. Never delete or weaken a test to make it pass.
-- **All tests pass**, including the `ruff` check that `python -m tests` runs. The rules are in [ruff.toml](ruff.toml).
+- **All tests pass**, including the `ruff` check that `python -m tests` runs.
+- **Style.** Python code follows [PEP 8](https://peps.python.org/pep-0008/). The few differences, such as lines of up to 160 characters, are listed with their reasons in [ruff.toml](ruff.toml). `ruff` checks the style, so a change that breaks it can't go in. For a single exception, write `# noqa: RULE` and the reason on that line.
 - **Three languages.** Text that people see needs Traditional Chinese, Simplified Chinese, and English. If you can't write all three, say so in the pull request.
 - **Documents.** If something works differently for the user, update the READMEs and guides.
 - **Your own work.** Contributions are released under the [MIT License](LICENSE). Don't copy code from projects under the GPL, AGPL, LGPL, or MPL.

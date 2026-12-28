@@ -15,8 +15,8 @@ import types
 import unittest
 from collections import Counter
 
-from tests.helper import ROOT
 from core import ai_tools, cli
+from tests.helper import ROOT
 
 WHY = ROOT / "tests" / "REMOVED.md"
 

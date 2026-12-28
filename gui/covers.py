@@ -33,7 +33,7 @@ class _Bridge(QObject):
 
 
 class _Job(QRunnable):
-    def __init__(self, store: "CoverStore", url: str, cfg, local_dir: Path | None, image: str = ""):
+    def __init__(self, store: CoverStore, url: str, cfg, local_dir: Path | None, image: str = ""):
         super().__init__()
         # 獨立 gateway（requests.Session 不能跨執行緒共用）；封面是裝飾，失敗不重試
         self.gw = HttpGateway(replace(store.gw.policy, timeout=10.0, max_retry=1), logger=store.gw.log,
@@ -131,7 +131,7 @@ class CoverStore(QObject):
         self._sized: dict[tuple, QPixmap] = {}
 
     def files(self, url: str) -> tuple[Path, Path]:
-        key = hashlib.sha1(url.strip().rstrip("/").encode()).hexdigest()[:20]
+        key = hashlib.sha1(url.strip().rstrip("/").encode(), usedforsecurity=False).hexdigest()[:20]
         return self.dir / f"{key}.png", self.dir / f"{key}.local.png"
 
     def request(self, url: str, local_dir: Path | None = None, *, again: bool = False, image: str = "") -> None:
@@ -247,7 +247,7 @@ _HUES = ("#2f6f9f", "#8a4b6b", "#4c7a5a", "#a0603a", "#5a5f9c", "#3d7d80")
 def _paint_placeholder(p: QPainter, title: str, size: QSize) -> None:
     """漫畫網點紙風格的替代封面：同一部漫畫永遠同一個顏色。"""
     w, h = size.width(), size.height()
-    base = QColor(_HUES[int(hashlib.sha1(title.encode()).hexdigest(), 16) % len(_HUES)])
+    base = QColor(_HUES[int(hashlib.sha1(title.encode(), usedforsecurity=False).hexdigest(), 16) % len(_HUES)])
     p.fillRect(0, 0, w, h, base)
     p.setPen(Qt.NoPen)
     p.setBrush(QColor(255, 255, 255, 60))

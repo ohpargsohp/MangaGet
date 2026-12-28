@@ -32,7 +32,6 @@ from PySide6.QtCore import QPoint  # noqa: E402
 from PySide6.QtGui import QPixmap  # noqa: E402
 from PySide6.QtWidgets import QScrollArea, QWidget  # noqa: E402
 
-from tests.helper import JPG, qt_app  # noqa: E402  先載入它：不會去問 GitHub、不會跳通知
 from core import ai_apps, chapter_store  # noqa: E402
 from core.ai_port import ToolError  # noqa: E402
 from core.download_manager import DownloadTask, TaskState  # noqa: E402
@@ -45,6 +44,7 @@ from gui.covers import CoverStore  # noqa: E402
 from gui.main_window import PAGE_SITES, MainWindow  # noqa: E402
 from gui.parse_thread import ParseThread  # noqa: E402
 from gui.rescan_dialog import RescanDialog  # noqa: E402
+from tests.helper import JPG, qt_app  # noqa: E402  先載入它：不會去問 GitHub、不會跳通知
 
 app = qt_app()
 LANGS = {"zh": "", "cn": "-cn", "en": "-en"}

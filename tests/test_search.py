@@ -8,7 +8,6 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
-from tests.helper import Case, FakeSite, qt_app
 import main
 from core import parser_engine
 from core.hanzi import fold, simplified, spellings, traditional
@@ -18,6 +17,7 @@ from core.search import NOT_ALIKE, alikeness, ask_site
 from core.site_registry import SiteConfig
 from gui.search_page import looks_like_url
 from plugins import dm5, eightcomic
+from tests.helper import Case, FakeSite, qt_app
 
 
 class HanziTest(unittest.TestCase):

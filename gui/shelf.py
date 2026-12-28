@@ -5,14 +5,23 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QHBoxLayout, QLabel, QListWidgetItem, QMenu, QProgressBar, QStyle, QToolTip, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QHBoxLayout,
+    QLabel,
+    QListWidgetItem,
+    QMenu,
+    QProgressBar,
+    QStyle,
+    QToolTip,
+    QVBoxLayout,
+    QWidget,
 )
 
 from core.i18n import tr
 from core.shelf import record_id
 from gui import theme
 from gui.intro import IntroLine
-from gui.widgets import _CellDelegate, _Grid, ElidedLabel, button, label, put
+from gui.widgets import ElidedLabel, _CellDelegate, _Grid, button, label, put
 
 SUB_ROLE = Qt.UserRole + 2        # 標題下方的小字
 NEW_ROLE = Qt.UserRole + 3        # 封面右上角的標示：有幾話是新的，或直接給文字；0 和空字串不顯示

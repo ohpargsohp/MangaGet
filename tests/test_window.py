@@ -5,10 +5,10 @@ import time
 import unittest
 from unittest import mock
 
-from tests.helper import Case, FakeSite, qt_app
 from core import task_store
 from core.download_manager import TaskState
 from core.parser_engine import Chapter
+from tests.helper import Case, FakeSite, qt_app
 
 
 class WindowTest(Case):
@@ -309,7 +309,7 @@ class WindowTest(Case):
         w.close()
 
     def test_close_while_checking(self):
-        self.site.comics = {n: 1 for n in range(5)}
+        self.site.comics = dict.fromkeys(range(5), 1)
         w = self.open()
         for n in range(5):
             w.bookmarks.add({"title": str(n), "url": f"{self.site.url}/m/{n}"})

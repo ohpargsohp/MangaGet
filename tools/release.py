@@ -4,7 +4,8 @@ tools/release.py — 打包成發布用的 zip（只在 Windows 上執行）
     python tools/release.py
 
 先查用到的元件有沒有已知的漏洞，有還沒處理的就停（tools/vulns.py）。
-再做六件事：用 MangaGet.spec 打包、放進授權檔、看執行檔的名稱和版本對不對、把打包好的程式真的打開來檢查、壓成 dist/MangaGet-vNN-windows-x64.zip、做出成分表（tools/sbom.py）。
+再做六件事：用 MangaGet.spec 打包、放進授權檔、看執行檔的名稱和版本對不對、把打包好的程式真的打開來檢查、
+壓成 dist/MangaGet-vNN-windows-x64.zip、做出成分表（tools/sbom.py）。
 自己的電腦和 GitHub 自動打包（.github/workflows/windows.yml）用的是同一支，做出來才會一樣。
 """
 
@@ -88,10 +89,10 @@ def try_it() -> None:
         # 沒有視窗的那一條路：指令 → 無頭版 → 回答
         (copy / "settings.json").write_text(json.dumps({"language": "zh", "auto_check": False, "ai": {"on": True}}), encoding="utf-8")
         (copy / "ai_allow.json").unlink(missing_ok=True)    # 不然會當成有人在外面打開 AI 的開關，不理它
-        r = subprocess.run([str(copy / "mangaget-cli.exe"), "settings", "--json"], capture_output=True, text=True, timeout=90)
+        r = subprocess.run([str(copy / "mangaget-cli.exe"), "settings", "--json"], capture_output=True, text=True, timeout=90, check=False)
         if r.returncode or "dm5" not in r.stdout:
             raise SystemExit(f"指令版有問題，結束碼 {r.returncode}\n{r.stdout}\n{r.stderr}\n" + log.read_text(encoding="utf-8"))
-        subprocess.run(["taskkill", "/F", "/T", "/PID", _holder(copy)], capture_output=True)
+        subprocess.run(["taskkill", "/F", "/T", "/PID", _holder(copy)], capture_output=True, check=False)
         print("指令檢查：正常")
 
 

@@ -13,7 +13,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QThread, Signal
 
-from . import VERSION  # noqa: F401  畫面從這裡拿
+from . import VERSION  # 畫面從這裡拿
 from .http_gateway import Cancelled, HttpGateway, HttpPolicy
 
 LATEST_API = "https://api.github.com/repos/ohpargsohp/MangaGet/releases/latest"

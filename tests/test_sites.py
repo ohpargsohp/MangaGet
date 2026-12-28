@@ -10,19 +10,19 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.helper import JPG, ROOT, Case, FakeSite
-from tests.test_manage import ManageCase
-from tests.test_search import SearchCase
 from core.aes import _BOX, _round_keys, decrypt_cbc
-from core.http_gateway import Cancelled, HttpPolicy, SiteGate, SiteSays
-from core.minijs import JsError
 from core.download_manager import SiteSpeed, _guess_ext
+from core.http_gateway import Cancelled, HttpPolicy, SiteGate, SiteSays
 from core.intros import IntroBook, IntroFinder
 from core.lzstring import decompress
+from core.minijs import JsError
 from core.parser_engine import AGE, About, pick_intro
 from core.site_registry import SiteConfig, SiteRegistry
 from gui.intro import IntroDialog, tip
 from plugins import copymanga, dm5, eightcomic, goda, mangabz, manhua1234, manhuagui
+from tests.helper import JPG, ROOT, Case, FakeSite
+from tests.test_manage import ManageCase
+from tests.test_search import SearchCase
 
 del SearchCase
 
@@ -35,13 +35,13 @@ def encrypt_cbc(data: bytes, key: bytes, iv: bytes) -> bytes:
     data += bytes([pad]) * pad
     keys, out = _round_keys(key), b""
     for at in range(0, len(data), 16):
-        s = bytes(a ^ b ^ k for a, b, k in zip(data[at:at + 16], iv, keys[0]))
+        s = bytes(a ^ b ^ k for a, b, k in zip(data[at:at + 16], iv, keys[0], strict=False))
         for n, k in enumerate(keys[1:], 1):
             s = [_BOX[s[(i + 4 * (i % 4)) % 16]] for i in range(16)]
             if n < len(keys) - 1:
                 s = [twice(s[c + i]) ^ twice(s[c + (i + 1) % 4]) ^ s[c + (i + 1) % 4] ^ s[c + (i + 2) % 4] ^ s[c + (i + 3) % 4]
                      for c in (0, 4, 8, 12) for i in range(4)]
-            s = bytes(a ^ b for a, b in zip(s, k))
+            s = bytes(a ^ b for a, b in zip(s, k, strict=False))
         iv = s
         out += s
     return out
@@ -778,7 +778,7 @@ class IntroFinderTest(IntroCase):
         self.assertEqual(self.find(("d", "龍珠", "")), [("d", "", "", False)])
 
     def test_dead_site_is_left_alone_and_not_remembered_as_empty(self):
-        self.site.comics = {n: 500 for n in range(1, 9)}
+        self.site.comics = dict.fromkeys(range(1, 9), 500)
         self.assertEqual(self.find(*((f"u{n}", "a", self.url(n)) for n in range(1, 9))), [])
         self.assertLessEqual(len(set(self.site.listed)), 3, "連續 3 部失敗就不再敲門")
 

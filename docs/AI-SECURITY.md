@@ -142,6 +142,62 @@ Code: `core/ai_args.py`, `core/ai_port.py`, `core/mcp.py`
 | I3 | One huge message uses up the memory | Refused above 256 KB, without reading it all in | `test_too_long` |
 | I4 | Two requests share a number, so answers get mixed up | The same number is refused until the first request is answered | `test_same_id_twice` |
 
+## Threat Model
+
+This section explains who and what MangaGet doesn't trust, where it checks, and why the safeguards above are enough for that. IDs refer to the tables above.
+
+**What is protected**: your manga files and shelf, the rest of your files, your proxy addresses and passwords, your decisions (what you allowed), and your home network.
+
+**Who or what could cause harm**
+
+- An AI app that makes a mistake, or follows an instruction hidden in a title or web page
+- A manga site, or someone who has taken one over
+- A web page open in your browser, or another computer on your network
+- Someone who changes a download on its way to you
+
+### Trust Boundaries
+
+Data is checked wherever it crosses from a place MangaGet doesn't trust into MangaGet.
+
+| Boundary | Not trusted | What is checked | IDs |
+| :--- | :--- | :--- | :--- |
+| AI app → MangaGet | Every request, including a claim that you agreed | Where it comes from, the token, the arguments, the permission, and the amount | A1–A4, B1–B3, C1–C6, D1–D3, I1–I4 |
+| Manga site → MangaGet | Pages, titles, addresses, and images | Which host it is, size, file type, invisible characters, and sudden changes | E1–E4, F4–F8 |
+| MangaGet → AI app | The AI app may pass on anything it gets | Proxy addresses, passwords, and raw errors are left out | G1, G3, G4 |
+| MangaGet → your files | A record or path may be wrong | System folders, whole drives, and network paths are refused. Deleting uses the Recycle Bin | F1–F3 |
+| GitHub → MangaGet | A download may be damaged or swapped | HTTPS, and the SHA-256 published on GitHub | G2 |
+| Settings file → MangaGet | Another program may have edited it | Anything that loosens permissions needs your confirmation | B2, B4, B5 |
+
+**What is trusted**: Windows and your user account, MangaGet's own window and the person using it, and this project's GitHub account. If one of these is taken over, the safeguards don't hold. See [What It Can't Stop](#what-it-cant-stop).
+
+### Why the Design Holds
+
+| Principle | How MangaGet follows it | IDs |
+| :--- | :--- | :--- |
+| Safe defaults | AI access starts off. Risky actions start as Ask me. An unreadable setting counts as Off | A1, B2, B3 |
+| Every action is checked | All AI requests, from MCP or the command line, go through `core/ai_desk.py` | B1, C1, I1 |
+| Least privilege | 22 fixed tools and nine permissions. None runs commands or changes permissions | B1, B6 |
+| Separate approval | The riskiest actions are asked only in the window, not in the AI app that wants them | D1–D3 |
+| Small attack surface | Listens only on this computer, and only while MangaGet is open | A2, A3 |
+| Nothing depends on secrecy | The code and this page are public. Only the token is secret, and it changes each time | A3 |
+| Easy to understand | A question shows what will happen, to which manga, and how many | E1, E4 |
+
+### Common Weaknesses
+
+| Weakness | Why it doesn't apply, or how it is countered |
+| :--- | :--- |
+| Missing authentication or authorization (CWE-306, CWE-862) | A3, A4, B1 |
+| Wrong or unexpected input (CWE-20) | I1–I4. Arguments the tool doesn't know are refused |
+| Command injection (CWE-78) | Other programs are never started through a shell. `ruff` stops a release that adds one |
+| Requests to your own network (CWE-918) | F5, F7 |
+| Files outside the allowed folders (CWE-22) | F1–F3. Characters that have a meaning in paths are removed from titles before they become folder names |
+| Using up memory or time (CWE-400) | F6, I3 |
+| Unsafe loading of data (CWE-502) | Saved data is JSON, and site settings are read with YAML's safe loader |
+| Certificates not checked (CWE-295) | Always checked. There is no setting to turn it off |
+| Updates not verified (CWE-494) | G2 |
+| Secrets in logs (CWE-532) | G3, G4 |
+| SQL injection, buffer overflow | MangaGet has no database and is written in Python. Bundled components in C or C++ are checked for known vulnerabilities before every release |
+
 ## What It Can't Stop
 
 - **An AI that can already edit files or run commands.** It can change MangaGet's files directly. MangaGet notices some of this (B4, B5), but not if both records are changed.

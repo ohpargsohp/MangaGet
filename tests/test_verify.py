@@ -7,8 +7,6 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
-from tests.helper import JPG, Case, picture
-from tests.test_manage import ManageCase
 from core import chapter_store as cs
 from core import mcp
 from core.ai_desk import PERMITS
@@ -18,6 +16,8 @@ from core.site_registry import SiteConfig
 from core.verify import VerifyBook, judge
 from gui.site_editor import SiteEditor
 from gui.verify_part import ShortDialog
+from tests.helper import JPG, Case, picture
+from tests.test_manage import ManageCase
 
 
 class JudgeTest(Case):

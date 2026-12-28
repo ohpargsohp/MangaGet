@@ -409,7 +409,8 @@ class AiTools:
                     if (left := self.dl.gate_of(c.key).hold_left()) > 1}
             step, total = self._check_step
             return {"downloads": rows, "finished_downloads": len(ended),
-                    **_filled({"downloads_by_state": dict(many), "more_downloads": max(0, len(todo) - SOME) or None, "finished": ended[-(SOME if only else 10):],
+                    **_filled({"downloads_by_state": dict(many), "more_downloads": max(0, len(todo) - SOME) or None,
+                               "finished": ended[-(SOME if only else 10):],
                                "network": "Offline. Waiting downloads go on by themselves when the connection is back."
                                if net.down.is_set() else "",
                                "no_such_tasks": [n for n in only or () if n not in {t.task_id for t in mine}], "sites_paused": held,

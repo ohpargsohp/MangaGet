@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable
 
 TIMES, GAP = 3, 2.0
 FINE = 10.0             # 剛查過是好的，幾秒內不再查（好幾條執行緒會同時來說連不上）

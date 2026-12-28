@@ -10,15 +10,16 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.helper import JPG, ROOT, Case, picture
-from tests.test_search import SearchCase
-from core import chapter_store as cs, task_store
+from core import chapter_store as cs
+from core import task_store
 from core.chapters import chapter_key, match, newest_number, site_newest
 from core.one_copy import OneCopy
 from core.parser_engine import Chapter
 from core.shelf import Shelf
 from core.trash import why_not
 from core.updates import UpdateBook
+from tests.helper import JPG, ROOT, Case, picture
+from tests.test_search import SearchCase
 
 OTHER = JPG.replace(b"JFIF", b"JFXX")          # 另一個網站的圖：一樣完整，但看得出不是同一張
 

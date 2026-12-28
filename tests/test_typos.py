@@ -3,12 +3,12 @@
 import threading
 import unittest
 
-from tests.test_sources import TwoSites
 from core.chapters import looks_huge, typos
 from core.download_manager import TaskState
 from core.parser_engine import Chapter
 from core.sources import SourceBook
 from gui.widgets import STATUS_ROLE
+from tests.test_sources import TwoSites
 
 TYPO = "第12319話"
 

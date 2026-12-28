@@ -10,7 +10,7 @@ from pathlib import Path
 
 def windows(name: str) -> str:
     """Windows 內建的程式要寫完整路徑：只寫名稱的話，Windows 會先看目前所在的資料夾，可能打開別人放的同名檔案。"""
-    return str(Path(os.environ.get("SystemRoot") or r"C:\Windows") / name)
+    return str(Path(os.environ.get("SystemRoot") or r"C:\Windows") / name)    # noqa: SIM112  Windows 就是這樣寫
 
 
 def spawn(exe: Path, *args: str, cwd: Path | None = None, leave_job: bool = False,

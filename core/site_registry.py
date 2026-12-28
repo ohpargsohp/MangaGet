@@ -18,7 +18,6 @@ import yaml
 
 from .i18n import tr
 
-
 # 網址裡主機的那一段。不是正常寫法的（帳號@、反斜線、奇怪的字）一律不認
 _HOST = re.compile(r"(?:https?://)?([\w.-]+|\[[0-9a-fA-F:.]+\])(?::\d+)?(?=[/?#]|$)", re.IGNORECASE)
 
@@ -65,7 +64,7 @@ class SiteConfig:
                    for p in self._compiled for m in p.finditer(url))
 
     @classmethod
-    def from_dict(cls, key: str, data: dict) -> "SiteConfig":
+    def from_dict(cls, key: str, data: dict) -> SiteConfig:
         known = {f for f in cls.__dataclass_fields__ if not f.startswith("_")}
         filtered = {k: v for k, v in data.items() if k in known}
         cfg = cls(key=key, **filtered)

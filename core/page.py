@@ -8,7 +8,7 @@ page.py — 讀網頁、看懂網頁時，每個網站外掛都要做的幾件�
 from __future__ import annotations
 
 import re
-from typing import Iterator
+from collections.abc import Iterator
 
 from .http_gateway import HttpGateway
 from .site_registry import SiteConfig

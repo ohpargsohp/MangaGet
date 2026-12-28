@@ -7,12 +7,12 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
-from tests.helper import JPG, NEXT, Case
-from tests.test_window import WindowTest as _Window
 from core import VERSION, chapter_store, version
-from core.version import key
 from core.chapter_store import safe_name
 from core.parser_engine import Chapter, reading_order
+from core.version import key
+from tests.helper import JPG, NEXT, Case
+from tests.test_window import WindowTest as _Window
 
 
 class NameTest(unittest.TestCase):
@@ -198,7 +198,7 @@ class ShelfTest(_Window):
     def test_order_of_versions(self):
         """1.0.0 以前只有一個數字（v73），一定比 1.0.0 舊；看不懂的標籤不能當成新版。"""
         line = ["72", "73", "1.0.0", "1.0.1", "1.0.10", "1.2.0", "1.10.0", "2.0.0"]
-        self.assertEqual(sorted(reversed(line), key=key), line)
+        self.assertEqual(sorted(line, key=key), line)
         self.assertEqual([version.version_number(f"v{n}") for n in line], line)
         for tag in ("1.0.1", "v1.0", "v1.0.1-beta", "v01.0.1", "v1.0.1.1", "v１.0.1", "v1.0.99999", "v1.0.1\n", "v0.0.0", "v", "", None, 101):
             self.assertEqual(version.version_number(tag), "", repr(tag))

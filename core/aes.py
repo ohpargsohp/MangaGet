@@ -47,7 +47,7 @@ def _round_keys(key: bytes) -> list[bytes]:
             rcon = (rcon << 1) ^ (0x11B if rcon & 0x80 else 0)
         elif n > 6 and len(words) % n == 4:
             w = bytes(_BOX[b] for b in w)
-        words.append(bytes(a ^ b for a, b in zip(w, words[-n])))
+        words.append(bytes(a ^ b for a, b in zip(w, words[-n], strict=False)))
     return [b"".join(words[i:i + 4]) for i in range(0, len(words), 4)]
 
 
@@ -72,13 +72,13 @@ def _decrypt(data: bytes, key: bytes, iv: bytes) -> bytes:
     out, before = bytearray(), iv
     for at in range(0, len(data), 16):
         block = data[at:at + 16]
-        s = bytes(a ^ b for a, b in zip(block, keys[0]))
+        s = bytes(a ^ b for a, b in zip(block, keys[0], strict=False))
         for k in keys[1:-1]:
-            t = [_BACK[s[i]] ^ kb for i, kb in zip(_SHIFT, k)]
+            t = [_BACK[s[i]] ^ kb for i, kb in zip(_SHIFT, k, strict=False)]
             s = bytes(
                 v for c in (0, 4, 8, 12) for a, b, d, e in (t[c:c + 4],) for v in (
                     _X14[a] ^ _X11[b] ^ _X13[d] ^ _X9[e], _X9[a] ^ _X14[b] ^ _X11[d] ^ _X13[e],
                     _X13[a] ^ _X9[b] ^ _X14[d] ^ _X11[e], _X11[a] ^ _X13[b] ^ _X9[d] ^ _X14[e]))
-        out += bytes(_BACK[s[i]] ^ kb ^ pb for i, kb, pb in zip(_SHIFT, keys[-1], before))
+        out += bytes(_BACK[s[i]] ^ kb ^ pb for i, kb, pb in zip(_SHIFT, keys[-1], before, strict=False))
         before = block
     return bytes(out)

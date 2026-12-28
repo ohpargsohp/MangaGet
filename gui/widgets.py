@@ -7,8 +7,21 @@ from html import escape
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QRectF, QSize, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
-    QAbstractButton, QAbstractItemView, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget,
-    QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QWidget,
+    QAbstractButton,
+    QAbstractItemView,
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListView,
+    QListWidget,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QStyle,
+    QStyledItemDelegate,
+    QWidget,
 )
 
 from core.i18n import tr
@@ -85,7 +98,7 @@ RATES = {"fast": ("快", "ok"), "fine": ("普通", ""), "slow": ("慢", "warn"),
 
 def rate_label(rate) -> QLabel:
     """一個網站快不快（core.planner.Rate）：一句話，快的綠色、慢的橘色。"""
-    word, tone = RATES[rate.level]
+    tone = RATES[rate.level][1]
     w = label("", "status")
     if rate.level == "told":
         put(w, "規定每頁隔 {n} 秒", n=f"{rate.seconds:g}")

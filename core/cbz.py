@@ -89,7 +89,7 @@ def look(folder: Path) -> Source:
     s.sure = bool(marker)
     if have:
         known = marker.get("site_missing")
-        last = max(max(have), marker.get("images", 0))
+        last = max(*have, marker.get("images", 0))
         s.missing = sorted(set(range(1, last + 1)) - have - set(known if isinstance(known, list) else ()))
     return s
 

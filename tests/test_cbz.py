@@ -12,11 +12,11 @@ from xml.etree import ElementTree
 
 from PySide6.QtCore import Qt
 
-from tests.helper import JPG, NO_END, Case, qt_app
-from tests.test_sources import TwoSites
 from core import cbz
 from core.cbz import CbzBook, Job, Maker, Move, look, look_all, place
 from gui.cbz_page import AUTO, CHECK, EachDialog
+from tests.helper import JPG, NO_END, Case, qt_app
+from tests.test_sources import TwoSites
 
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(200) + b"IEND\xaeB`\x82"
 

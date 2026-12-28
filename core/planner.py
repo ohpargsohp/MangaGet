@@ -132,7 +132,7 @@ class _Fit:
         return (s + each * (USUAL - p)) / USUAL
 
     @classmethod
-    def load(cls, v) -> "_Fit | None":
+    def load(cls, v) -> _Fit | None:
         ok = isinstance(v, list) and len(v) == 5 and all(isinstance(x, (int, float)) and x > 0 for x in v) and v[2] <= SLOWEST
         return cls(int(v[0]), *map(float, v[1:])) if ok else None
 

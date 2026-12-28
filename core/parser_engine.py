@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import inspect
+import itertools
 import re
 import threading
 from dataclasses import dataclass
@@ -92,14 +93,15 @@ class ParseResult:
         return tr(WHY[self.why][0]) if self.why else tr("讀不到章節")
 
     def excuse_ai(self) -> str:
-        return WHY[self.why][1].format(switch=tr("自動確認年齡")) if self.why else "MangaGet could not read a chapter list from this page. The site may have changed, or lists none."
+        return WHY[self.why][1].format(switch=tr("自動確認年齡")) if self.why else (
+            "MangaGet could not read a chapter list from this page. The site may have changed, or lists none.")
 
 
 AGE = "age"
 WHY = {AGE: ("網站把這部列為限制漫畫，要先確認滿 18 歲。到「網站」頁點這個網站，打開「自動確認年齡」就讀得到",
-             "This site marks the manga as restricted and shows its chapters only after the visitor confirms on the site that they are 18 or "
-             "older. Nothing is broken. If the user is an adult, they can turn on \"{switch}\" for "
-             "this site on the Sites page in MangaGet, then try again. AI cannot turn it on. Or look on other sites with find_other_sites.")}
+             ("This site marks the manga as restricted and shows its chapters only after the visitor confirms on the site that they are 18 or "
+              "older. Nothing is broken. If the user is an adult, they can turn on \"{switch}\" for "
+              "this site on the Sites page in MangaGet, then try again. AI cannot turn it on. Or look on other sites with find_other_sites."))}
 
 
 class NeedsAge(SiteSays):
@@ -179,7 +181,7 @@ def reading_order(chapters: list[Chapter]) -> list[Chapter]:
     所以整串倒過來就好，不要自己照號碼重排；只有號碼明顯越來越大時（舊的在前）才維持原樣。
     """
     numbers = [m and float(m.group()) for m in (re.search(r"\d+(?:\.\d+)?", c.title) for c in chapters)]
-    pairs = [(a, b) for a, b in zip(numbers, numbers[1:]) if a is not None and b is not None]
+    pairs = [(a, b) for a, b in itertools.pairwise(numbers) if a is not None and b is not None]
     old_first = sum(a < b for a, b in pairs) > sum(a > b for a, b in pairs)
     return list(chapters) if old_first else chapters[::-1]
 
@@ -287,7 +289,7 @@ def _parse_rss(cfg: SiteConfig, xml: str, debug: dict) -> ParseResult:
         debug["xml_parse_error"] = "DTD"
         return ParseResult("", [], debug)
     try:
-        root = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
+        root = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)     # noqa: S314  夾帶宣告的上面已經擋掉
     except ET.ParseError as exc:
         debug["xml_parse_error"] = str(exc)
         return ParseResult("", [], debug)

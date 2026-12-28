@@ -41,7 +41,7 @@ def _host(url: str) -> str:
 def _inside(host: str, look_up: bool) -> bool:
     if not host:
         return False
-    for read in (lambda: host.split("%")[0], lambda: socket.inet_ntoa(socket.inet_aton(host))):      # 後者認得 2130706433、127.1 這種寫法
+    for read in (lambda: host.split("%", maxsplit=1)[0], lambda: socket.inet_ntoa(socket.inet_aton(host))):      # 後者認得 2130706433、127.1 這種寫法
         try:
             return _near(read())
         except (OSError, ValueError):

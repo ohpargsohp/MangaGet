@@ -7,9 +7,6 @@ from unittest import mock
 
 from PySide6.QtCore import Qt
 
-from tests.helper import Case, FakeSite, qt_app
-from tests.test_updates import chapters
-from tests.test_manage import ManageCase
 from core import health, net, sudden
 from core.download_manager import TaskState
 from core.health import Facts, check
@@ -19,6 +16,9 @@ from core.site_registry import SiteConfig
 from core.updates import UpdateBook, UpdateChecker
 from gui.health_dialog import HealthDialog
 from gui.odd_dialog import OddDialog
+from tests.helper import Case, FakeSite, qt_app
+from tests.test_manage import ManageCase
+from tests.test_updates import chapters
 
 DAY = 86400
 
@@ -193,7 +193,7 @@ class OfflineCheckTest(Case):
         qt_app()
         self.site, self.got = FakeSite(), []
         self.addCleanup(self.site.close)
-        self.site.comics = {n: 3 for n in range(1, 7)}
+        self.site.comics = dict.fromkeys(range(1, 7), 3)
         self.net = Offline(self, self.site)
 
     def start(self):
@@ -408,6 +408,7 @@ class HealthTest(Case):
     def test_reads_the_time_we_write(self):
         """日誌的時間格式改了，健檢要跟著認得，不然永遠說沒有錯誤。"""
         import logging
+
         from core import applog, updater
         line = applog._Lines("%(asctime)s [%(levelname)s] %(threadName)s: %(message)s").format(
             logging.LogRecord("x", logging.ERROR, "", 0, "壞掉了", (), None))

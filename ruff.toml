@@ -1,13 +1,30 @@
-# 在自己電腦跑 python -m tests 時會一起檢查，GitHub 上不跑。只開「真的會出錯」和「一定不安全」的規則，不管排版
+# 程式寫法的規則。在自己電腦跑 python -m tests 時會一起檢查，沒過就推不上去（tools/push.py），GitHub 上不跑
+# 依 PEP 8，跟它不一樣的地方都寫在下面。要例外的話，在那一行寫 # noqa: 規則，後面加上原因
 target-version = "py310"
+line-length = 160           # PEP 8 是 79。中文註解和一行寫完的判斷比較長，拆開反而難讀
 
 [lint]
-select = ["E9", "F", "B", "PLE",
-          "S301", "S302", "S306", "S307",       # pickle、marshal、不安全的暫存檔、eval
-          "S501", "S506",                       # 不檢查憑證、會執行內容的 yaml.load
-          "S602", "S604", "S605", "S607"]       # 經過 shell 執行、叫別的程式沒寫完整路徑
-ignore = ["B905"]           # zip() 長度不同是故意的
+select = ["E", "W", "F", "I", "N", "UP",            # PEP 8 的排版、匯入順序、命名、過時的寫法
+          "B", "BLE", "C4", "FLY", "G", "ISC", "LOG", "PGH", "PIE", "PLC", "PLE", "PLW", "RET", "RSE", "RUF", "SIM", "YTT",
+          "S"]                                      # 資安：不檢查憑證、經過 shell、eval、不安全的雜湊…
+ignore = ["RUF001", "RUF002", "RUF003",             # 全形標點。這個專案的註解和介面是中文
+          "N818",               # 例外的名字說的是發生什麼事（Cancelled、SiteBusy），不一定是錯誤
+          "PLC0415",            # 用到才匯入：打開比較快，沒有視窗的那條路也不會載入畫面
+          "PLW0108", "PLW0603", "PLW2901",    # lambda 等到叫的時候才去拿對象，中間換掉也跟得上
+          "RET502", "RET503",   # return self._wrong(…) 是「說完就走」，不是要回傳東西
+          "C408",               # dict(a=1) 比 {"a": 1} 好讀
+          "SIM105",             # try…except…pass 旁邊有地方寫為什麼可以不管它
+          "RUF005", "RUF012",
+          "S110",               # except Exception 由 BLE001 管，理由寫在那一行
+          "S603"]               # 叫別的程式都用清單，不經過 shell（S602、S604、S605）
+
+[lint.pep8-naming]              # Qt 規定的名字
+extend-ignore-names = ["*Event", "eventFilter", "sizeHint", "minimumSizeHint"]
 
 [lint.per-file-ignores]
-"tests/*" = ["S"]
-"tools/*" = ["S607"]          # 只在自己的電腦跑
+"tests/*" = ["S", "E501", "SIM", "RUF059", "PLW"]
+"tools/*" = ["S310", "S607"]    # 只在自己的電腦跑，網址都是寫死的
+"core/lang_*.py" = ["E501"]     # 一句翻譯一行
+"gui/theme.py" = ["E501"]       # 樣式表和圖示的路徑
+"tools/diagram.py" = ["E501"]   # 畫圖的座標和文字
+"tools/screenshots.py" = ["E501", "S311"]

@@ -38,7 +38,8 @@ class ProxyDialog(QDialog):
         self.word.setEchoMode(QLineEdit.Password)
         self.word.setPlaceholderText(tr("換了電腦，要重新填" if proxy and proxy.lost else "已經存好，要改才填" if proxy and proxy.locked else "沒有就空著"))
         self.host.textChanged.connect(self._pasted)
-        for text, w in (("名稱", self.name), ("種類", self._left(self.kind)), ("位址", self.host), ("埠號", self.port), ("帳號", self.user), ("密碼", self.word)):
+        for text, w in (("名稱", self.name), ("種類", self._left(self.kind)), ("位址", self.host),
+                        ("埠號", self.port), ("帳號", self.user), ("密碼", self.word)):
             form.addRow(tr(text), w)
         self.note = label("", "muted")
         self.note.setWordWrap(True)

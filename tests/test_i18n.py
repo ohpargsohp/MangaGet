@@ -8,17 +8,17 @@ import unittest
 from string import Formatter
 from unittest import mock
 
-from tests.helper import ROOT, Case, FakeSite, qt_app
 from core import i18n, mcp
 from core.download_manager import TaskState
-from core.i18n import LANGUAGES, tr
 from core.hanzi import simplified
+from core.i18n import LANGUAGES, tr
 from core.lang_cn import SIMPLIFIED
 from core.lang_en import ENGLISH
 from core.parser_engine import Chapter
 from core.proxy import GITHUB
 from core.speedtest import Result
 from gui.parse_thread import ParseThread
+from tests.helper import ROOT, Case, FakeSite, qt_app
 
 CJK = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]")
 FILES = [p for d in ("core", "engine", "gui", "plugins") for p in sorted((ROOT / d).glob("*.py"))
@@ -267,6 +267,7 @@ class SwitchTest(Case):
     def test_every_page_fits_the_smallest_window(self):
         from PySide6.QtGui import QFontDatabase
         from PySide6.QtWidgets import QLabel, QScrollArea
+
         from gui.main_window import PAGE_SITES
         if not QFontDatabase.families():
             self.skipTest("沒有字型，量出來的寬度不準（Windows 的 offscreen 模式就是這樣）。"
@@ -352,6 +353,7 @@ class SwitchTest(Case):
     def test_dialogs(self):
         """站台編輯視窗與 Qt 自己的按鈕。"""
         from PySide6.QtWidgets import QDialogButtonBox
+
         from gui.site_editor import SiteEditor
         w = self.open("en")
         for cfg in (None, w.registry.sites["fake"]):

@@ -87,6 +87,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 
 ## Style
 
+- Python follows PEP 8 with the differences in `ruff.toml`. Fix what `ruff` reports. Do not turn off a rule to make it pass; for a real exception, put `# noqa: RULE` and the reason on that line.
 - Comments, commit messages, and the interface are in Traditional Chinese. Explain why, not what.
 - Every Chinese string the user sees goes through `tr()` and needs an English version in `core/lang_en.py` and a Simplified Chinese one in `core/lang_cn.py`. Use mainland wording there, not converted characters.
 - When behavior changes, update all three READMEs and guides (`docs/GUIDE-TW.md`, `docs/GUIDE-CN.md`, `docs/GUIDE.md`).

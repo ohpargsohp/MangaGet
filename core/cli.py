@@ -29,7 +29,8 @@ OK, FAILED, USAGE, ASKING, PARTLY = range(5)
 # 短一點、好記的名字；沒列的把底線換成減號
 SHORT = {"list_shelf": "shelf", "get_manga": "show", "search_manga": "search", "get_status": "status", "check_new": "check",
          "manage_downloads": "tasks", "edit_shelf": "edit-shelf", "verify_chapters": "verify", "find_other_sites": "find-sites",
-         "use_other_site": "use-site", "review_new": "review", "check_health": "doctor", "rescan_sources": "rescan", "convert_cbz": "cbz", "delete_files": "delete",
+         "use_other_site": "use-site", "review_new": "review", "check_health": "doctor", "rescan_sources": "rescan",
+         "convert_cbz": "cbz", "delete_files": "delete",
          "get_settings": "settings", "change_settings": "set", "manage_sites": "sites", "check_request": "request", "show_window": "open"}
 HELP = {"list_shelf": "看書架", "get_manga": "看一部漫畫：網站有幾話、還缺哪幾話", "search_manga": "上網搜尋", "get_status": "看下載進度",
         "check_new": "檢查書籤有沒有新話", "download": "下載指定的話", "download_new": "抓全部新話；加 --wait 會先檢查一次",

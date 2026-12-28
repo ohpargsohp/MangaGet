@@ -29,8 +29,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from .ai_port import ToolError, for_ai, tag
 from . import safe_json
+from .ai_port import ToolError, for_ai, tag
 from .i18n import tr
 from .json_store import JsonListStore
 

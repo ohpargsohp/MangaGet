@@ -256,7 +256,7 @@ class AiManage:
                         "simplified_chinese": is_simplified(cfg), **more}, undo
             return self.desk.act("source", who, run,
                                  "《{title}》{n} 話改從 {site} 抓，文字會變成簡體" if turns else "《{title}》{n} 話改從 {site} 抓",
-                                 first + [f"{j[0]} ← {c.title}" for j, c in zip(jobs, todo)], max(size, len(todo)),
+                                 first + [f"{j[0]} ← {c.title}" for j, c in zip(jobs, todo, strict=False)], max(size, len(todo)),
                                  title=title, n=len(todo), site=cfg.name)
         return self.ai.ui(go)
 
@@ -630,7 +630,7 @@ class AiManage:
                 return {"changed": [s[0] for s in steps]}, undo
             lines = [s[0] for s in steps]
             now = str(self.download_root), str(self._cbz_root() or "")
-            if any(k in args and self._ai_path(args[k]) != old for k, old in zip(("download_folder", "cbz_folder"), now)):
+            if any(k in args and self._ai_path(args[k]) != old for k, old in zip(("download_folder", "cbz_folder"), now, strict=False)):
                 return self.desk.confirm("settings", who, run, "改 {n} 項設定", lines, True, n=len(steps))     # 會改檔案放哪裡，一定親眼看過
             return self.desk.act("settings", who, run, "改 {n} 項設定", lines, n=len(steps))
         return self.ai.ui(go)

@@ -77,7 +77,7 @@ def from_nvd(part: dict) -> list[dict]:
 
 
 def number(version: str) -> tuple[int, ...]:
-    return tuple(int(n) for n in re.findall(r"\d+", version.split("-")[0]))
+    return tuple(int(n) for n in re.findall(r"\d+", version.split("-", maxsplit=1)[0]))
 
 
 def hit(affected: list[dict], modules: list[str], version: str) -> bool:

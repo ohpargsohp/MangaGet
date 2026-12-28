@@ -152,7 +152,7 @@ def _network(f: Facts) -> list[Finding]:
     ways = [r for r in f.routes.values() if r.proxy]
     proxies = dict.fromkeys([(one.proxy, one.node.down) for r in ways for one in (r.chain.routes if r.chain else [r])])
     with ThreadPoolExecutor(8) as pool:                     # 排在後面的也看：平常沒在用，壞了也不會知道
-        states = dict(zip([p for p, _ in proxies], pool.map(lambda x: Route(x[0]).check(), proxies)))
+        states = dict(zip([p for p, _ in proxies], pool.map(lambda x: Route(x[0]).check(), proxies), strict=False))
     if not net.online() and "ok" not in states.values():
         return [Finding("internet", "bad", "現在沒有網路", {}, "檢查網路線或 Wi-Fi。正在抓的會先等著，網路回來就自己接著抓")]
     out = [Finding("internet", "ok", "網路正常")]
@@ -173,7 +173,7 @@ def _network(f: Facts) -> list[Finding]:
     sites = [s for s in f.sites if states.get(route[s[0]].proxy, "ok") == "ok"]         # 代理壞了的，不用再一個一個說連不上
     with ThreadPoolExecutor(max(1, min(8, len(sites)))) as pool:
         reached = list(pool.map(lambda s: not s[1] or _reach(route[s[0]], *address(s[1])), sites))
-    for (name, _host, books, bad), ok in zip(sites, reached):
+    for (name, _host, books, bad), ok in zip(sites, reached, strict=False):
         if not ok:
             out.append(Finding("site", "bad", "{site}：連不上", {"site": name}, "網站可能掛了或換了網址。過一陣子再試，或先換別的網站"))
         elif bad and bad * 2 >= books:
@@ -254,7 +254,7 @@ def scheduled(xml: str) -> list[str]:
 def _tasks_xml() -> str:
     if sys.platform != "win32":
         return ""
-    got = subprocess.run([windows(r"System32\schtasks.exe"), "/Query", "/XML"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
+    got = subprocess.run([windows(r"System32\schtasks.exe"), "/Query", "/XML"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL, check=False,
                          creationflags=subprocess.CREATE_NO_WINDOW)
     raw = got.stdout
     return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "mbcs", errors="replace")

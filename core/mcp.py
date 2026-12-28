@@ -410,7 +410,7 @@ def run(base: Path) -> int:
     if sys.stdin is None or sys.stdout is None:     # 使用者自己點開的，沒有人在另一頭
         return 0
     out = sys.stdout.buffer
-    sys.stdout = sys.stderr or open(os.devnull, "w")    # 這條線只能講 MCP，別的東西不准印進去
+    sys.stdout = sys.stderr or open(os.devnull, "w")    # noqa: SIM115  這條線只能講 MCP，別的東西不准印進去
     server, calls = Server(base, out), []
     try:
         for raw in lines(sys.stdin.buffer):

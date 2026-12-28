@@ -36,7 +36,7 @@ class ParseThread(QThread):
         with ThreadPoolExecutor(len(self.todo)) as pool:
             got = list(pool.map(lambda t: self._read(*t), self.todo))
         main = next(i for i, (url, _c) in enumerate(self.todo) if url == self.url) if self.url in [t[0] for t in self.todo] else 0
-        good = [(url, cfg, r) for (url, cfg), r in zip(self.todo, got) if not isinstance(r, str)]
+        good = [(url, cfg, r) for (url, cfg), r in zip(self.todo, got, strict=False) if not isinstance(r, str)]
         if not good:
             self.failed.emit(got[main])
             return

@@ -36,7 +36,7 @@ def measure(route: Route, cancel: threading.Event | None = None) -> Result:
     cancel, out, took = cancel or threading.Event(), Result(), []
     where = 0                               # 第一個主機連不到就換下一個：有的地方擋掉其中幾個，不能算代理不穩
     for n in range(TRIES):
-        if cancel.is_set() or n == 2 and not took:          # 開頭兩次都不通，就不用再等了
+        if cancel.is_set() or (n == 2 and not took):          # 開頭兩次都不通，就不用再等了
             return out
         while where < len(NEUTRAL):
             try:
@@ -95,7 +95,7 @@ class SpeedTest(QThread):
         def visit(site) -> None:
             key, host, port = site
             for n, (name, route) in enumerate(fit):
-                if self.cancel.is_set() or n and self.cancel.wait(GAP if self.gap is None else self.gap):
+                if self.cancel.is_set() or (n and self.cancel.wait(GAP if self.gap is None else self.gap)):
                     return
                 self.reached.emit(name, key, reach(route, host, port))
         if self.sites and fit and not self.cancel.is_set():

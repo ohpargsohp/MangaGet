@@ -52,7 +52,8 @@ def _tool(name: str, title: str, text: str, /, online: bool = False, change: boo
 TOOLS = [
     _tool("list_shelf", "List the shelf",
           "List the manga the user already has, newest activity first, with how many chapters are downloaded, "
-          "new chapters found, and unfinished downloads. held_back are new chapters that look wrong, see review_new. unverified_chapters have files, but MangaGet has not confirmed "
+          "new chapters found, and unfinished downloads. held_back are new chapters that look wrong, see review_new. "
+          "unverified_chapters have files, but MangaGet has not confirmed "
           "that every page is there; they are not necessarily broken. missing_in_between are chapter numbers skipped on disk; "
           "the site may not have them either, so confirm with get_manga.",
           show={"type": "string", "enum": ["all", "new", "unfinished", "gaps", "bookmarked"], "default": "all",
@@ -168,7 +169,8 @@ TOOLS = [
           change=True, danger=True, need=["ids"], ids=_IDS,
           keep_on_shelf={"type": "boolean", "default": False, "description": "true: keep the manga on the shelf and its bookmark."}),
     _tool("get_settings", "See settings and sites",
-          "Show MangaGet's settings, the limits of each, and every site with its key, address, order, speed settings, measured speed, and whether it goes through a proxy. "
+          "Show MangaGet's settings, the limits of each, and every site with its key, address, order, speed settings, "
+          "measured speed, and whether it goes through a proxy. "
           "Proxies can only be seen and changed by the user, on the Sites page.",
           site={"type": "string", "description": "A site key: also show how that site is read, for editing it."}),
     _tool("change_settings", "Change settings",
@@ -196,7 +198,8 @@ TOOLS = [
           "Change which manga sites MangaGet can use and how it reads them. Only when the user asks for it; to move one manga to another "
           "site, use use_other_site. enable, disable: turn a site on or off; its settings are kept. add: a new site; fields must have name "
           "and url_patterns, and it can only use the built-in ways of reading pages or a plugin that is already installed. edit: change only "
-          "the fields given; get_settings with site shows the current ones. delete: move the site's settings file to the Recycle Bin. Manga on the shelf and downloaded files stay in every "
+          "the fields given; get_settings with site shows the current ones. delete: move the site's settings file to the Recycle Bin. "
+          "Manga on the shelf and downloaded files stay in every "
           "case. After add or edit, try it with get_manga and an address from that site.",
           change=True, danger=True, need=["action", "site"],
           action={"type": "string", "enum": ["enable", "disable", "add", "edit", "delete"],
@@ -209,7 +212,8 @@ TOOLS = [
                       "page_interval": {"type": "number", "minimum": 0, "description": "Seconds between page reads that the site asks for."}}}),
     _tool("check_health", "Check MangaGet's health",
           "Find out why something is not working. Looks at the data files, download folder and free space, internet connection, proxies and "
-          "their backups, whether each site can be reached, unfinished downloads, held chapters, CBZ, AI connections, scheduled tasks, and recent errors. Changes "
+          "their backups, whether each site can be reached, unfinished downloads, held chapters, CBZ, AI connections, scheduled tasks, "
+          "and recent errors. Changes "
           "nothing and reads no pages from the sites. Use it first when the user says something is wrong."),
     _tool("show_window", "Open the MangaGet window",
           "Bring the MangaGet window up on the user's screen, for example so they can click Allow or look at something. Downloads keep going."),

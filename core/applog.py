@@ -100,7 +100,7 @@ def _enable_crash_dump(base_dir: Path, logger: logging.Logger) -> None:
         # 超過 1MB 就清掉重來，避免無限膨脹
         if crash_path.exists() and crash_path.stat().st_size > 1_000_000:
             crash_path.unlink()
-        _crash_file = open(crash_path, "a", encoding="utf-8")
+        _crash_file = open(crash_path, "a", encoding="utf-8")  # noqa: SIM115  程式開著就要一直開著，當掉時才寫得進去
         _crash_file.write(f"\n=== 啟動 {stamp()} pid={os.getpid()} ===\n")
         _crash_file.flush()
         faulthandler.enable(file=_crash_file, all_threads=True)
@@ -172,7 +172,7 @@ def memory_mb() -> float:
 
     # 退路 1：psutil（若環境剛好有）
     try:
-        import psutil  # type: ignore
+        import psutil  # type: ignore[import-untyped]
         return psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024)
     except Exception:  # noqa: BLE001
         pass

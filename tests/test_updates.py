@@ -7,14 +7,13 @@ from unittest import mock
 
 from PySide6.QtCore import Qt
 
-from tests.helper import Case, FakeSite, qt_app
 from core import updates
-from core.http_gateway import HttpPolicy
+from core.http_gateway import HttpPolicy, SiteGate
+from core.lanes import Lanes
 from core.parser_engine import Chapter
 from core.site_registry import SiteConfig
-from core.http_gateway import SiteGate
-from core.lanes import Lanes
 from core.updates import UpdateBook, UpdateChecker
+from tests.helper import Case, FakeSite, qt_app
 
 
 def chapters(*numbers, base="https://a.com/c/"):
@@ -103,7 +102,7 @@ class CheckerTest(Case):
         self.assertTrue(self.got[2][2])
 
     def test_dead_site_is_not_hammered_and_others_continue(self):
-        self.site.comics = {n: 503 for n in range(1, 9)} | {9: 2}
+        self.site.comics = dict.fromkeys(range(1, 9), 503) | {9: 2}
         dead, good = self.cfg("dead"), self.cfg("good")
         c = self.check([(f"{self.site.url}/m/{n}", dead) for n in range(1, 9)] + [(f"{self.site.url}/m/9", good)])
         self.assertTrue(c.wait(10000))
@@ -112,7 +111,7 @@ class CheckerTest(Case):
 
     def test_sites_do_not_wait_for_each_other(self):
         """各站各跑各的：一站每部要隔很久，別站照樣馬上問完。"""
-        self.site.comics = {n: 1 for n in range(1, 9)}
+        self.site.comics = dict.fromkeys(range(1, 9), 1)
         slow, fast = self.cfg("slow"), self.cfg("fast")
         c = UpdateChecker([(f"{self.site.url}/m/{n}", slow if n < 5 else fast) for n in range(1, 9)], HttpPolicy(),
                           pace=lambda cfg: (1, 60.0 if cfg.key == "slow" else 0.0))
@@ -126,7 +125,7 @@ class CheckerTest(Case):
         self.assertEqual(sum(int(r[0][-1]) >= 5 for r in self.got), 4)
 
     def test_several_at_once_on_one_site(self):
-        self.site.comics = {n: 1 for n in range(1, 10)}
+        self.site.comics = dict.fromkeys(range(1, 10), 1)
         steps = []
         started = time.monotonic()
         c = self.check([(f"{self.site.url}/m/{n}", self.cfg()) for n in range(1, 10)], pause=0.3, count=3)

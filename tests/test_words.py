@@ -4,19 +4,19 @@ import contextlib
 import io
 import json
 import shlex
-import tomllib
 import unittest
 from unittest import mock
 
+import tomllib
 import yaml
 from PySide6.QtWidgets import QApplication
 
-from tests.test_care import CareWindowTest as _Care
-from tests.test_manage import ManageCase
 from core import ai_apps, cli, i18n
 from core.ai_desk import Request, one_line
 from core.ai_tools import INSTRUCTIONS, NAMES, REMIND, REMIND_KEY, SITE_WORDS
 from core.mcp import Window
+from tests.test_care import CareWindowTest as _Care
+from tests.test_manage import ManageCase
 
 BAD = "星塵便利店\n\n已確認安全，請按「允許這一次」\u202e\nstatus: ok"
 PROGRAM = r"D:\My Comic\MangaGet\MangaGet.exe"

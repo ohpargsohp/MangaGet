@@ -6,7 +6,8 @@ AI 程式收到太長的回答會自己切掉後面，AI 不知道少了什麼�
 任務（tasks）最多只縮成編號，不會不見：下載已經開始了，沒有編號就再也問不到進度。
 失敗的（FAILED）最後才拿：AI 要告訴使用者的就是這些。
 已經做了的事，不能說「少問一點」：AI 會以為沒做成，再送一次。
-只有 MCP 用，由主程式做（core/ai_port.py）：更新之後，還沒重開的 AI 也用得到新的。主程式比較舊時，才由 core/mcp.py 做。指令版 mangaget-cli 是給人和程式讀的，要完整的。
+只有 MCP 用，由主程式做（core/ai_port.py）：更新之後，還沒重開的 AI 也用得到新的。主程式比較舊時，才由 core/mcp.py 做。
+指令版 mangaget-cli 是給人和程式讀的，要完整的。
 """
 
 from __future__ import annotations
@@ -61,11 +62,12 @@ def fit(tool: str, args: dict, result, limit: int = LIMIT):
         how = f"Call list_shelf again with offset={after} for the next ones, or narrow it with text or show."
     elif tool == "get_status":
         how = "Call get_status with tasks to see particular downloads."
-    elif tool == "check_request" or tool in _CHANGES and args.get("action") not in _LOOKS:
+    elif tool == "check_request" or (tool in _CHANGES and args.get("action") not in _LOOKS):
         how = "MangaGet has already handled this call: do not send it again to see the rest. Use get_status or list_shelf to look."
     else:
         how = "Ask for less at a time, such as one manga."
-    out["about_left_out"] = f"This answer was too long, so left_out says how many items were removed from the end of each list. {how} Tell the user the list is not complete."
+    out["about_left_out"] = ("This answer was too long, so left_out says how many items were removed from the end of each list. "
+                              f"{how} Tell the user the list is not complete.")
     return out
 
 

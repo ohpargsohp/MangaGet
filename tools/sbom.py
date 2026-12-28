@@ -20,10 +20,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PARTS = json.loads((ROOT / "tools/parts.json").read_text(encoding="utf-8"))
 OWN = ("MangaGet.exe", "mangaget-cli.exe", "LICENSE.txt", "licenses/*", "_internal/plugins/*", "_internal/sites/*", "_internal/assets/*")
-MICROSOFT = {"msvc-qt": ("_internal/PySide6/MSVCP140*", "_internal/PySide6/VCRUNTIME140*", "_internal/shiboken6/MSVCP140*", "_internal/shiboken6/VCRUNTIME140*"),
+MICROSOFT = {"msvc-qt": ("_internal/PySide6/MSVCP140*", "_internal/PySide6/VCRUNTIME140*",
+                          "_internal/shiboken6/MSVCP140*", "_internal/shiboken6/VCRUNTIME140*"),
              "msvc-python": ("_internal/VCRUNTIME140*", "_internal/MSVCP140*"), "ucrt": ("_internal/api-ms-win-*", "_internal/ucrtbase.dll")}
 PARENT = {"MangaGet": "", "Inside Python": "python", "Inside Qt": "qt", "Microsoft": ""}
-UNDER = {"python": "", "qt": "pyside6", "shiboken6": "pyside6", "urllib3": "requests", "certifi": "requests", "idna": "requests", "charset-normalizer": "requests",
+UNDER = {"python": "", "qt": "pyside6", "shiboken6": "pyside6", "urllib3": "requests", "certifi": "requests", "idna": "requests",
+         "charset-normalizer": "requests",
          "soupsieve": "beautifulsoup4", "typing_extensions": "beautifulsoup4", "libyaml": "pyyaml", "msvc-qt": "qt", "msvc-python": "python", "ucrt": "python"}
 REPO = "https://github.com/ohpargsohp/MangaGet"
 
@@ -50,7 +52,7 @@ def sort_files(names: list[str], parts: list[dict]) -> tuple[dict[str, list[str]
     unknown = []
     for name in names:
         def fits(mark: str, name: str = name) -> bool:
-            if mark.endswith("/") or "PySide6/" in mark or mark.endswith(("licenses/*", "plugins/*", "sites/*", "assets/*")):
+            if mark.endswith(("/", "licenses/*", "plugins/*", "sites/*", "assets/*")) or "PySide6/" in mark:
                 return fnmatch.fnmatchcase(name.lower(), mark.rstrip("*").lower() + "*")
             return name.count("/") == mark.count("/") and fnmatch.fnmatchcase(name.lower(), mark.lower())
         if any(fits(m) for m in OWN):
@@ -87,7 +89,8 @@ def cyclonedx(version: str, app: Path, package: Path, parts: list[dict], found: 
         v = p["version"]
         name = {"shiboken6": "shiboken6", "qt": ""}.get(p["id"], p.get("pypi", ""))
         purl = fill(p.get("purl", ""), v) or (f"pkg:pypi/{name.lower().replace('_', '-')}@{v}" if name else "")
-        c = {"type": "platform" if p["id"] == "python" else "library", "bom-ref": p["id"], "name": p["name"], "version": v or "unknown", "licenses": license_of(p["license"])}
+        c = {"type": "platform" if p["id"] == "python" else "library", "bom-ref": p["id"], "name": p["name"], "version": v or "unknown",
+             "licenses": license_of(p["license"])}
         if purl:
             c["purl"] = purl
         if own := files.get(p["id"]):

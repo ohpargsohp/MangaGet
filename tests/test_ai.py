@@ -9,20 +9,16 @@ import subprocess
 import sys
 import threading
 import time
-import tomllib
 import unittest
 from unittest import mock
 
 import requests
+import tomllib
 from PySide6.QtWidgets import QLabel, QPlainTextEdit, QPushButton
 
-from tests.helper import JPG, ROOT, Case, qt_app
-from tests.test_window import WindowTest as _Window
-from core import ai_apps, ai_desk, chapter_store, mcp
+from core import ai_apps, ai_args, ai_desk, chapter_store, mcp
 from core.ai_desk import AiDesk
-from core.ai_port import Call
-from core.ai_port import ToolError, nice_name
-from core import ai_args
+from core.ai_port import Call, ToolError, nice_name
 from core.ai_tools import NAMES, NOW, REMIND, REMIND_KEY, TOOLS, face
 from core.chapters import holes, spans
 from core.download_manager import TaskState
@@ -32,6 +28,8 @@ from core.search import rank
 from core.site_registry import SiteConfig
 from core.updates import UpdateChecker
 from gui.parse_thread import ParseThread
+from tests.helper import JPG, ROOT, Case, qt_app
+from tests.test_window import WindowTest as _Window
 
 NEW = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
                  "io.modelcontextprotocol/clientInfo": {"name": "new-app", "version": "1"},
@@ -1281,13 +1279,13 @@ class ToolTest(_Window):
         box, clip = w.copy_box, self.app.clipboard()
         for code in ("en", "zh"):
             w._set_language(code)
-        for (kind, form), pick in zip(ai_apps.FORMS.items(), box.pick.buttons):
+        for (kind, form), pick in zip(ai_apps.FORMS.items(), box.pick.buttons, strict=False):
             pick.click()
             self.app.processEvents()
             want = [text for _title, text in ai_apps.fields(kind, w._ai_command())]
             texts, copies = box.body.findChildren(QPlainTextEdit), [b for b in box.body.findChildren(QPushButton) if b.text() == "複製"]
             self.assertEqual((box.kind, box.where.text(), len(copies), len(texts)), (kind, form.where, len(want), len(want)))
-            for text, copy in zip(want, copies):
+            for text, copy in zip(want, copies, strict=False):
                 copy.click()
                 self.assertEqual((clip.text(), box.said.text()), (text, "複製好了"))
             for b in (*texts, *copies):

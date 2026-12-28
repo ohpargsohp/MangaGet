@@ -6,12 +6,12 @@ import unittest
 import zipfile
 from unittest import mock
 
-from tests.helper import Case
-from tests.test_window import WindowTest as _Window
 from core import backup, safe_json
 from core.ai_tools import TOOLS
 from core.backup import Backups, NotABackup, read
 from core.shelf import record_id
+from tests.helper import Case
+from tests.test_window import WindowTest as _Window
 
 
 def book(n):

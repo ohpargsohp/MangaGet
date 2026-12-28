@@ -13,11 +13,10 @@ from unittest import mock
 
 from PySide6.QtGui import QImage
 
-from tests.helper import ROOT, Case, FakeSite, qt_app
 import main
 from core.site_registry import SiteRegistry
 from gui import theme
-
+from tests.helper import ROOT, Case, FakeSite, qt_app
 
 BUILTIN = {p.stem for p in (ROOT / "sites").glob("[!_]*.yaml")}
 
@@ -186,7 +185,7 @@ class IconTest(unittest.TestCase):
             for x in range(0, size, step):
                 for y in range(0, size, step):
                     a, b = old.pixelColor(x, y).getRgb(), new.pixelColor(x, y).getRgb()
-                    self.assertLess(max(abs(p - q) for p, q in zip(a, b)), 24, (size, x, y))     # 不同電腦的反鋸齒會差一點點
+                    self.assertLess(max(abs(p - q) for p, q in zip(a, b, strict=False)), 24, (size, x, y))     # 不同電腦的反鋸齒會差一點點
 
 
 if __name__ == "__main__":

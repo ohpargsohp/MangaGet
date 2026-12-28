@@ -10,9 +10,9 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
+from core import VERSION, updater, version
 from tests.helper import NEXT, Case, qt_app
 from tests.test_manage import ManageCase
-from core import VERSION, updater, version
 
 
 def package(text="new", evil=""):

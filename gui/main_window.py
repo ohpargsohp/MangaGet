@@ -10,8 +10,19 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidgetItem, QMainWindow, QMessageBox,
-    QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication,
+    QButtonGroup,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 from core import chapter_store, net, updater
@@ -30,22 +41,33 @@ from engine.base import Engine
 from engine.cbz_work import CbzWork
 from engine.rescan import RescanPart
 from engine.verify_work import VerifyWork
-from gui.ai_page import AiPage
 from gui import lang, theme
+from gui.ai_page import AiPage
 from gui.cbz_page import CbzPage
 from gui.covers import CoverStore
 from gui.odd_dialog import OddDialog
 from gui.parse_thread import ParseThread
 from gui.search_page import SearchPage, looks_like_url
 from gui.settings_pages import SettingsPages
-from gui.sites_page import SitesPage
 from gui.shelf import CoverWall, Hero
 from gui.shelf_page import GrabDialog, ShelfPage
+from gui.sites_page import SitesPage
 from gui.task_cards import TaskCard, group_of, make_card
 from gui.update_dialog import UpdateDialog
 from gui.verify_part import VerifyPart
 from gui.widgets import (
-    EDGE, STATUS_ROLE, ChapterGrid, ElidedLabel, NavButton, Toast, UrlBar, button, choices, label, put, scroll_area,
+    EDGE,
+    STATUS_ROLE,
+    ChapterGrid,
+    ElidedLabel,
+    NavButton,
+    Toast,
+    UrlBar,
+    button,
+    choices,
+    label,
+    put,
+    scroll_area,
 )
 
 PAGE_DOWNLOAD, PAGE_TASKS, PAGE_HISTORY, PAGE_BOOKMARKS, PAGE_CBZ, PAGE_AI, PAGE_SITES, PAGE_SETTINGS = range(8)
