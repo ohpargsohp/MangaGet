@@ -5,6 +5,7 @@
 [![MCP: 22 tools](https://img.shields.io/badge/MCP-22_tools-6E56CF)](docs/GUIDE.md#let-ai-do-it)
 [![License: MIT](https://img.shields.io/github/license/ohpargsohp/MangaGet?label=License&color=0a7bbb)](LICENSE)
 [![MangaGet on Glama](https://glama.ai/mcp/servers/ohpargsohp/MangaGet/badges/score.svg)](https://glama.ai/mcp/servers/ohpargsohp/MangaGet)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18931/badge)](https://www.bestpractices.dev/projects/18931)
 
 *Vibe coded. Vibe used. Human approved.*
 
