@@ -2,7 +2,7 @@
 tools/sbom.py — 做出每一版的成分表：這一版裡面有哪些元件、哪一版、什麼授權、有沒有已知的漏洞
 
 tools/release.py 打包完會叫它，跟 zip 一起放上 Release：
-    MangaGet-vNN-components.xlsx       給人看的表格
+    MangaGet-vNN-components.xlsx       給人看的表格，內容是英文
     MangaGet-vNN-sbom.cdx.json         給程式讀的（CycloneDX 1.6）
 元件寫在 tools/parts.json。打包出來的每個檔案都要屬於某個元件或 MangaGet 自己，有不認得的就停下來。
 """
@@ -22,7 +22,7 @@ PARTS = json.loads((ROOT / "tools/parts.json").read_text(encoding="utf-8"))
 OWN = ("MangaGet.exe", "mangaget-cli.exe", "LICENSE.txt", "licenses/*", "_internal/plugins/*", "_internal/sites/*", "_internal/assets/*")
 MICROSOFT = {"msvc-qt": ("_internal/PySide6/MSVCP140*", "_internal/PySide6/VCRUNTIME140*", "_internal/shiboken6/MSVCP140*", "_internal/shiboken6/VCRUNTIME140*"),
              "msvc-python": ("_internal/VCRUNTIME140*", "_internal/MSVCP140*"), "ucrt": ("_internal/api-ms-win-*", "_internal/ucrtbase.dll")}
-PARENT = {"MangaGet": "", "Python 內附": "python", "Qt 內附": "qt", "微軟": ""}
+PARENT = {"MangaGet": "", "Inside Python": "python", "Inside Qt": "qt", "Microsoft": ""}
 UNDER = {"python": "", "qt": "pyside6", "shiboken6": "pyside6", "urllib3": "requests", "certifi": "requests", "idna": "requests", "charset-normalizer": "requests",
          "soupsieve": "beautifulsoup4", "typing_extensions": "beautifulsoup4", "libyaml": "pyyaml", "msvc-qt": "qt", "msvc-python": "python", "ucrt": "python"}
 REPO = "https://github.com/ohpargsohp/MangaGet"
@@ -111,7 +111,7 @@ def cyclonedx(version: int, app: Path, package: Path, parts: list[dict], found: 
             "vulnerabilities": issues}
 
 
-BAD, SAFE, OLD, GOOD, BLIND = "有漏洞", "有漏洞，碰不到", "可更新", "沒查到問題", "沒辦法自動查"
+BAD, SAFE, OLD, GOOD, BLIND = "Vulnerable", "Not affected", "Update available", "No known issues", "Not checkable"
 COLORS = {BAD: "F9BEBE", SAFE: "CAECC8", OLD: "F9DCA4", GOOD: "CAECC8", BLIND: "E0E0E0"}
 
 
@@ -121,7 +121,7 @@ def rows(parts: list[dict], found: dict[str, dict]) -> list[list[str]]:
         r = found[p["id"]]
         newer = r["newest"] if r["newest"] and r["newest"] != p["version"] else ""
         state = BAD if r["bad"] else SAFE if r["known"] else OLD if newer else GOOD if r["checked"] else BLIND
-        out.append([state, p["name"], p["use"], re.sub(r"^([0-9a-f]{8})[0-9a-f]{32}$", r"\1", p["version"]) or "沒有標示", newer, p["license"], p["group"]])
+        out.append([state, p["name"], p["use"], re.sub(r"^([0-9a-f]{8})[0-9a-f]{32}$", r"\1", p["version"]) or "Not stated", newer, p["license"], p["group"]])
     return sorted(out, key=lambda x: list(COLORS).index(x[0]))
 
 
@@ -132,8 +132,8 @@ def sheet(version: int, parts: list[dict], found: dict[str, dict], to: Path) -> 
 
     from tools.vulns import short
     book = Workbook()
-    first, every = book.active, book.create_sheet("全部元件")
-    first.title = "重點"
+    first, every = book.active, book.create_sheet("Components")
+    first.title = "Summary"
     wrap = Alignment(wrap_text=True, vertical="top")
 
     def table(ws, top: int, head: list[str], data: list[list[str]], name: str) -> None:
@@ -147,15 +147,15 @@ def sheet(version: int, parts: list[dict], found: dict[str, dict], to: Path) -> 
                     cell.fill = PatternFill("solid", fgColor=COLORS[value])
         ws.add_table(Table(displayName=name, ref=f"A{top}:{chr(64 + len(head))}{top + max(len(data), 1)}"))
     all_rows = rows(parts, found)
-    top = [("版本", f"MangaGet v{version}"), ("查漏洞的日期", f"{datetime.now():%Y-%m-%d}"), ("元件總數", len(all_rows)),
+    top = [("Version", f"MangaGet v{version}"), ("Checked on", f"{datetime.now():%Y-%m-%d}"), ("Components", len(all_rows)),
            *((k, sum(r[0] == k for r in all_rows)) for k in COLORS)]
     for i, (name, value) in enumerate(top, 1):
         first.cell(i, 1, name).font = Font(bold=True)
         first.cell(i, 2, value).alignment = Alignment(horizontal="left")
     issues = [[BAD if not f["why"] else SAFE, p["name"], p["version"], short(f["ids"]), f["why"] or f["about"]]
               for p in parts for f in found[p["id"]]["bad"] + found[p["id"]]["known"]]
-    table(first, len(top) + 2, ["狀態", "元件", "版本", "漏洞編號", "說明"], issues, "issues")
-    table(every, 1, ["狀態", "元件", "用途", "版本", "最新", "授權", "來源"], all_rows, "parts")
+    table(first, len(top) + 2, ["Status", "Component", "Version", "Vulnerability", "Why"], issues, "issues")
+    table(every, 1, ["Status", "Component", "What it does", "Version", "Latest", "License", "Where it comes from"], all_rows, "parts")
     for ws, widths in ((first, (17, 20, 14, 20, 60)), (every, (17, 34, 30, 18, 14, 34, 14))):
         for col, width in enumerate(widths, 65):
             ws.column_dimensions[chr(col)].width = width

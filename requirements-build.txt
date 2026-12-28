@@ -1,6 +1,6 @@
 # 自動打包用的固定版本。換版本後跑 python tools/third_party.py，授權說明和成分表的資料會跟著更新。
 PySide6==6.12.1
-requests==2.32.5
+requests==2.34.2
 beautifulsoup4==4.15.0
 PyYAML==6.0.3
 urllib3==2.8.1

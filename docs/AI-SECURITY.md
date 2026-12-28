@@ -151,7 +151,7 @@ Code: `core/ai_args.py`, `core/ai_port.py`, `core/mcp.py`
 - **Other people on the same computer.** If they can change MangaGet's folder, they can change the program. On a shared computer, keep MangaGet in your own user folder, not in a place everyone can write to, such as `D:\`.
 - **Telling AI apps apart.** The name in the log is what the app calls itself. All AI apps share the same permissions.
 - **What the AI company sees.** Titles, progress, settings, and folder paths that MangaGet returns go to the AI you use. Set Look to Off if you don't want that.
-- **A stolen GitHub account.** The app and its SHA-256 come from the same place. The app has no paid signature either.
+- **A stolen GitHub account.** The app and its SHA-256 come from the same place. If someone only swaps the zip, it no longer matches [GitHub's signature](GUIDE.md#check-your-download). But someone with the account could publish through the normal process, and that signature would be real. The app has no paid signature either.
 - **Changes to the log.** It is an ordinary file on your computer. Anything that can edit your files can edit it, too.
 
 ## Check It Yourself
@@ -202,7 +202,7 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v71 on Windows 10 with Python 3.14.11, 2026-12-28:
+v72 on Windows 10 with Python 3.14.11, 2026-12-28:
 
 | Check | Result |
 | :--- | :--- |
@@ -219,7 +219,7 @@ The [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/) lists common r
 | MCP01 Token mismanagement and secret exposure | Partly | A new token each time, and passwords are never shown (A3, G1, G3). Programs under your account can read the token. On Linux and Mac, proxy passwords are saved as plain text |
 | MCP02 Privilege escalation via scope creep | Addressed | Permissions are per kind of action, and only you can loosen them (B1–B7) |
 | MCP03 Tool poisoning | Partly | The tools are built in and never loaded from the internet. MangaGet has no say over other MCP servers your AI uses |
-| MCP04 Supply chain attacks and dependency tampering | Partly | Fixed package versions, a check for known vulnerabilities before each release, a component list with every release, and checked updates (G2). No paid signature or signed proof of origin |
+| MCP04 Supply chain attacks and dependency tampering | Partly | Fixed package versions, a check for known vulnerabilities before each release, a component list with every release, checked updates (G2), and GitHub's signed proof of which commit each release came from. No paid signature, and one-click updates don't check GitHub's signature |
 | MCP05 Command injection and execution | Addressed | No tool runs commands, AI can't add plugins, and wrong arguments are refused (F2–F4, I1–I2) |
 | MCP06 Prompt injection via contextual payloads | Partly | Cleaned text, a note to the AI, and your approval (E1–E3). It can't be ruled out |
 | MCP07 Insufficient authentication and authorization | Partly | A token and permissions (A1–B5), but they aren't separate for each AI app |

@@ -2,6 +2,7 @@
 #   推 v20 這樣的標籤：打包 → 建立「草稿」Release 並放好 zip。草稿只有自己看得到，確認後再按 Publish。
 #   Actions 頁面按 Run workflow：只打包，zip 放在那次執行的 Artifacts。
 #   打包前會查用到的元件有沒有已知的漏洞，查到就停；成分表跟 zip 放在一起。先在自己的電腦跑過 python tools/vulns.py 再推標籤。
+#   草稿建好以後，請 GitHub 替這些檔案簽名，證明是這裡做的（gh attestation verify）。簽名失敗時草稿還在，照樣能發布。
 #   這裡不跑測試。推上來之前先在自己的電腦跑 python -m tests，見 docs/DEVELOPMENT-TW.md。
 name: Windows
 
@@ -44,6 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write             # 這兩個是簽名用的
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -52,3 +55,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+      - uses: actions/attest@v4         # 是哪個 repo、哪個 commit、哪個流程做的
+        with:
+          subject-path: MangaGet-*.zip, MangaGet-*.xlsx, MangaGet-*.json
+      - uses: actions/attest@v4         # 這個 zip 裡面有什麼
+        with:
+          subject-path: MangaGet-*.zip
+          sbom-path: MangaGet-${{ github.ref_name }}-sbom.cdx.json

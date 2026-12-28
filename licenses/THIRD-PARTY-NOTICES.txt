@@ -6,7 +6,7 @@ The packages below keep their own licenses. License files shipped with
 each package are in the folders next to this file.
 
 Python 3.14.11 - PSF-2.0
-requests 2.32.5 - Apache-2.0
+requests 2.34.2 - Apache-2.0
 urllib3 2.8.1 - MIT
 certifi 2026.11.20 - MPL-2.0
 charset-normalizer 3.4.5 - MIT

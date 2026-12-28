@@ -533,14 +533,14 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 | `tools/release.py` | 查漏洞、打包、放授權檔、真的打開來檢查、壓成 zip、做成分表 |
 | `tools/vulns.py` | 查用到的元件有沒有已知的漏洞（v71 起），約 20 秒。有還沒處理的，`tools/release.py` 就不打包 |
 | `tools/known_issues.json` | 查到了、確認過碰不到的漏洞，和碰不到的原因。原因只對寫的那一版有效 |
-| `tools/sbom.py` | 做出 `MangaGet-vNN-components.xlsx`（給人看）和 `MangaGet-vNN-sbom.cdx.json`（給程式讀），跟 zip 一起放上 Release |
+| `tools/sbom.py` | 做出 `MangaGet-vNN-components.xlsx`（給人看，內容是英文）和 `MangaGet-vNN-sbom.cdx.json`（給程式讀），跟 zip 一起放上 Release |
 | `tools/parts.json` | 成分表的資料：每個元件是做什麼的、去哪裡查漏洞、哪些檔案是它的 |
 | `tools/third_party.py` | 換版本後跑一次：到官方原始碼抓授權原文，更新 `licenses/` 和 `tools/parts.json` |
 | `tools/screenshots.py` | 重拍 `docs/*.webp`，三種語言各一套，用的漫畫、封面、代理都是假的。畫面改了就重跑，要先 `pip install pillow` |
 | `tools/diagram.py` | 產生 README 的架構圖和新增網站的步驟圖（`docs/agent-*.svg`、`docs/add-site-*.svg`，三種語言、深淺兩色）。改圖要改這裡，不要直接改 SVG |
 | `tools/guard_check.py` | 一次拿掉一道 AI 的防護，看測試抓不抓得到；編號跟 `docs/AI-SECURITY-TW.md` 一樣 |
 | `requirements-build.txt` | 打包用的固定版本；換版本後跑 `python tools/third_party.py` |
-| `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release |
+| `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release，再請 GitHub 簽名（v72 起，`actions/attest`）。簽名放在最後，失敗也不影響草稿 |
 
 發布新版：改 `VERSION` → 在自己電腦跑 `python -m tests` 和 `python tools/vulns.py` → 推到 `main` 和同號的標籤（例如 `git tag v21`、`git push origin main v21`）。
 GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。

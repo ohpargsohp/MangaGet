@@ -1,15 +1,14 @@
 [
- {"part": "requests", "version": "2.32.5", "ids": ["CVE-2026-25645"], "why": "只有憑證清單包在 zip 裡才會用到那一段；MangaGet 的憑證清單是一般檔案"},
- {"part": "python", "version": "3.14.11", "ids": ["CVE-2026-147483"], "why": "要跟別人共用同一條代理連線才有影響；官方修好了，還沒出新版"},
- {"part": "python", "version": "3.14.11", "ids": ["CVE-2026-19552"], "why": "出問題的是 ssl.get_server_certificate()，MangaGet 沒有用到；官方修好了，還沒出新版"},
- {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-137992", "CVE-2026-141595"], "why": "要靠 XML 裡的 ATTLIST 宣告，MangaGet 看到這種 RSS 就不讀"},
- {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-154165"], "why": "要有外部的 DTD，MangaGet 不會去載入，看到 DTD 宣告的 RSS 也不讀"},
- {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-141596"], "why": "要在讀到一半時暫停才會發生，MangaGet 都是一次讀完；也要靠 ENTITY 宣告，看到就不讀"},
- {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-137951"], "why": "只有用 XML_GE=0 編譯的才有，Python 不是這樣編的"},
- {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-139881"], "why": "出問題的是讀 /dev/urandom 的那一段，Windows 沒有"},
- {"part": "qt/pcre2", "version": "10.49", "ids": ["OSV-2026-343"], "why": "出問題的是 32 位元字元的版本，Qt 只用 16 位元的"},
- {"part": "qt/md4c", "version": "0.6.0", "ids": ["OSV-2022-126"], "why": "只有顯示 Markdown 才會用到，MangaGet 沒有顯示 Markdown"},
- {"part": "qt", "version": "6.12.1", "ids": ["CVE-2026-124650"], "why": "載入有問題的字型才會發生，MangaGet 不從網路載入字型；官方還沒出新版"},
- {"part": "xz", "version": "5.2.5", "ids": ["CVE-2020-22916"], "why": "解開特製的 xz 檔才會發生，MangaGet 不解這種檔案；原作者也不認為是漏洞"},
- {"part": "qt/libwebp", "version": "1.6.0", "ids": ["CVE-2016-9969"], "why": "是 0.5.1 版的問題，NVD 沒有寫清楚版本"}
+ {"part": "python", "version": "3.14.11", "ids": ["CVE-2026-147483"], "why": "Only matters when several people share one proxy connection. Fixed in Python's source, but no new version is out yet"},
+ {"part": "python", "version": "3.14.11", "ids": ["CVE-2026-19552"], "why": "The problem is in ssl.get_server_certificate(), which MangaGet doesn't use. Fixed in Python's source, but no new version is out yet"},
+ {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-137992", "CVE-2026-141595"], "why": "Needs ATTLIST declarations in the XML. MangaGet doesn't read feeds that contain them"},
+ {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-154165"], "why": "Needs an external DTD. MangaGet never loads one, and doesn't read feeds with DTD declarations"},
+ {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-141596"], "why": "Needs reading to be paused halfway and an ENTITY declaration. MangaGet always reads in one go, and doesn't read feeds that contain one"},
+ {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-137951"], "why": "Only affects builds with XML_GE=0. Python isn't built that way"},
+ {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-139881"], "why": "The problem is in code that reads /dev/urandom, which Windows doesn't have"},
+ {"part": "qt/pcre2", "version": "10.49", "ids": ["OSV-2026-343"], "why": "The problem is in the 32-bit character version. Qt uses only the 16-bit one"},
+ {"part": "qt/md4c", "version": "0.6.0", "ids": ["OSV-2022-126"], "why": "Used only to display Markdown, which MangaGet doesn't do"},
+ {"part": "qt", "version": "6.12.1", "ids": ["CVE-2026-124650"], "why": "Needs a crafted font. MangaGet never loads fonts from the internet. No fixed version of Qt is out yet"},
+ {"part": "xz", "version": "5.2.5", "ids": ["CVE-2020-22916"], "why": "Needs a crafted xz file. MangaGet doesn't open xz files. The author of XZ also disputes that this is a vulnerability"},
+ {"part": "qt/libwebp", "version": "1.6.0", "ids": ["CVE-2016-9969"], "why": "A problem in version 0.5.1. NVD's entry doesn't state the version clearly"}
 ]

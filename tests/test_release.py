@@ -106,6 +106,7 @@ class SbomTest(Case):
         self.assertEqual([(v["id"], v["affects"][0]["ref"]) for v in bom["vulnerabilities"]], [("CVE-9", "idna")])
         table = sbom.rows(parts, found)
         self.assertEqual((table[0][0], table[0][1], len(table)), (sbom.BAD, "idna", len(parts)))
+        self.assertTrue(all(cell.isascii() for row in table for cell in row) and all(k["why"].isascii() for k in vulns.KNOWN), "公開的報表內容是英文")
         if find_spec("openpyxl"):                       # 只有打包的環境會裝
             sbom.sheet(1, parts, found, self.dir / "a.xlsx")
             self.assertGreater((self.dir / "a.xlsx").stat().st_size, 5000)
@@ -118,7 +119,7 @@ class SbomTest(Case):
         self.assertEqual(sbom.PARTS["qt"], fixed["pyside6"])
         notices = (ROOT / "licenses/THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
         for p in parts:
-            if p["group"] != "微軟":
+            if p["group"] != "Microsoft":
                 self.assertIn(f"{p['name']}{' ' + p['version'] if p['version'] else ''} - {p['license']}\n", notices)
         qt = (ROOT / "licenses/Qt/THIRD-PARTY.txt").read_text(encoding="utf-8")
         self.assertIn(f"inside Qt {fixed['pyside6']}\n", qt)

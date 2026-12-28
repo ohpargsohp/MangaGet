@@ -150,8 +150,8 @@ def notices(parts: dict) -> str:
     def lines(group: str) -> str:
         return "\n".join(f"{p['name']}{' ' + v if (v := p.get('version') or fixed.get(p.get('pypi', '').lower())) else ''} - {p['license']}"
                          for p in parts.values() if p["group"] == group)
-    python_, *inside = lines("Python 內附").splitlines()
-    return NOTICES.format(app=python_ + "\n" + lines("MangaGet"), python="\n".join(inside), qt=lines("Qt 內附"))
+    python_, *inside = lines("Inside Python").splitlines()
+    return NOTICES.format(app=python_ + "\n" + lines("MangaGet"), python="\n".join(inside), qt=lines("Inside Qt"))
 
 
 def main() -> None:

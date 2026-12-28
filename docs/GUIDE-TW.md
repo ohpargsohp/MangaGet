@@ -453,6 +453,14 @@ certutil -hashfile MangaGet-v38-windows-x64.zip SHA256
 
 兩串一樣，就是 GitHub 上的那個檔案，沒有被改過。用**一鍵更新**的話不用自己來，MangaGet 會先核對，不一樣就不更新。
 
+**想確認檔案是從公開的程式碼做出來的**（v72 起）：GitHub 會替每一版簽名，寫明是哪個 commit 做的。裝好 [GitHub CLI](https://cli.github.com/)，登入後執行：
+
+```
+gh attestation verify MangaGet-v72-windows-x64.zip -R ohpargsohp/MangaGet
+```
+
+看到 `Verification succeeded` 就對了。這只證明檔案的來源，不代表程式沒有問題。
+
 ## 在 Linux 或 Mac 上用
 
 沒有現成的安裝檔，要用原始碼跑。Linux 在 Ubuntu 24.04 上測過；**Mac 還沒有實際測過**，遇到問題歡迎到 [Issues](https://github.com/ohpargsohp/MangaGet/issues) 說一聲。
