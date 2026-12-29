@@ -353,11 +353,16 @@ python main.py
 
 **Roles**: Gregory sets the direction and approves every version. Claude writes the code, tests, and documentation. Antigravity reviews and makes suggestions. [Who did what](docs/CREDITS.md)
 
-**References and license**
+**References**: All code is original, except the steps that restore GoDa's image list, which are adapted from keiyoushi/extensions-source (Apache License 2.0).
 
-- **Site parsing**: Original code. How the pages of 8comic, DM5, Manhuagui, GoDa, and Manhua1234 are laid out and read follows [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source) (Apache License 2.0). The steps that restore GoDa's image list are adapted from it
-- **8comic** also refers to [WLComics](https://github.com/WebberLai/WLComics), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox), and [ComicCrawler](https://github.com/eight04/ComicCrawler). **DM5**: Getting a whole chapter's images at once follows [ComicCrawler](https://github.com/eight04/ComicCrawler)
-- **Reminders on website text, AI that connects itself, the reply length limit, the decision list, old-data tests, test protection, and the check against the last release**: Ideas from [Arroxy](https://github.com/Arroxy/Arroxy), with original code
-- **Holding back unusual new chapters, waiting while offline, health check, site-by-site check**: Ideas from [MeManga](https://github.com/meellm/MeManga), with original code
-- **Spotting chapters that repeat one picture**: Idea from [manga-downloader](https://github.com/elboletaire/manga-downloader). **Daily shelf backup**: Idea from [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server). Both with original code
-- **License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses
+| Project | What it was used for |
+| :--- | :--- |
+| [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source) | How the pages of 8comic, DM5, Manhuagui, GoDa, and Manhua1234 are laid out and read |
+| [ComicCrawler](https://github.com/eight04/ComicCrawler) | How 8comic is read, and getting a whole DM5 chapter's images at once |
+| [WLComics](https://github.com/WebberLai/WLComics), [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider), [Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) | How 8comic is read |
+| [Arroxy](https://github.com/Arroxy/Arroxy) | Ideas: reminders on website text, AI that connects itself, the reply length limit, the decision list, old-data tests, test protection, the check against the last release |
+| [MeManga](https://github.com/meellm/MeManga) | Ideas: holding back unusual new chapters, waiting while offline, health check, site-by-site check |
+| [manga-downloader](https://github.com/elboletaire/manga-downloader) | Idea: spotting chapters that repeat one picture |
+| [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) | Idea: daily shelf backup |
+
+**License**: Released under the [MIT License](LICENSE). Bundled third-party packages, including PySide6 (Qt), keep their own licenses.

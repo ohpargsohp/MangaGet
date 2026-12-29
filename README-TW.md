@@ -351,11 +351,16 @@ python main.py
 
 **分工**：Gregory 決定方向並核定每個版本，Claude 完成程式、測試與文件，Antigravity 審查並提出建議。[各自做了什麼](docs/CREDITS-TW.md)
 
-**參考與授權**
+**參考來源**：程式皆自行撰寫，僅 GoDa 圖片清單的還原步驟改寫自 keiyoushi/extensions-source（Apache License 2.0）。
 
-- **網站解析**：程式自行撰寫。8comic、DM5、漫畫櫃、GoDa、漫畫1234 的網頁結構與解讀方式參考 [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source)（Apache License 2.0）；其中 GoDa 圖片清單的還原步驟依其做法改寫
-- **8comic** 另參考 [WLComics](https://github.com/WebberLai/WLComics)、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) 與 [ComicCrawler](https://github.com/eight04/ComicCrawler)；**DM5** 一次取得整話圖片的做法參考 [ComicCrawler](https://github.com/eight04/ComicCrawler)
-- **網站文字提醒、由 AI 自行接上、回答長度上限、決定清單、舊版資料測試、測試保護、與上一版的相容檢查**：構想來自 [Arroxy](https://github.com/Arroxy/Arroxy)，程式自行撰寫
-- **新話異常攔截、斷網等待、健檢、逐站檢查網站**：構想來自 [MeManga](https://github.com/meellm/MeManga)，程式自行撰寫
-- **偵測整話重複同一張圖**：構想來自 [manga-downloader](https://github.com/elboletaire/manga-downloader)；**書架每日備份**：構想來自 [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server)。程式皆自行撰寫
-- **授權**：以 [MIT License](LICENSE) 釋出。隨附的第三方套件（包括 PySide6 / Qt）依其各自的授權
+| 專案 | 參考內容 |
+| :--- | :--- |
+| [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source) | 8comic、DM5、漫畫櫃、GoDa、漫畫1234 的網頁結構與解讀方式 |
+| [ComicCrawler](https://github.com/eight04/ComicCrawler) | 8comic 的解讀方式、DM5 一次取得整話圖片 |
+| [WLComics](https://github.com/WebberLai/WLComics)、[ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)、[Comic-Toolbox](https://github.com/freedy82/Comic-Toolbox) | 8comic 的解讀方式 |
+| [Arroxy](https://github.com/Arroxy/Arroxy) | 構想：網站文字提醒、AI 自行接上、回答長度上限、決定清單、舊版資料測試、測試保護、與上一版的相容檢查 |
+| [MeManga](https://github.com/meellm/MeManga) | 構想：新話異常攔截、斷網等待、健檢、逐站檢查網站 |
+| [manga-downloader](https://github.com/elboletaire/manga-downloader) | 構想：偵測整話重複同一張圖 |
+| [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) | 構想：書架每日備份 |
+
+**授權**：以 [MIT License](LICENSE) 釋出。隨附的第三方套件（包括 PySide6 / Qt）依其各自的授權。
