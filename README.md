@@ -1,7 +1,7 @@
 # MangaGet
 
 [![Release](https://img.shields.io/github/v/release/ohpargsohp/MangaGet?label=Release&color=2ea44f)](https://github.com/ohpargsohp/MangaGet/releases/latest)
-[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-0078D4)](https://github.com/ohpargsohp/MangaGet/releases/latest)
+[![Platform: Windows and Linux](https://img.shields.io/badge/Platform-Windows_%7C_Linux-0078D4)](https://github.com/ohpargsohp/MangaGet/releases/latest)
 [![MCP: 22 tools](https://img.shields.io/badge/MCP-22_tools-6E56CF)](docs/GUIDE.md#let-ai-do-it)
 [![License: MIT](https://img.shields.io/github/license/ohpargsohp/MangaGet?label=License&color=0a7bbb)](LICENSE)
 [![MangaGet on Glama](https://glama.ai/mcp/servers/ohpargsohp/MangaGet/badges/score.svg)](https://glama.ai/mcp/servers/ohpargsohp/MangaGet)
@@ -9,7 +9,7 @@
 
 *Vibe coded. Vibe used. Human approved.*
 
-**A manga downloader for Windows that AI can operate directly.**
+**A manga downloader for Windows and Linux that AI can operate directly.**
 
 ![30-second demo: ask your AI app for cozy fantasy manga, pick two, approve the download in MangaGet, every page is checked, and both land on your shelf](docs/demo-en.webp)
 
@@ -17,7 +17,7 @@ Search, download, fill in missing chapters, and follow new ones on DM5, 8comic, 
 
 **The app is available in English, Traditional Chinese, and Simplified Chinese. The manga is in Chinese.**
 
-### [⬇️ Download for Windows](https://github.com/ohpargsohp/MangaGet/releases/latest)
+### [⬇️ Download for Windows or Linux](https://github.com/ohpargsohp/MangaGet/releases/latest)
 
 Free, with no ads and no sign-up. Unzip it and run.
 

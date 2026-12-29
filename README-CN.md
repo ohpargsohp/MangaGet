@@ -1,7 +1,7 @@
 # MangaGet
 
 [![Release](https://img.shields.io/github/v/release/ohpargsohp/MangaGet?label=Release&color=2ea44f)](https://github.com/ohpargsohp/MangaGet/releases/latest)
-[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-0078D4)](https://github.com/ohpargsohp/MangaGet/releases/latest)
+[![Platform: Windows and Linux](https://img.shields.io/badge/Platform-Windows_%7C_Linux-0078D4)](https://github.com/ohpargsohp/MangaGet/releases/latest)
 [![MCP: 22 tools](https://img.shields.io/badge/MCP-22_tools-6E56CF)](docs/GUIDE-CN.md#让-ai-帮你操作)
 [![License: MIT](https://img.shields.io/github/license/ohpargsohp/MangaGet?label=License&color=0a7bbb)](LICENSE)
 [![MangaGet on Glama](https://glama.ai/mcp/servers/ohpargsohp/MangaGet/badges/score.svg)](https://glama.ai/mcp/servers/ohpargsohp/MangaGet)
@@ -9,13 +9,13 @@
 
 *Vibe coded. Vibe used. Human approved.*
 
-**Windows 漫画下载器，可由 AI 直接操作。**
+**Windows 与 Linux 漫画下载器，可由 AI 直接操作。**
 
 ![30 秒演示：请 AI 找温馨的奇幻漫画，挑两部，在 MangaGet 点允许，逐张检查下载，收进书架并追踪更新](docs/demo-cn.webp)
 
 支持 DM5、8comic、Mangabz、拷贝漫画、漫画柜、漫画1234、GoDa，涵盖搜索、下载、补缺与更新追踪。可自行操作，也可交给 Claude、Antigravity 等支持 MCP 的 AI 程序。
 
-### [⬇️ 下载 Windows 版](https://github.com/ohpargsohp/MangaGet/releases/latest)
+### [⬇️ 下载 Windows 或 Linux 版](https://github.com/ohpargsohp/MangaGet/releases/latest)
 
 免费、无广告、无需注册，解压即可使用。
 
