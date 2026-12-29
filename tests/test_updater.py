@@ -3,6 +3,9 @@
 import hashlib
 import io
 import json
+import os
+import sys
+import tarfile
 import threading
 import time
 import unittest
@@ -25,18 +28,45 @@ def package(text="new", evil=""):
     return out.getvalue()
 
 
+def linux_package(text="new", evil=None):
+    """evil 是 (名稱, 指到哪裡)，壓縮檔裡放一個連結。"""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as t:
+        for name in ("MangaGet", "_internal/lib.so.1", "LICENSE.txt"):
+            data = f"{text} {name}".encode() * 30000
+            info = tarfile.TarInfo(f"MangaGet/{name}")
+            info.size, info.mode = len(data), 0o755 if name == "MangaGet" else 0o644
+            t.addfile(info, io.BytesIO(data))
+        for name, to in [("MangaGet/_internal/lib.so", "lib.so.1"), *([evil] if evil else [])]:
+            info = tarfile.TarInfo(name)
+            info.type, info.linkname = tarfile.SYMTYPE, to
+            t.addfile(info)
+    return out.getvalue()
+
+
+class WindowsWay:
+    """不管在哪種系統上跑測試，都照 Windows 的檔名走一遍；Linux 的另外有一組。"""
+    WAY = "win32"
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.multiple(updater, **updater.WAYS[self.WAY])
+        p.start()
+        self.addCleanup(p.stop)
+
+
 class FakeGitHub:
     def __init__(self, test, data, number=NEXT, digest=None, cut=0, size=None):
         self.data, self.cut, self.ranges = data, cut, []
         fake = self
-        name = f"MangaGet-v{number}-windows-x64.zip"
+        name = f"MangaGet-v{number}-{updater.PACKAGE}"
 
         class H(BaseHTTPRequestHandler):
             def log_message(self, *_):
                 pass
 
             def do_GET(self):
-                if self.path.endswith(".zip"):
+                if self.path.endswith(updater.PACKAGE):
                     return fake.send(self)
                 body = json.dumps({"tag_name": f"v{number}", "assets": [{
                     "name": name, "size": len(data) if size is None else size, "browser_download_url": f"{fake.url}dl/{name}",
@@ -69,7 +99,7 @@ class FakeGitHub:
             h.wfile.write(self.data[start:])
 
 
-class PrepareTest(Case):
+class PrepareTest(WindowsWay, Case):
     def setUp(self):
         super().setUp()
         self.app = qt_app()
@@ -90,7 +120,7 @@ class PrepareTest(Case):
         self.assertGreater(gh.ranges[1], 0, "接著上次的地方抓")
         for name in ("new", "helper"):
             self.assertTrue((self.dir / "_update" / name / "MangaGet" / "MangaGet.exe").is_file())
-        self.assertFalse((self.dir / "_update" / "MangaGet.zip").exists())
+        self.assertEqual(sorted(p.name for p in (self.dir / "_update").iterdir()), ["helper", "new"], "壓縮檔用完要清掉")
 
     def test_nothing_is_left_when_it_fails(self):
         for what, kw in (("不一樣", {"digest": "0" * 64}), ("最新版", {"number": VERSION}), ("內容不對", {"size": 10}),
@@ -153,14 +183,14 @@ class FakeApp:
         return self.code
 
 
-class SwapTest(Case):
+class SwapTest(WindowsWay, Case):
     def setUp(self):
         super().setUp()
         self.base = self.dir / "app"
         for root, text in ((self.base, "old"), (self.base / "_update" / "new" / "MangaGet", "new")):
             (root / "_internal").mkdir(parents=True)
             (root / "_internal" / "lib.dll").write_text(text)
-            (root / "MangaGet.exe").write_text(text)
+            (root / updater.EXE).write_text(text)
         (self.base / "shelf.json").write_text("mine")
         (self.base / "sites").mkdir()
         self.opened = []
@@ -174,7 +204,7 @@ class SwapTest(Case):
     def now(self):
         self.assertEqual((self.base / "shelf.json").read_text(), "mine")
         self.assertTrue((self.base / "sites").is_dir())
-        return {(self.base / n).read_text() for n in ("MangaGet.exe", "_internal/lib.dll")}
+        return {(self.base / n).read_text() for n in (updater.EXE, "_internal/lib.dll")}
 
     def test_success(self):
         self.assertEqual(self.finish(), 0)
@@ -196,7 +226,7 @@ class SwapTest(Case):
         real = updater.os.rename
 
         def rename(a, b):
-            if str(a).endswith("MangaGet.exe") and "_update" not in str(a):
+            if str(a).endswith("/" + updater.EXE if os.sep == "/" else "\\" + updater.EXE) and "_update" not in str(a):
                 raise PermissionError("locked")
             real(a, b)
         with mock.patch("core.updater.os.rename", rename), mock.patch("core.updater.time.monotonic", side_effect=iter(range(0, 10 ** 6, 30))):
@@ -248,7 +278,7 @@ class SwapTest(Case):
         self.assertIn("新版打不開", updater.why_failed(self.base))
 
     def test_opening_the_app_halfway_hands_over(self):
-        helper = self.base / "_update" / "helper" / "MangaGet" / "MangaGet.exe"
+        helper = self.base / "_update" / "helper" / "MangaGet" / updater.EXE
         cmd = self.base / updater.FINISH_CMD
         with mock.patch("core.updater.hand_over") as go:
             self.assertFalse(updater.unfinished(self.base, ["x"]), "平常沒有這回事")
@@ -281,7 +311,60 @@ class SwapTest(Case):
         self.assertGreater(time.monotonic() - start, 0.8)
 
 
-class WindowTest(ManageCase):
+@unittest.skipIf(sys.platform == "win32", "Linux 的檔案權限和連結，在 Windows 上做不出來")
+class LinuxPrepareTest(WindowsWay, Case):
+    WAY = "linux"
+    run_it = PrepareTest.run_it
+
+    def setUp(self):
+        super().setUp()
+        self.app = qt_app()
+
+    def test_ready(self):
+        FakeGitHub(self, linux_package())
+        self.assertEqual(self.run_it(), {"ready": True})
+        for name in ("new", "helper"):
+            here = self.dir / "_update" / name / "MangaGet"
+            self.assertTrue(os.access(here / "MangaGet", os.X_OK), "要能執行")
+            self.assertEqual(os.readlink(here / "_internal/lib.so"), "lib.so.1")
+
+    def test_nothing_can_be_written_elsewhere(self):
+        for evil in (("MangaGet/x", "/etc/passwd"), ("MangaGet/x", "../../../x"), ("other/x", "y"), ("MangaGet/../../x", "y")):
+            with self.subTest(evil):
+                FakeGitHub(self, linux_package(evil=evil))
+                self.assertIn("內容不對", self.run_it()["failed"])
+                self.assertEqual(list(self.dir.iterdir()), [])
+
+    def test_a_broken_file_is_not_installed(self):
+        FakeGitHub(self, linux_package()[:-5000])
+        self.assertIn("failed", self.run_it())
+        self.assertEqual(list(self.dir.iterdir()), [])
+
+
+@unittest.skipIf(sys.platform == "win32", "Windows 不能執行沒有副檔名的檔案")
+class LinuxSwapTest(SwapTest):
+    WAY = "linux"
+
+    def test_the_note_starts_the_helper(self):
+        """停電後，點那個檔案就接著做完。資料夾名稱有空白、中文也要可以。"""
+        import subprocess
+        base = self.dir / "我的 漫畫"
+        helper = base / "_update/helper/MangaGet/MangaGet"
+        helper.parent.mkdir(parents=True)
+        helper.write_text('#!/bin/sh\nprintf "%s|" "$@"')
+        helper.chmod(0o755)
+        updater._leave_note(base / updater.FINISH_CMD)
+        got = subprocess.run([str(base / updater.FINISH_CMD)], cwd="/", capture_output=True, text=True, check=True).stdout
+        self.assertEqual(got, f"{updater.ARG_FINISH}|{base.resolve()}|0|")
+
+    def test_an_ended_program_nobody_collected_counts_as_gone(self):
+        import subprocess
+        p = subprocess.Popen(["true"])
+        self.addCleanup(p.wait)
+        self.assertTrue(updater._wait_gone(p.pid, 5))
+
+
+class WindowTest(WindowsWay, ManageCase):
     def press(self, **github):
         FakeGitHub(self, package(), **github)
         w = self.w

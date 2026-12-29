@@ -130,10 +130,11 @@ def run_headless(base_dir: Path, logger) -> int:
     """沒有視窗的那一種：AI 或指令叫起來的。這裡不能載入 gui 或 QtWidgets。"""
     from PySide6.QtCore import QCoreApplication
 
-    from core import parser_engine
+    from core import desktop, parser_engine
     from core.one_copy import OneCopy
     from core.spawn import tidy_linux
     from engine.headless import Headless
+    desktop.join()              # AI 叫起來的常常不知道螢幕在哪裡；開視窗、跳通知都要用
     app = QCoreApplication(sys.argv)
     tidy_linux(started=True)
     only = OneCopy(base_dir)

@@ -158,6 +158,8 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
         self._check_timer.timeout.connect(self._auto_check_version)
         self._check_timer.timeout.connect(self._proxy_day)
         QTimer.singleShot(60_000, self._proxy_day)
+        self._check_timer.timeout.connect(self._site_week)
+        QTimer.singleShot(90_000, self._site_week)
         self._check_timer.start(30 * 60 * 1000)
         if not (self.base_dir / ALLOW_FILE).exists():
             self._ai_keep()
@@ -302,8 +304,8 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
 
     @staticmethod
     def _self_updating() -> bool:
-        """會自己換成新版的只有打包好的 Windows 版。"""
-        return getattr(sys, "frozen", False) and sys.platform == "win32"
+        """打包好的才會自己換成新版。用原始碼跑的要自己 git pull。"""
+        return getattr(sys, "frozen", False) and (sys.platform == "win32" or sys.platform.startswith("linux"))
 
     def _can_update(self) -> bool:
         """會自己更新的那一種，而且資料夾寫得進去。"""

@@ -34,9 +34,12 @@ def show(title: str, text: str, click: Callable[[], None] | None = None) -> bool
                 _icon = _Icon()
             return _icon.say(title[:TITLE], text[:TEXT], click)
         if sys.platform.startswith("linux") and (tool := shutil.which("notify-send")):
-            subprocess.Popen([tool, "-a", "MangaGet", title, html.escape(text)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
-            return True
+            say = subprocess.Popen([tool, "-a", "MangaGet", title, html.escape(text)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, start_new_session=True)
+            try:
+                return say.wait(1) == 0             # 沒有桌面的話馬上就會說不行；慢的不等它
+            except subprocess.TimeoutExpired:
+                return True
     except OSError:
         pass
     return False

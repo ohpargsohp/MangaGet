@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ from urllib.parse import urlsplit
 
 from . import VERSION, ai_apps, net
 from .cbz import has_disk
+from .i18n import tr
 from .proxy import FOLLOW, ProxyTrouble, Route, system_proxy
 from .spawn import windows
 
@@ -44,6 +46,31 @@ class Finding:
     fix_args: dict = field(default_factory=dict)
     for_ai: dict = field(default_factory=dict)      # 給 AI 看時要換掉的 args：錯誤的原文只給使用者看
 
+    def to_share(self) -> str:
+        """「複製結果」用的：會貼到公開的地方，所以漫畫名稱、代理名稱、檔案位置都不寫。"""
+        hide = _PERSONAL.get(self.what, ())
+        args = {k: "…" if k in hide or isinstance(v, Path) else v for k, v in (self.args | self.for_ai).items()}
+        fix_args = {k: v.name if isinstance(v, Path) else v for k, v in self.fix_args.items()}
+        return tr(self.text, **args) + (f"\n   → {tr(self.fix, **fix_args)}" if self.fix else "")
+
+
+# 哪一項的哪些 args 是使用者自己的事
+_PERSONAL = {"shelf_folders": ("names",), "proxy": ("name",), "downloads": ("names",), "new_chapters": ("names",), "schedule": ("names",),
+             "errors": ("what",)}
+
+
+def system() -> str:
+    """哪一種系統，給人看的。Linux 有很多種，桌面和畫面的種類也有關係。"""
+    if not sys.platform.startswith("linux"):
+        return f"{platform.system()} {platform.release()} ({platform.version()})"
+    try:
+        name = platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
+    except OSError:
+        name = "Linux"
+    env = os.environ
+    how = "package" if getattr(sys, "frozen", False) else "source"
+    return ", ".join(x for x in (name, platform.machine(), env.get("XDG_CURRENT_DESKTOP", ""), env.get("XDG_SESSION_TYPE", ""), how) if x)
+
 
 @dataclass
 class Facts:
@@ -64,7 +91,7 @@ class Facts:
 
 def check(facts: Facts) -> list[Finding]:
     """在背景執行緒用，通常幾秒。每一項各自看，其中一項出錯不影響別項。"""
-    out = [Finding("version", "ok", "MangaGet v{n}", {"n": VERSION})]
+    out = [Finding("version", "ok", "MangaGet v{n}, {system}", {"n": VERSION, "system": system()})]
     for name, look in (("data_files", _data), ("download_folder", _root), ("shelf_folders", _folders), ("internet", None),
                        ("downloads", _downloads), ("new_chapters", _held), ("cbz", _cbz), ("ai", _ai), ("schedule", _schedule),
                        ("errors", _errors)):

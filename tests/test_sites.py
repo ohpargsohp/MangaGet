@@ -652,21 +652,21 @@ class SmokeTest(Case):
     """檢查真實網站的工具。這裡用假的，不連網路。"""
 
     def test_every_site_has_a_manga_to_try(self):
-        import smoke_test
+        from core import site_check
         registry = SiteRegistry(ROOT / "sites", logger=lambda _m: None)
         registry.load()
-        self.assertEqual({k: registry.resolve(u).key for k, u in smoke_test.COMICS.items()}, {k: k for k in registry.sites})
+        self.assertEqual({k: registry.resolve(u).key for k, u in site_check.COMICS.items()}, {k: k for k in registry.sites})
 
     def test_says_which_step_broke(self):
-        import smoke_test
+        from core import site_check
         site = FakeSite()
         self.addCleanup(site.close)
         cfg = SiteConfig.from_dict("fake", {"name": "假站", "url_patterns": ["127"], "list_item": "a"})
         site.comics = {1: 4, 2: 503, 3: 0}
 
         def steps(comic):
-            return [r.split("：")[0] for r in smoke_test.try_site(cfg, f"{site.url}/m/{comic}", True)]
-        with mock.patch.object(smoke_test, "HttpPolicy", lambda **_k: HttpPolicy(max_retry=1)):
+            return [r.kind for r in site_check.try_site(cfg, f"{site.url}/m/{comic}", True)]
+        with mock.patch.object(site_check, "HttpPolicy", lambda **_k: HttpPolicy(max_retry=1)):
             self.assertEqual(steps(1), ["-", "", "", ""])
             self.assertEqual(steps(2), ["-", "連不上或被擋", "-", "-"])
             self.assertEqual(steps(3), ["-", "可能改版了", "-", "-"])

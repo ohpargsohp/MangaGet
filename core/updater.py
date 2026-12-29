@@ -6,10 +6,11 @@ updater.py — 一鍵更新：下載新版、核對、換掉自己、打開新�
   2. 新版的 helper   等舊版關掉 → 把舊檔案移到 old/ → 換上 new/ → 打開新版 → 新版說「我開好了」才算成功
 
 全部都在同一個磁碟裡改名，換的那一下很快。沒開起來就把 old/ 移回去，再打開舊版。
-換到一半停電的話，資料夾裡會留著一個 FINISH_CMD。點它、或直接點 MangaGet.exe，都會接著做完；
+換到一半停電的話，資料夾裡會留著一個 FINISH_CMD。點它、或直接打開 MangaGet，都會接著做完；
 做過的步驟不會重做。_update/undo 記著「正在退回舊版」，接著做的時候才不會又去開那個打不開的新版。
 
 只動程式自己的檔案（壓縮檔裡有的那幾樣）。書架、書籤、設定、sites/、plugins/ 都不在裡面，不會碰到。
+Windows 和 Linux（v1.3.0 起）是同一套做法，差的寫在 WAYS。
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import zipfile
@@ -35,8 +37,10 @@ from .proxy import FOLLOW, Route
 from .spawn import spawn
 
 HOME = "_update"
-EXE = "MangaGet.exe"
-FINISH_CMD = "點我完成更新 (Finish update).cmd"
+WAYS = {"win32": {"PACKAGE": "windows-x64.zip", "EXE": "MangaGet.exe", "FINISH_CMD": "點我完成更新 (Finish update).cmd"},
+        "linux": {"PACKAGE": "linux-x64.tar.gz", "EXE": "MangaGet", "FINISH_CMD": "finish-update.sh"}}
+_way = WAYS["win32" if sys.platform == "win32" else "linux"]
+PACKAGE, EXE, FINISH_CMD = _way["PACKAGE"], _way["EXE"], _way["FINISH_CMD"]
 SOURCE = "https://github.com/ohpargsohp/MangaGet/releases/download/"     # 只收這個專案自己發布的檔案
 ARG_FINISH, ARG_AFTER = "--finish-update", "--after-update"
 TRIES = 4                   # 下載斷線時，總共試幾次（接著上次的地方抓）
@@ -74,7 +78,7 @@ def leftovers(base: Path) -> bool:
 def read_release(data: dict) -> Release:
     """GitHub 的回答 → 要下載哪個檔案。少了指紋就不更新：沒辦法確定檔案對不對。"""
     number = version.version_number(data.get("tag_name"))
-    name = f"MangaGet-v{number}-windows-x64.zip"
+    name = f"MangaGet-v{number}-{PACKAGE}"
     for a in data.get("assets") or []:
         kind, _, digest = str(a.get("digest") or "").partition(":")
         url = str(a.get("browser_download_url") or "")
@@ -83,14 +87,27 @@ def read_release(data: dict) -> Release:
     raise UpdateError(tr("GitHub 上找不到可以自動更新的檔案"))
 
 
-def unpack(zip_path: Path, to: Path) -> None:
+def _ours(name: str) -> None:
+    parts = PurePosixPath(name.replace("\\", "/")).parts
+    if not parts or parts[0] != "MangaGet" or ".." in parts or any(":" in p for p in parts):
+        raise UpdateError(tr("下載的檔案內容不對"))
+
+
+def unpack(pack: Path, to: Path) -> None:
     """只收 MangaGet/ 底下的檔案，路徑想跑到外面的一律不要。"""
-    with zipfile.ZipFile(zip_path) as z:
-        for item in z.infolist():
-            parts = PurePosixPath(item.filename.replace("\\", "/")).parts
-            if not parts or parts[0] != "MangaGet" or ".." in parts or any(":" in p for p in parts):
-                raise UpdateError(tr("下載的檔案內容不對"))
-        z.extractall(to)
+    if PACKAGE.endswith(".zip"):
+        with zipfile.ZipFile(pack) as z:
+            for item in z.infolist():
+                _ours(item.filename)
+            z.extractall(to)                    # noqa: S202  上面一個一個看過了
+    else:
+        with tarfile.open(pack, "r:gz") as t:
+            for item in t:
+                _ours(item.name)
+            try:
+                t.extractall(to, filter="data")         # 指到外面的連結、裝置檔都不收
+            except tarfile.FilterError as exc:
+                raise UpdateError(tr("下載的檔案內容不對")) from exc
     if not (to / "MangaGet" / EXE).is_file() or not (to / "MangaGet" / "_internal").is_dir():
         raise UpdateError(tr("下載的檔案內容不對"))
 
@@ -138,7 +155,7 @@ class Updater(QThread):
                 clean(self.base)
                 return self.run()
             why = str(self.route.blame(exc) or tr("連不上 GitHub，或下載到一半斷線"))
-        except (OSError, zipfile.BadZipFile) as exc:
+        except (OSError, EOFError, zipfile.BadZipFile, tarfile.TarError) as exc:
             why = tr("寫入檔案時出錯：{reason}", reason=exc)
         else:
             self.ready.emit()
@@ -166,7 +183,7 @@ class Updater(QThread):
             home(self.base).mkdir()
             if shutil.disk_usage(self.base).free < new.size * 9:       # 壓縮檔加上解開的兩份
                 raise UpdateError(tr("磁碟空間不夠，要先空出 {n} MB", n=round(new.size * 9 / 1e6)))
-            pack = home(self.base) / "MangaGet.zip"
+            pack = home(self.base) / f"MangaGet-{PACKAGE}"
             self._download(s, new, pack)
         digest = hashlib.sha256()
         with open(pack, "rb") as f:
@@ -258,8 +275,22 @@ def _wait_gone(pid: int, seconds: float) -> bool:
             os.kill(pid, 0)
         except OSError:
             return True
+        try:                        # 已經結束，只是打開它的程式還沒來收：也算不在了
+            if Path(f"/proc/{pid}/stat").read_text(errors="replace").rsplit(")", 1)[1].split()[0] == "Z":
+                return True
+        except (OSError, IndexError):
+            pass
         time.sleep(0.1)
     return False
+
+
+def _leave_note(cmd: Path) -> None:
+    """留下「接著做完」的檔案。內容只用英數字，資料夾叫什麼名字都沒問題。"""
+    if cmd.suffix == ".cmd":
+        cmd.write_text(f'@echo off\r\nstart "" "%~dp0{HOME}\\helper\\MangaGet\\{EXE}" {ARG_FINISH} "%~dp0." 0\r\n', encoding="ascii", newline="")
+    else:
+        cmd.write_text(f'#!/bin/sh\ncd "$(dirname "$0")" && exec ./{HOME}/helper/MangaGet/{EXE} {ARG_FINISH} "$PWD" 0\n', encoding="ascii")
+        cmd.chmod(0o755)
 
 
 def _move(src: Path, dest: Path, seconds: float = 20) -> None:
@@ -328,9 +359,7 @@ def finish(base: Path, pid: int, spawn=spawn, start_wait: float = START_WAIT, mo
         return _undo(base, log, spawn, undo.read_text(encoding="ascii"))
     why = "locked"
     try:
-        # 先留下「接著做完」的檔案才開始動；內容只用英數字，中文路徑也沒問題
-        cmd.write_text(f'@echo off\r\nstart "" "%~dp0{HOME}\\helper\\MangaGet\\{EXE}" {ARG_FINISH} "%~dp0." 0\r\n',
-                       encoding="ascii", newline="")
+        _leave_note(cmd)                        # 先留下「接著做完」的檔案才開始動
         (home(base) / "ok").unlink(missing_ok=True)
         log.info("開始換檔案")
         _swap(base)

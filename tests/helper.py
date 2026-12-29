@@ -17,7 +17,10 @@ from urllib.parse import unquote
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+import core.i18n  # noqa: E402
 import core.version  # noqa: E402
+
+core.i18n.WINDOWS = True            # 在哪種系統上跑，畫面的字都一樣，測試才比得出來；別的系統的說法在 test_i18n
 
 NEXT = "{}.{}.{}".format(*core.version.key(core.version.VERSION)[:2], core.version.key(core.version.VERSION)[2] + 1)      # 下一版
 core.version.LATEST_API = "http://127.0.0.1:9/"        # 測試時不要真的去問 GitHub
@@ -32,6 +35,7 @@ import core.net  # noqa: E402
 core.net.look = lambda: True                           # 測試時不要真的去看有沒有網路
 import core.notify  # noqa: E402
 
+REAL_NOTIFY = core.notify.show
 core.notify.show = lambda *_a: False                   # 測試時不要真的跳通知
 logging.getLogger("mangaget.fallback").addHandler(logging.NullHandler())      # 測試時不印日誌
 

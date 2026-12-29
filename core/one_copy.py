@@ -11,6 +11,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QLockFile, QSysInfo
 
+from . import desktop
 from .i18n import tr
 
 
@@ -49,10 +50,12 @@ class OneCopy:
         return tr("MangaGet 已經開著了。")
 
     def show_other(self) -> bool:
-        """把已經開著的那個視窗叫到最前面。只有 Windows 做得到。"""
+        """把已經開著的那個視窗叫到最前面。"""
         pid, _host = self.holder()
-        if sys.platform != "win32" or not pid or self.elsewhere():
+        if not pid or self.elsewhere():
             return False
+        if sys.platform != "win32":
+            return desktop.raise_window(pid)
         try:
             import ctypes
             from ctypes import wintypes

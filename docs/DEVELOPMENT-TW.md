@@ -118,6 +118,8 @@ python smoke_test.py <漫畫網址>           # 試這一部
 
 Exit code 0=都正常 1=有網站不正常。
 
+怎麼試寫在 `core/site_check.py`，設定裡的「每週檢查網站」（`engine/site_watch.py`，v1.3.0 起，預設關）用的是同一套。它跟下載共用閘門，沒過的隔一分鐘再試一次才算壞；斷網、代理斷了、網站喊忙都不算。
+
 ## 新增一個站台
 
 每個外掛都要做的事在 `core/page.py`：讀網頁 `read_page()`、清話名 `clean_name()`、找 `<script>` 和陣列 `scripts()`、`array_of()`。**網頁是別人寫的，找東西只能從頭到尾掃一次**：`<script>([\s\S]*?)</script>`、`\[([^\]]*)\]` 這種正則，碰到一直有開頭、沒有結尾的網頁會卡住，200 KB 就要 20 秒以上（v61 量過，七個外掛有四個會）。
@@ -128,7 +130,7 @@ Exit code 0=都正常 1=有網站不正常。
 |--------|--------|
 | `sites/<代號>.yaml`、`plugins/<代號>.py` | 設定檔和外掛。沒有規定間隔的網站，`speed` 先寫慢一點 |
 | `core/site_registry.py` 的 `DEFAULT_ORDER` | 預設排第幾個。使用者自己排過順序的話，新網站會接在後面 |
-| `smoke_test.py` 的 `COMICS` | 檢查網站時用哪一部漫畫 |
+| `core/site_check.py` 的 `COMICS` | 檢查網站時用哪一部漫畫 |
 | `core/planner.py` 的 `TYPICAL` | 還沒有實際速度時，先用幾秒一張來估 |
 | `core/lang_en.py`、`core/lang_cn.py` | 外掛裡每一句 `tr()` 的英文和簡體 |
 | `tests/test_sites.py` | 用存下來的網頁片段測章節、圖片、搜尋，還有網站改版時不會亂猜。測試不連真的網站 |
@@ -416,6 +418,7 @@ AI 程式 ──標準輸入輸出──▶ MangaGet.exe --mcp ─┐
 | `core/mcp.py` | 傳話模式：講 MCP，把話轉給正在跑的那一個；沒有就叫起無頭版 |
 | `core/cli.py`、`cli.py` | 指令版 `mangaget-cli`，指令照工具清單自己長出來 |
 | `core/spawn.py` | 打開另一個 MangaGet，不跟著自己一起結束。一鍵更新也用它。Windows 靠脫離 job，Linux 和 Mac 靠自成一個 session（v39） |
+| `core/desktop.py` | Linux：找到使用者的螢幕、把視窗叫到前面、放進應用程式選單（v1.3.0） |
 | `core/ai_fit.py` | 給 AI 的回答太長時，從清單後面一筆一筆拿掉 |
 | `core/ai_port.py` | 視窗和無頭版這一端的門：只開在 `127.0.0.1`，port 和通關碼寫在 `.ai.json`，每次打開都換 |
 | `core/ai_args.py` | 參數對不對（v54）：照工具清單檢查，不對就不做 |
@@ -744,11 +747,13 @@ uv pip install --python .venv/bin/python -r requirements-build.txt
 - **`check_linux()` 會擋兩種打不開**：有檔案要比 glibc 2.34 新的系統（PySide6 本身就要 2.34），或缺了沒帶、也不在 `FROM_SYSTEM` 清單裡的檔案。後面這種在自己的電腦上看不出來，v1.2.0 開發時就漏過 `libxcb-shape`，是在乾淨的系統上才發現的。
 - **打開別的程式以前要還原環境變數**，見 `core/spawn.py` 的 `tidy_linux()`。少了它，瀏覽器和檔案管理員會拿到我們帶的檔案，可能打不開。
 - **只帶 X11 的畫面**，Wayland 桌面靠 XWayland。要帶 Wayland 的話，要多附約 30 份協定的授權，也要另外測。
-- **沒有一鍵更新**。`core/updater.py` 換檔案的做法是照 Windows 寫的；要做的話先想清楚，AI 程式接著的時候舊檔案還在用怎麼辦。
+- **一鍵更新跟 Windows 是同一套**（v1.3.0 起），差的只有 `core/updater.py` 的 `WAYS`：下載哪個檔案、程式叫什麼、「接著做完」的檔案怎麼寫。AI 程式接著的時候，舊檔案搬走之後它照樣讀得到，所以不用請使用者關掉 AI。
+- **找螢幕、叫視窗到前面、應用程式選單**都在 `core/desktop.py`。MCP 官方套件在 Linux 上預設只把 `HOME`、`PATH` 那幾個環境變數傳給我們，沒有 `DISPLAY`，所以無頭版一開始就先問 systemd 目前的桌面在哪裡。
+- **畫面的字不要寫死「Windows」和「資源回收筒」**。原文照 Windows 寫，其他系統的說法寫在 `core/i18n.py` 的 `_ELSEWHERE`，有漏的話 `tests/test_i18n.py` 會抓出來。
 
 - **測過什麼**：Ubuntu 24.04 上全部自動測試、照安裝步驟從頭裝到打開視窗、指令叫起無頭版。解壓縮版另外在乾淨的 Ubuntu 24.04、和換成 Ubuntu 22.04 系統元件的環境裡，從指令下載到打開視窗都跑過；用的是假的螢幕，還沒在真的 GNOME、KDE 桌面上試。Mac 沒有實機，**完全沒測過**，不要寫成「支援」。
 - **不建議 `pipx`**：書架、設定和預設的 `Comic/` 都放在程式旁邊，用 `pipx` 裝會進到它的環境裡，移除時漫畫會跟著不見。真的要做，得先把資料改放到使用者資料夾。
-- **不要再寫死 `MangaGet.exe`**，用 `core/spawn.py` 的 `program()`。還寫著的只剩一鍵更新，它只在打包的 Windows 版啟用。
+- **不要再寫死 `MangaGet.exe`**，用 `core/spawn.py` 的 `program()`。
 - **無頭版不會自己定時檢查新話**，那個計時器在視窗裡（`MainWindow`）。要做 Docker／NAS 版得先補這個，還要決定沒有視窗時權限由誰打開。
 
 ## 已知限制

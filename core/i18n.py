@@ -12,6 +12,8 @@ i18n.py — 介面語言
 
 from __future__ import annotations
 
+import sys
+
 from .lang_cn import SIMPLIFIED
 from .lang_en import ENGLISH
 
@@ -20,6 +22,22 @@ LANGUAGES = {"zh": "繁體", "cn": "简体", "en": "English"}        # "zh" 是�
 _CHINESE: dict = {}
 _TABLES: dict[str, dict] = {"zh": _CHINESE, "cn": SIMPLIFIED, "en": ENGLISH}
 _current = "zh"
+WINDOWS = sys.platform == "win32"
+# 其他系統上要換個說法的：代理只看環境變數，沒有「Windows 的設定」這回事
+_ELSEWHERE = {
+    "跟著 Windows 的設定": "跟著環境變數",
+    "跟著 Windows 的設定（現在有設）": "跟著環境變數 https_proxy（現在有設）",
+    "跟著 Windows 的設定（現在沒有設，就是直接連）": "跟著環境變數 https_proxy（現在沒有設，就是直接連）",
+    "跟整體一樣（跟著 Windows）": "跟整體一樣（跟著環境變數）",
+    "Windows 設定的代理": "環境變數設定的代理",
+    "還沒有加入。有用 Clash 之類的軟體時，通常只要讓它設定 Windows 的代理就好，不必在這裡加。":
+        "還沒有加入。有用 Clash 之類的軟體時，把它的位址加在這裡。MangaGet 讀不到桌面設定裡的代理。",
+    "送出去了。沒看到的話，看看 Windows 的「專注輔助」或通知是不是關掉了": "送出去了。沒看到的話，看看系統的勿擾模式是不是開著",
+    "新版打不開，可能被防毒軟體擋住": "新版打不開",
+    "書架和設定會存不起來。把整個資料夾搬到寫得進去的地方，例如 D:\\MangaGet，不要放在 Program Files":
+        "書架和設定會存不起來。把整個資料夾搬到寫得進去的地方，例如自己的家目錄",
+}
+_TRASH = (("資源回收筒", "垃圾桶"), ("the Recycle Bin", "the trash"), ("Recycle Bin", "Trash"))
 
 
 def use(language: str) -> None:
@@ -34,9 +52,14 @@ def language() -> str:
 def tr(text: str, /, **args) -> str:
     """不在對照表裡的文字原樣返回。對照是一對時，依 n 選單數或複數；清單會用該語言的頓號接起來。"""
     table = _TABLES[_current]
+    if not WINDOWS:
+        text = _ELSEWHERE.get(text, text)
     found = table.get(text, text)
     if isinstance(found, tuple):
         found = found[args.get("n") != 1]
+    if not WINDOWS:
+        for ours, theirs in _TRASH:
+            found = found.replace(ours, theirs)
     if not args:
         return found
     comma = table.get("、", "、")

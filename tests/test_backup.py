@@ -2,6 +2,7 @@
 
 import json
 import time
+import tracemalloc
 import unittest
 import zipfile
 from unittest import mock
@@ -73,7 +74,7 @@ class BackupsTest(Case):
         def zipped(**files):
             with zipfile.ZipFile(self.dir / "x.zip", "w") as z:
                 for name, data in files.items():
-                    z.writestr(f"{name}.json", data)
+                    z.writestr(f"{name}.json", data, zipfile.ZIP_DEFLATED)
             return self.dir / "x.zip"
         (self.dir / "a.zip").write_bytes(b"not a zip")
         for bad in (self.dir / "a.zip", self.dir / "none.zip", zipped(settings="{}"), zipped(shelf="{}"), zipped(shelf="[")):
@@ -81,6 +82,15 @@ class BackupsTest(Case):
                 read(bad)
         with mock.patch.object(backup, "BIGGEST", 100), self.assertRaises(NotABackup):
             read(zipped(shelf=" " * 200 + "[]"))
+        # 很小的檔案、解開很大，還在檔頭謊報大小：不能先全部解開才發現
+        lie = zipped(shelf=b"[" + b" " * 60_000_000 + b"]").read_bytes().replace((60_000_002).to_bytes(4, "little"), (9).to_bytes(4, "little"))
+        (self.dir / "lie.zip").write_bytes(lie)
+        with mock.patch.object(backup, "BIGGEST", 1_000_000):
+            tracemalloc.start()
+            self.addCleanup(tracemalloc.stop)
+            with self.assertRaises(NotABackup):
+                read(self.dir / "lie.zip")
+            self.assertLess(tracemalloc.get_traced_memory()[1], 10_000_000)
         got = read(zipped(shelf=json.dumps([book(1), 5, {"url": "x"}, book(2) | {"path": 9}, book(3) | {"title": ""}]), other="[]"))
         self.assertEqual(got, {"shelf.json": [book(1)]}, "不像樣的那幾筆不要，才不會打不開書架")
 

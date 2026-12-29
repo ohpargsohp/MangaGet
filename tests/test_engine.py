@@ -164,11 +164,15 @@ class HeadlessTest(VerifyCase):
         self.assertFalse((self.dir / ".ai.json").exists())
 
     def test_show_window(self):
-        with mock.patch("engine.headless.spawn") as spawn:
+        with mock.patch("engine.headless.spawn") as spawn, mock.patch("core.desktop.join"), mock.patch("core.desktop.has_screen", return_value=True):
+            spawn.return_value.wait.side_effect = subprocess.TimeoutExpired("x", 1)
             self.assertEqual(self.tool("show_window")["status"], "opening")
             self.assertTrue(spawn.called)
             with mock.patch("engine.headless.on_desktop", return_value=False):
-                self.assertEqual(self.tool("show_window")["status"], "nobody_signed_in")
+                self.assertEqual(self.tool("show_window")["status"], "nobody_signed_in" if sys.platform == "win32" else "no_screen")
+            if sys.platform.startswith("linux"):
+                spawn.return_value.wait.side_effect = None
+                self.assertEqual(self.tool("show_window")["status"], "did_not_open", "一開就關掉的，不能說正在打開")
         self.window()
         self.assertEqual(self.tool("show_window")["status"], "shown")
 

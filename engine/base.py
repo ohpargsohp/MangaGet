@@ -42,6 +42,7 @@ from core.updates import UpdateBook, UpdateChecker
 from engine.backup_work import BackupWork
 from engine.proxy_watch import ProxyWatch
 from engine.saved import SavedCounts
+from engine.site_watch import SiteWatch
 
 CHECK_SECOND = 1.0          # 設定裡的「秒」有多長；測試時改成 0
 NOTIFY_WAIT = 3000          # 全部抓完後，等幾毫秒沒有再排進來才通知
@@ -75,7 +76,7 @@ class _ProxySignal(QObject):
     moved = Signal(str, list)           # 發生什麼（failover.NEXT 等）、代理的名稱
 
 
-class Engine(ProxyWatch, BackupWork):
+class Engine(ProxyWatch, BackupWork, SiteWatch):
     """用到的 self.cbz、self.desk 等在同一個資料夾的其他檔案。"""
 
     # ---------- 看得到的地方：視窗會蓋掉 ----------
@@ -121,6 +122,7 @@ class Engine(ProxyWatch, BackupWork):
         self._closing = False
         self._leftovers: list = []                  # 已經不需要、但還在等網站回應的執行緒
         self._settings_path = self.base_dir / "settings.json"
+        safe_json.keep_private(self._settings_path)
         self._settings = self._load_settings()
 
     def _open_engine(self) -> None:
@@ -160,6 +162,7 @@ class Engine(ProxyWatch, BackupWork):
         self.sources = SourceBook(base_dir / "cache" / "sources.json", logger=self._log)
         self.intros = IntroBook(base_dir / "intros.json", logger=self._log)
         self._checker: UpdateChecker | None = None
+        self._site_checker = None                   # 每週檢查網站的執行緒，見 site_watch.py
         self.saved = SavedCounts(self)
         self.download_root = Path(self._settings.get("download_root") or (base_dir / "Comic"))
         if self.shelf.first_time:                   # v21 以前書架是借用歷史，第一次用 v22 時搬過來
@@ -224,6 +227,8 @@ class Engine(ProxyWatch, BackupWork):
         try:
             if self._checker is not None:
                 self._checker.cancel.set()
+            if self._site_checker is not None:
+                self._site_checker.cancel.set()
             for t in list(self.dl.tasks):
                 self.dl.stop_task(t)
             self.gw.cancel.set()                # 解析章節如果正在等重試，也一起放棄
@@ -233,6 +238,8 @@ class Engine(ProxyWatch, BackupWork):
             if self._checker is not None:
                 self._checker.wait(500)
                 self.updates.save()
+            if self._site_checker is not None:
+                self._site_checker.wait(500)
             for t in self._leftovers:           # 已經叫停的，通常幾毫秒就結束
                 t.wait(300)
             self.saved.pool.waitForDone(300)
@@ -242,7 +249,7 @@ class Engine(ProxyWatch, BackupWork):
     def _engine_busy(self) -> bool:
         """關掉之後，是否還有背景執行緒卡在等網站回應。"""
         return any(p.activeThreadCount() > 0 for p in (self.dl.pool, self.saved.pool)) or any(
-            th is not None and th.isRunning() for th in (self._checker, *self._verifiers, *self._rescan_threads(), *self._leftovers))
+            th is not None and th.isRunning() for th in (self._checker, self._site_checker, *self._verifiers, *self._rescan_threads(), *self._leftovers))
 
     # ---------- 設定 ----------
     def _load_settings(self) -> dict:

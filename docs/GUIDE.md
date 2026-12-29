@@ -406,7 +406,7 @@ The same details go to `mangaget.log`, along with requests that were turned away
 
 ## Troubleshooting
 
-**Start with a health check**: Open **Settings** and click **Check now**. In a few seconds it looks at your data files, disk space, connection, whether each site can be reached, incomplete downloads, CBZ, AI, and scheduled tasks. Problems come first, each with what to do. It changes nothing and reads no pages from the sites. To ask someone for help, click **Copy results**, and look over the titles and paths in it before you paste.
+**Start with a health check**: Open **Settings** and click **Check now**. In a few seconds it looks at your data files, disk space, connection, whether each site can be reached, incomplete downloads, CBZ, AI, and scheduled tasks. Problems come first, each with what to do. It changes nothing and reads no pages from the sites. To ask someone for help, click **Copy results** and paste it. The copy leaves out manga titles, proxy names, and file locations, and adds which system you use.
 
 - **Windows won't let you open it**: See [When Windows Blocks MangaGet](#when-windows-blocks-mangaget).
 - **The AI can't find MangaGet**: Check that the switch at the top of the **AI** page is on, then quit the AI app completely and open it again.
@@ -417,8 +417,9 @@ The same details go to `mangaget.log`, along with requests that were turned away
 - **To go back to the old settings**: Click **Remove**. There is also a backup with a name ending in `.bak-mangaget`.
 
 - **If v73 or earlier shows no update**: Version numbers have had three parts since 1.0.0, and older versions can't read them, so you need to replace the files yourself this once. Close MangaGet and every AI app connected to it, [download the new version](https://github.com/ohpargsohp/MangaGet/releases/latest), unzip it, copy everything inside into your existing MangaGet folder, and choose to replace. Your shelf, settings, and manga stay, and one-click updates work again from then on.
+- **If you can't tell whether a site is broken or it's just you**: Turn on **Check the sites every week** in **Settings** (since v1.3.0, off by default). Once a week, while nothing is downloading, it looks at a few pages and one image on each enabled site, and notifies you when one stops working. It sends only a few requests per site, and skips sites you added yourself.
 - **If the one-click update doesn't work**: Your old version comes back by itself and works as before. Antivirus software is the usual cause. Try again later, or get the new version from the download page, close MangaGet, and copy the files over.
-- **If the power went out during an update and MangaGet won't open**: Open `MangaGet.exe` again and it finishes the update first. If that doesn't work, double-click `點我完成更新 (Finish update).cmd` in the same folder.
+- **If the power went out during an update and MangaGet won't open**: Open MangaGet again and it finishes the update first. If that doesn't work, double-click `點我完成更新 (Finish update).cmd` in the same folder, or on Linux run `./finish-update.sh`.
 - **If a task says chapters aren't confirmed complete**: Some pages are still missing. Click **Get missing pages** on that row to fetch only those.
 - **If a finished task says pages are missing on the site**: The site itself has lost them. The task tells you which pages.
 - **If a chapter is marked "number may be a typo"**: Sites sometimes mistype a number, such as "第12319話" right after chapter 329. These are not selected for you and don't count as new. To try one, click it and download. If the site has no pages for it, it is skipped instead of staying stuck in your downloads.
@@ -467,7 +468,7 @@ If the two match, you have the same file that is on GitHub, unchanged. **One-cli
 **To confirm that the file was built from the public code** (v72 and later): GitHub signs every release and records which commit it came from. Install the [GitHub CLI](https://cli.github.com/), sign in, and run:
 
 ```
-gh attestation verify MangaGet-v1.2.0-windows-x64.zip -R ohpargsohp/MangaGet
+gh attestation verify MangaGet-v1.3.0-windows-x64.zip -R ohpargsohp/MangaGet
 ```
 
 Look for `Verification succeeded`. This proves only where the file came from, not that the app has no flaws.
@@ -490,7 +491,7 @@ The packaged version was tested on Ubuntu 24.04, and with the system libraries o
 2. Open a terminal in that folder, then unpack and open it:
 
 ```
-tar xzf MangaGet-v1.2.0-linux-x64.tar.gz
+tar xzf MangaGet-v1.3.0-linux-x64.tar.gz
 cd MangaGet
 ./MangaGet
 ```
@@ -499,16 +500,18 @@ If Chinese text shows as boxes, your system has no Chinese font. On Ubuntu or De
 
 To connect an AI app, click **Connect** on the **AI** page, as on Windows. For commands, use `./mangaget-cli` in the same folder, such as `./mangaget-cli shelf --show new`.
 
-**To update**: The Linux version can't update itself, so **Update** opens the download page. Close MangaGet, put the new file **next to** the `MangaGet` folder, and run this with the name of your file:
+**To add it to your applications menu**: Open **Settings** and click **Add** next to **Applications menu**. After that, open MangaGet from its icon, without a terminal (since v1.3.0).
+
+**To update**: Since v1.3.0, click **Update** on the left, as on Windows. Your shelf and settings stay. **Moving up from v1.2.0 takes one manual update**: close MangaGet, put the new file **next to** the `MangaGet` folder, and run this with the name of your file:
 
 ```
 rm -rf MangaGet/_internal
-tar xzf MangaGet-v1.2.0-linux-x64.tar.gz
+tar xzf MangaGet-v1.3.0-linux-x64.tar.gz
 ```
 
 The first line removes only the app's own files. Your shelf, settings, and `Comic/` stay.
 
-**To check the file**: Run `sha256sum MangaGet-v1.2.0-linux-x64.tar.gz` and compare the result with the `sha256:` line on the download page.
+**To check the file**: Run `sha256sum MangaGet-v1.3.0-linux-x64.tar.gz` and compare the result with the `sha256:` line on the download page.
 
 ### From source
 
@@ -541,12 +544,14 @@ For commands, use `.venv/bin/python cli.py` instead of `mangaget-cli`, such as `
 
 ### What's different from Windows
 
-- **No one-click update**. Follow the steps above.
+- **No one-click update from source**. Follow the steps above.
 - **Your data is in the MangaGet folder too**: the shelf, settings, and the default download location `Comic/`. **Move your manga out before you delete the folder.**
 - **If you move the folder**, connect your AI apps again. From source, also delete `.venv` and install again.
-- **Proxy passwords are not encrypted**. They are stored as they are in the settings file, so take care on a shared computer.
+- **Proxy passwords are not encrypted**. They are stored as they are in the settings file. Since v1.3.0, only your own account can read that file.
+- **The proxy in your desktop's settings isn't read**, only the `https_proxy` environment variable. With software such as Clash, add its address on the **Sites** page.
 - **The packaged version draws through X11**. Wayland desktops convert it automatically, but text may look slightly blurry at scales such as 125%.
 - **If the window doesn't open**, start it from a terminal and read the message.
+- **If the AI says it can't open the window**, open MangaGet yourself. An AI app can't always find your desktop. Everything else still works through the AI.
 
 ## Where Your Data Is
 

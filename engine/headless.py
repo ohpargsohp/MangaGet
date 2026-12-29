@@ -10,13 +10,14 @@ AI 或指令叫 MangaGet、而視窗沒開的時候，core/mcp.py 會叫起這�
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer
 
-from core import i18n
+from core import desktop, i18n
 from core.i18n import tr
 from core.spawn import program, spawn
 from engine.ai_manage import AiManage
@@ -27,13 +28,17 @@ from engine.rescan import RescanPart
 from engine.verify_work import VerifyWork
 
 IDLE = 600.0                # 沒事做幾秒後自己結束
+OPENING = 1.5               # Linux：視窗多久還在，才算有在打開
+NO_SCREEN = ("MangaGet couldn't open its window from here. Ask the user to open MangaGet themselves. Everything that doesn't need the window "
+             "still works.")
 LOOK = 5000                 # 每隔幾毫秒看一次有沒有事做
 
 
 def on_desktop() -> bool:
     """有沒有人登入、看得到視窗。工作排程器設成「沒登入也執行」時，是在看不到的地方跑（session 0）。"""
     if sys.platform != "win32":
-        return True
+        desktop.join()          # 使用者可能剛剛才登入，再找一次
+        return desktop.has_screen()
     import ctypes
     session = ctypes.c_ulong()
     ok = ctypes.windll.kernel32.ProcessIdToSessionId(ctypes.windll.kernel32.GetCurrentProcessId(), ctypes.byref(session))
@@ -79,9 +84,17 @@ class Headless(QObject, Engine, CbzWork, VerifyWork, RescanPart, AiTools, AiMana
 
     def _show_me(self) -> dict:
         if not on_desktop():
-            return {"status": "nobody_signed_in", "next": "Nobody is signed in to Windows, so there is no screen to show it on."}
+            if sys.platform == "win32":
+                return {"status": "nobody_signed_in", "next": "Nobody is signed in to Windows, so there is no screen to show it on."}
+            return {"status": "no_screen", "next": NO_SCREEN}
         if getattr(sys, "frozen", False):
-            spawn(program(self.base_dir))
+            window = spawn(program(self.base_dir))
         else:
-            spawn(Path(sys.executable), str(self.base_dir / "main.py"), cwd=self.base_dir)
+            window = spawn(Path(sys.executable), str(self.base_dir / "main.py"), cwd=self.base_dir)
+        if desktop.LINUX:
+            try:                    # 螢幕不讓它用的話，會馬上自己關掉。不要跟 AI 說「正在打開」
+                window.wait(OPENING)
+                return {"status": "did_not_open", "next": NO_SCREEN}
+            except subprocess.TimeoutExpired:
+                pass
         return {"status": "opening", "next": "The window takes over in a few seconds. Requests waiting for the user will be shown there."}

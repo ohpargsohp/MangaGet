@@ -258,11 +258,11 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v1.2.0 on Windows 10 with Python 3.14.11, 2026-12-29:
+v1.3.0 on Windows 10 with Python 3.14.11, 2026-12-30:
 
 | Check | Result |
 | :--- | :--- |
-| Tests | All 129 groups pass (also on Ubuntu 24.04) |
+| Tests | All 134 groups pass (also on Ubuntu 24.04) |
 | Safeguards removed | 46 removed, 46 caught |
 | Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v63). The descriptions of `get_status`, `check_request`, and `manage_sites` have been rewritten since and haven't been scanned again. The scan did catch a poisoned tool added as a control |
 
@@ -316,7 +316,7 @@ Levels are set by CIS: 1 is the basics, and 2 is for stricter environments.
 | 5.4.1 | 1 | Partly | System folders, network paths, and MangaGet's own folders are refused, and links are followed to the real place first (F1–F3). It blocks forbidden places instead of allowing only a few |
 | 5.6.1 | 2 | **Not done** | No special key against repeats. Chapters you have aren't downloaded again, but that doesn't cover every action |
 | 6.1 | 1 | Partly | Passwords and proxy addresses aren't given to AI (G1, G3, G4), and lists are limited in length. Titles and folder paths are given |
-| 6.2 | 1 | Partly | On Windows, proxy passwords are encrypted, but they are in the settings file, which this item doesn't allow even when encrypted. On Linux and Mac, they aren't encrypted |
+| 6.2 | 1 | Partly | On Windows, proxy passwords are encrypted, but they are in the settings file, which this item doesn't allow even when encrypted. On Linux and Mac, they aren't encrypted, and only your own account can read the file (since v1.3.0) |
 | 6.3 | 1 | Partly | With a proxy set, traffic always goes through it, even if it breaks. There is no limit on which addresses can be reached |
 | 7.1.1 | 1 | Partly | Logs what was done, who allowed it, which AI app, and which request (H1–H6). The log stays on your computer and isn't tamper-proof |
 | 7.1.2 | 1 | Met | Refuses a number that is empty, of the wrong type, or still in use (I4), and logs the number (H5) |

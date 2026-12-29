@@ -328,7 +328,9 @@ class CareWindowTest(ManageCase):
             dlg = HealthDialog(w)
             self.addCleanup(dlg.close)
             self.pump(lambda: dlg.findings)
-            self.assertIn("漫畫1", dlg.report())
+            self.assertIn("漫畫1", " ".join(str(f.args) for f in dlg.findings), "畫面上看得到是哪一部")
+            self.assertNotIn("漫畫1", dlg.report(), "複製出去的會貼到公開的地方")
+            self.assertNotIn(str(self.dir), dlg.report())
             dlg._copy()
             got = self.ask("check_health")
         levels = {c["check"]: c["level"] for c in got["checks"]}
@@ -357,6 +359,25 @@ class HealthTest(Case):
         self.assertEqual(self.look()["data_files"].level, "warn")
         with mock.patch("core.health.tempfile.TemporaryFile", side_effect=PermissionError(13, "no")):
             self.assertEqual(self.look()["data_files"].level, "bad")
+
+    def test_copied_report_has_nothing_personal(self):
+        """會貼到公開的 Issues：漫畫名稱、代理名稱、檔案位置都不能在裡面，但要說得出是哪一種系統。"""
+        secret, node = "我的漫畫", mock.Mock(down=True)
+        way = mock.Mock(chain=None, node=node)
+        way.proxy.name = secret
+        (self.dir / "mangaget.log").write_text(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [ERROR] x: {secret} 壞了\n", encoding="utf-8")
+        with mock.patch("core.health.Route.check", return_value="dead"), mock.patch("core.health.net.online", return_value=True), \
+                mock.patch("core.health._tasks_xml", return_value=f"<Command>{self.dir / secret / 'mangaget-cli.exe'}</Command>"), \
+                mock.patch("core.ai_apps.find", return_value=[]):
+            (self.dir / "有").mkdir()
+            got = check(self.facts(root=self.dir / secret, cbz_root=self.dir / secret, failed=[secret], held=[secret], routes={"a": way},
+                                   folders=[(secret, self.dir / "有" / "沒有")]))
+        shown = "\n".join(f.text.format(**f.args) for f in got)
+        self.assertGreaterEqual(shown.count(secret), 6, "這個測試要真的有東西可以漏")
+        said = "\n".join(f.to_share() for f in got)
+        self.assertNotIn(secret, said)
+        self.assertNotIn(str(self.dir), said)
+        self.assertIn(health.system(), said)
 
     def test_disk_space(self):
         for free, level in ((1e8, "bad"), (3e9, "warn"), (5e10, "ok")):

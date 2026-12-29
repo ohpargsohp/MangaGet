@@ -33,7 +33,7 @@ Needs 64-bit (x86_64) Ubuntu 22.04, Debian 12, RHEL 9, or later, with a desktop.
 5. If `fc-list :lang=zh` prints nothing, tell the user that Chinese text needs a font, such as `fonts-noto-cjk` on Ubuntu.
 6. Ask the user to open `MangaGet` themselves.
 
-To update, MangaGet must be closed. Delete only `MangaGet/_internal`, then unpack the new file over the folder. Never delete the whole folder: the shelf, settings, and downloads are in it.
+To update v1.3.0 or later, ask the user to click **Update** in MangaGet. To update v1.2.0, MangaGet must be closed. Delete only `MangaGet/_internal`, then unpack the new file over the folder. Never delete the whole folder: the shelf, settings, and downloads are in it.
 
 ### From source
 

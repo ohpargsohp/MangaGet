@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from core.health import Finding, check
-from core.i18n import tr
 from gui import lang
 from gui.widgets import button, label, put, scroll_area, set_look
 
@@ -105,16 +104,11 @@ class HealthDialog(QDialog):
         return w
 
     def report(self) -> str:
-        lines = []
-        for f in self.findings:
-            lines.append(f"{MARK[f.level]} {tr(f.text, **f.args)}")
-            if f.fix:
-                lines.append(f"   → {tr(f.fix, **f.fix_args)}")
-        return "\n".join(lines)
+        return "\n".join(f"{MARK[f.level]} {f.to_share()}" for f in self.findings)
 
     def _copy(self) -> None:
         QApplication.clipboard().setText(self.report())
-        put(self.copy_btn, "已複製")
+        put(self.copy_btn, "已複製，不含漫畫名稱和檔案位置")
 
     def done(self, code: int) -> None:
         if self.job is not None and self.job.isRunning():       # 還在等網路，不要讓視窗關不掉

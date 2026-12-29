@@ -34,6 +34,8 @@ NOT_SHOWN = {
     r"^[^，。]{1,80}漫画\s*，\s*", r"總數[：:]\s*0(?!\d)",     # 比對用的規則（GoDa）
     r"共\s*(\d+)\s*个结果",     # 比對用的規則（漫畫1234）
     "點我完成更新 (Finish update).cmd",     # 檔名，兩種語言都寫在裡面
+    "Comment[zh_TW]=漫畫下載器", "Comment[zh_CN]=漫画下载器",     # 應用程式選單的檔案，三種語言都寫在裡面
+    "名偵探柯南",        # 檢查網站時搜尋的字
     "漫畫",             # 替代封面上的字，畫在圖裡
     r"第?\s*(\d+(?:\.\d+)?)\s*(?:(?:-|~|–|到|至)\s*(\d+(?:\.\d+)?))?\s*[话話回]?",     # 看懂 AI 說的「第60-68話」
     mcp.OFF,            # 告訴 AI 的話，兩種語言的開關名稱都寫在裡面
@@ -79,7 +81,7 @@ class TableTest(unittest.TestCase):
         self.assertEqual(missing, [], "把這些加進 core/lang_en.py（要用 tr()，不能用 f-string）")
 
     def test_table_is_tidy(self):
-        used = {text for p in FILES for _, text in shown_texts(p)} | {"、"}
+        used = {text for p in FILES for _, text in shown_texts(p)} | {"、", *i18n._ELSEWHERE.values()}
         self.assertEqual(sorted(ENGLISH.keys() - used), [], "程式裡已經沒有用到")
         for zh, en in ENGLISH.items():
             one, many = en if isinstance(en, tuple) else (en, en)
@@ -102,6 +104,19 @@ class TableTest(unittest.TestCase):
                 for name in re.findall("「(.+?)」", zh):            # 叫使用者去按的按鈕，要跟畫面上寫的一樣
                     if name in SIMPLIFIED and "{" not in name:
                         self.assertIn(f"“{SIMPLIFIED[name]}”", cn)
+
+    def test_other_systems_do_not_say_windows(self):
+        """Linux 上代理看的是環境變數，刪掉的東西在垃圾桶：照 Windows 的說法會找不到。"""
+        self.assertEqual(sorted(i18n._ELSEWHERE.keys() - ENGLISH.keys()), [], "原文改了，這裡也要改")
+        self.assertEqual(sorted({*i18n._ELSEWHERE.values()} - ENGLISH.keys()), [])
+        self.addCleanup(i18n.use, "zh")
+        for code, trash in (("zh", "3 部已丟到垃圾桶"), ("cn", "3 部已移到回收站"), ("en", "Moved 3 manga to the trash")):
+            i18n.use(code)
+            with mock.patch.object(i18n, "WINDOWS", False):
+                self.assertEqual(tr("{n} 部已丟到資源回收筒", n=3), trash)
+                said = [t for t in (tr(text) for text in ENGLISH) if "Windows" in t]
+            self.assertEqual([t for t in said if "hermes" not in t], [], code)
+            self.assertIn("Windows", tr("跟著 Windows 的設定"))
 
     def test_system_language(self):
         from gui.lang import pick

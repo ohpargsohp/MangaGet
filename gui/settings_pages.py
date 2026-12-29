@@ -5,15 +5,16 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QBuffer, QIODevice, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
+from core import ai_apps, desktop
 from core.backup import NotABackup
 from core.i18n import tr
 from gui import theme
 from gui.backup_dialog import BackupDialog
 from gui.health_dialog import HealthDialog
-from gui.widgets import ElidedLabel, Toggle, UrlBar, button, choices, label, note, scroll_area
+from gui.widgets import ElidedLabel, Toggle, UrlBar, button, choices, label, note, put, scroll_area
 
 
 def _scroll(page_layout) -> QVBoxLayout:
@@ -22,6 +23,10 @@ def _scroll(page_layout) -> QVBoxLayout:
     v.setContentsMargins(10, 0, 0, 12)
     page_layout.addWidget(scroll_area(body, v), 1)
     return v
+
+
+def _day(at: float) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(at))
 
 
 class SettingsPages:
@@ -66,6 +71,9 @@ class SettingsPages:
                     bool(self._settings.get("oldest_first", True)), self._set_oldest_first))
         row("自動檢查書籤更新", "打開程式時檢查，之後每 6 小時一次。關閉後仍可在書籤頁手動檢查。",
             Toggle(bool(self._settings.get("auto_check", True)), self._set_auto_check, "自動檢查書籤更新"))
+        self.site_check_hint = note("")
+        row("每週檢查網站", self.site_check_hint, Toggle(bool(self._settings.get("site_check")), self._set_site_check, "每週檢查網站"))
+        self._refresh_site_check()
         row("抓完通知我", "全部抓完、或代理換到備用的時候，在畫面右下角跳出來。正在看 MangaGet 的時候不會跳。",
             button("試一下", self._on_notify_try, name="text"),
             Toggle(bool(self._settings.get("notify", True)), self._set_notify, "抓完通知我"))
@@ -79,12 +87,46 @@ class SettingsPages:
             button("還原", self._on_restore))
         row("健檢", "檢查資料、硬碟空間、網路、各網站、AI 和排程，看哪裡不對勁，並告訴你怎麼辦。",
             button("開始健檢", self._on_health))
+        if desktop.LINUX:
+            self.menu_btn = button("", self._on_menu)
+            row("應用程式選單", "放進去之後，不用開終端機，像其他程式一樣點圖示就能打開。MangaGet 搬家以後要再放一次。", self.menu_btn)
+            self._refresh_menu()
         self.version_hint = note("")
         self.version_btn = button("", self._on_version_clicked)
         row("版本", self.version_hint, self.version_btn, last=True)
 
         v.addStretch()
         return w
+
+    def _refresh_site_check(self) -> None:
+        seen = self._site_seen()
+        if self._site_checker is not None:
+            put(self.site_check_hint, "正在檢查，每站只看幾頁，要一兩分鐘…")
+        elif not self._settings.get("site_check") or not seen["at"]:
+            put(self.site_check_hint, "每週找一個沒在下載的時候，到開著的網站各看幾頁、抓一張圖，不能用了就通知你。每站只送幾個請求。")
+        elif seen["bad"]:
+            put(self.site_check_hint, "上次檢查 {date}，不能用的：{names}。明天會再看一次。", date=_day(seen["at"]), names=self._site_names(seen["bad"]))
+        else:
+            put(self.site_check_hint, "上次檢查 {date}，都能用。", date=_day(seen["at"]))
+
+    def _refresh_menu(self) -> None:
+        self._in_menu = desktop.in_menu(ai_apps.command()[:-1])
+        put(self.menu_btn, "拿掉" if self._in_menu else "放進去")
+
+    def _on_menu(self) -> None:
+        try:
+            if self._in_menu:
+                desktop.remove_from_menu()
+            else:
+                png = QBuffer()
+                png.open(QIODevice.OpenModeFlag.WriteOnly)
+                theme.logo(256).save(png, "PNG")
+                desktop.add_to_menu(ai_apps.command()[:-1], bytes(png.data()))
+        except OSError as exc:
+            self.toast.say("沒有改成：{reason}", reason=exc)
+            return
+        self._refresh_menu()
+        self.toast.say("放好了，在應用程式選單找 MangaGet" if self._in_menu else "已經從應用程式選單拿掉")
 
     def _on_notify_try(self) -> None:
         self.toast.say("送出去了。沒看到的話，看看 Windows 的「專注輔助」或通知是不是關掉了" if self._notify_try()

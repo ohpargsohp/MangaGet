@@ -49,9 +49,11 @@ def read(path: Path) -> dict:
     try:
         with zipfile.ZipFile(path) as z:
             for name in set(z.namelist()) & set(PARTS):
-                if z.getinfo(name).file_size > BIGGEST:
+                with z.open(name) as f:             # 寫在檔頭的大小可以騙人，所以真的讀到上限就停
+                    raw = f.read(BIGGEST + 1)
+                if len(raw) > BIGGEST:
                     raise NotABackup(name)
-                data = json.loads(z.read(name))
+                data = json.loads(raw)
                 if not isinstance(data, PARTS[name]):
                     raise NotABackup(name)
                 out[name] = [r for r in data if _row(r)] if isinstance(data, list) else {k: v for k, v in data.items() if isinstance(v, dict)}
