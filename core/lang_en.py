@@ -753,6 +753,8 @@ ENGLISH: dict[str, str | tuple[str, str]] = {
     "下載、換成新版，再重新打開": "Download, install, and reopen",
     "目前是 v{n}，最新是 v{latest}。按「更新」就會自己下載、換成新版，書籤和設定都會留著。":
         "You have v{n}. The latest is v{latest}. Click Update to download and install it. Your bookmarks and settings stay.",
+    "目前是 v{n}，最新是 v{latest}。按「更新」會打開下載頁面，換新版的步驟寫在使用說明。":
+        "This is v{n}. v{latest} is available. Update opens the download page. The steps are in the user guide.",
     "每天最多問 GitHub 一次。有新版只會提醒，按了「更新」才會下載。":
         "Asks GitHub at most once a day. It only tells you, and downloads when you click Update.",
     "這裡不能自動更新，已經幫你打開下載頁面": "MangaGet can't update itself here, so the download page is open",

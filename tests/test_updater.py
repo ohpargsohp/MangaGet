@@ -291,6 +291,18 @@ class WindowTest(ManageCase):
         with mock.patch.object(w, "_can_update", return_value=True):
             w.new_version_btn.click()
 
+    def test_only_promises_what_this_copy_can_do(self):
+        """Linux 版和原始碼版不會自己換新，不能說「按一下就好」。"""
+        w = self.w
+        w._settings["newest"] = NEXT
+        for can, want in ((True, "自己下載"), (False, "下載頁面")):
+            with mock.patch.object(w, "_self_updating", return_value=can):
+                w._refresh_version()
+            self.assertIn(want, w.version_hint.text())
+        with mock.patch.object(w, "_open_download_page") as page:
+            w.new_version_btn.click()
+            self.assertTrue(page.called)
+
     def test_one_click_closes_and_remembers_downloads(self):
         w = self.w
         self.site.rules = {(1001, 1): "hang"}

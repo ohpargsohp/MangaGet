@@ -80,7 +80,7 @@ class _Scan(QRunnable):
         found = []
         try:
             for d in sorted(self.root.iterdir(), key=lambda p: p.name):
-                if d.is_dir() and not any((d / n).exists() for n in ("MangaGet.exe", "MangaKit.exe")):
+                if d.is_dir() and not any((d / n).exists() for n in ("MangaGet.exe", "MangaKit.exe", "mangaget-cli")):
                     done, other = chapter_store.count_saved(d)
                     if done or other:
                         found.append((d, done, other))

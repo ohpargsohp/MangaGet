@@ -539,23 +539,24 @@ echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | python main.py --mcp
 | `gui/update_dialog.py` | 一鍵更新的進度視窗 |
 | `MangaGet.spec` | 打包設定；`UNUSED_MODULES`、`UNUSED_LIBS` 是拿掉的東西 |
 | `tools/icon.py` | 把標誌存成執行檔用的 `assets/icon.ico` |
-| `tools/release.py` | 查漏洞、打包、放授權檔、真的打開來檢查、壓成 zip、做成分表 |
+| `tools/release.py` | 查漏洞、打包、放授權檔、真的打開來檢查、壓成 zip（Linux 是 tar.gz）、做成分表 |
+| `tools/ubuntu.py` | Linux 版要帶的幾個小檔案，從 Ubuntu 22.04 官方的套件拿（v1.2.0 起） |
 | `tools/vulns.py` | 查用到的元件有沒有已知的漏洞（v71 起），約 20 秒。有還沒處理的，`tools/release.py` 就不打包 |
 | `tools/known_issues.json` | 查到了、確認過碰不到的漏洞，和碰不到的原因。原因只對寫的那一版有效 |
-| `tools/sbom.py` | 做出 `MangaGet-vNN-components.xlsx`（給人看，內容是英文）和 `MangaGet-vNN-sbom.cdx.json`（給程式讀），跟 zip 一起放上 Release |
+| `tools/sbom.py` | 做出 `MangaGet-vNN-components.xlsx`（給人看，內容是英文）和 `MangaGet-vNN-sbom.cdx.json`（給程式讀），跟 zip 一起放上 Release。Linux 版另外有一份，檔名多了 `-linux` |
 | `tools/parts.json` | 成分表的資料：每個元件是做什麼的、去哪裡查漏洞、哪些檔案是它的 |
 | `tools/third_party.py` | 換版本後跑一次：到官方原始碼抓授權原文，更新 `licenses/` 和 `tools/parts.json` |
 | `tools/screenshots.py` | 重拍 `docs/*.webp`，三種語言各一套，用的漫畫、封面、代理都是假的。畫面改了就重跑，要先 `pip install pillow` |
 | `tools/diagram.py` | 產生 README 的架構圖和新增網站的步驟圖（`docs/agent-*.svg`、`docs/add-site-*.svg`，三種語言、深淺兩色）。改圖要改這裡，不要直接改 SVG |
 | `tools/guard_check.py` | 一次拿掉一道 AI 的防護，看測試抓不抓得到；編號跟 `docs/AI-SECURITY-TW.md` 一樣 |
 | `requirements-build.txt` | 打包用的固定版本，`PyInstaller` 自己會用到的也寫在這裡（漏寫的 `tools/release.py` 會擋）；換版本後跑 `python tools/third_party.py` |
-| `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 上打包，建立草稿 Release，再請 GitHub 簽名（v72 起，`actions/attest`）。簽名放在最後，失敗也不影響草稿。用到的 Action 鎖在固定的 commit，換版本時 commit 和後面註解的版本要一起改 |
+| `.github/workflows/windows.yml` | 推標籤時在 GitHub 的 Windows 和 Linux 上各自打包，兩邊都好了才建立草稿 Release。檔名不要改，來源證明記的是它，再請 GitHub 簽名（v72 起，`actions/attest`）。簽名放在最後，失敗也不影響草稿。用到的 Action 鎖在固定的 commit，換版本時 commit 和後面註解的版本要一起改 |
 | `.github/workflows/registry.yml` | 按下 Publish 發布一版以後，做連接包放進那一版的 Release，再登記到官方的 MCP 目錄（`io.github.ohpargsohp/mangaget`）。身分由 GitHub 證明，不用密碼。登記過的版本不能改。也可以在 Actions 頁面填版本補登記 |
 | `tools/connector.py`、`connector/` | 做連接包（`.mcpb`）和登記資料。連接包裡沒有 MangaGet，只請使用者選自己電腦上的 `MangaGet.exe`：書架存在程式旁邊，包進去的話，移除時會一起被刪掉 |
 | `tools/push.py` | 推上 `main` 用這個，不要直接 `git push`。改到程式：全部測試 → 打包、打開檢查 → 推。只改文件：檢查文件 → 推。後面加標籤就是發布，會多跑 `guard_check.py`，推上去以後 GitHub 打包成草稿，按 Publish 後自動登記到 MCP 目錄。`--check` 只做不推。結果在 `dist/push.txt` |
 
 發布新版：改 `VERSION` → 在自己電腦跑 `python -m tests` 和 `python tools/vulns.py` → 推到 `main` 和同號的標籤（例如 `git tag v1.0.1`、`git push origin main v1.0.1`）。版本號怎麼進位見 [決定清單](DECISIONS-TW.md) 第 21 項。
-GitHub 只負責打包，不重跑測試，約 3 分鐘就會建立一份**草稿** Release 並放好 zip；看過沒問題再按 Publish，使用者才看得到。
+GitHub 只負責打包，不重跑測試，就會建立一份**草稿** Release 並放好兩種系統的檔案；看過沒問題再按 Publish，使用者才看得到。
 `python -m tests` 會好幾組同時跑；只跑某些：`python -m tests test_bulk test_window`。
 `ruff.toml` 只開真的會出錯的規則：重複的名稱、沒用到的匯入、沒定義的變數。先 `pip install ruff`，`python -m tests` 就會一起檢查；沒裝會略過。
 
@@ -726,11 +727,28 @@ GitHub 會把舊的專案網址轉到新的，v24 的新版提醒才會繼續有
 
 ## Linux 和 Mac（v39 起）
 
-只支援用原始碼跑，不打包。安裝步驟在[使用說明](GUIDE-TW.md#在-linux-或-mac-上用)。
+Linux 有解壓縮版（v1.2.0 起）和原始碼版，Mac 只有原始碼版。安裝步驟在[使用說明](GUIDE-TW.md#在-linux-或-mac-上用)。
 
-- **測過什麼**：Ubuntu 24.04 上全部自動測試、照安裝步驟從頭裝到打開視窗、指令叫起無頭版。Mac 沒有實機，**完全沒測過**，不要寫成「支援」。
+在 Linux 上打包，要有 [uv](https://docs.astral.sh/uv/)、`xvfb` 和 `objdump`（binutils）：
+
+```
+uv venv --managed-python --python 3.14.11 .venv
+uv pip install --python .venv/bin/python -r requirements-build.txt
+.venv/bin/python tools/release.py
+```
+
+做出來的是 `dist/MangaGet-vNN-linux-x64.tar.gz`。`tools/release.py` 跟 Windows 版是同一支，差在這幾點：
+
+- **Python 一定要用 uv 裝的**。它自己帶著 OpenSSL、zlib 這些，版本固定、查得到。系統的或 GitHub 的 Python 會用到那台機器上的舊 OpenSSL，成分表也會寫錯，所以不是這一種就不給打包。換版本時 `tools/parts.json` 的 `python_build` 和 `windows.yml` 裡 uv 的版本要一起改。
+- **系統的檔案一個都不從打包的那台帶**。Qt 要用、但不是每種桌面都有的那幾個（`libxcb-cursor` 之類），由 `tools/ubuntu.py` 固定從 Ubuntu 22.04 拿，核對 SHA-256。從新系統帶的話，舊系統會打不開。
+- **`check_linux()` 會擋兩種打不開**：有檔案要比 glibc 2.34 新的系統（PySide6 本身就要 2.34），或缺了沒帶、也不在 `FROM_SYSTEM` 清單裡的檔案。後面這種在自己的電腦上看不出來，v1.2.0 開發時就漏過 `libxcb-shape`，是在乾淨的系統上才發現的。
+- **打開別的程式以前要還原環境變數**，見 `core/spawn.py` 的 `tidy_linux()`。少了它，瀏覽器和檔案管理員會拿到我們帶的檔案，可能打不開。
+- **只帶 X11 的畫面**，Wayland 桌面靠 XWayland。要帶 Wayland 的話，要多附約 30 份協定的授權，也要另外測。
+- **沒有一鍵更新**。`core/updater.py` 換檔案的做法是照 Windows 寫的；要做的話先想清楚，AI 程式接著的時候舊檔案還在用怎麼辦。
+
+- **測過什麼**：Ubuntu 24.04 上全部自動測試、照安裝步驟從頭裝到打開視窗、指令叫起無頭版。解壓縮版另外在乾淨的 Ubuntu 24.04、和換成 Ubuntu 22.04 系統元件的環境裡，從指令下載到打開視窗都跑過；用的是假的螢幕，還沒在真的 GNOME、KDE 桌面上試。Mac 沒有實機，**完全沒測過**，不要寫成「支援」。
 - **不建議 `pipx`**：書架、設定和預設的 `Comic/` 都放在程式旁邊，用 `pipx` 裝會進到它的環境裡，移除時漫畫會跟著不見。真的要做，得先把資料改放到使用者資料夾。
-- **寫死 `MangaGet.exe` 的地方**都在打包後才會走到，用原始碼跑不受影響。一鍵更新也只在打包的 Windows 版啟用。
+- **不要再寫死 `MangaGet.exe`**，用 `core/spawn.py` 的 `program()`。還寫著的只剩一鍵更新，它只在打包的 Windows 版啟用。
 - **無頭版不會自己定時檢查新話**，那個計時器在視窗裡（`MainWindow`）。要做 Docker／NAS 版得先補這個，還要決定沒有視窗時權限由誰打開。
 
 ## 已知限制

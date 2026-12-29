@@ -467,24 +467,60 @@ If the two match, you have the same file that is on GitHub, unchanged. **One-cli
 **To confirm that the file was built from the public code** (v72 and later): GitHub signs every release and records which commit it came from. Install the [GitHub CLI](https://cli.github.com/), sign in, and run:
 
 ```
-gh attestation verify MangaGet-v1.1.1-windows-x64.zip -R ohpargsohp/MangaGet
+gh attestation verify MangaGet-v1.2.0-windows-x64.zip -R ohpargsohp/MangaGet
 ```
 
 Look for `Verification succeeded`. This proves only where the file came from, not that the app has no flaws.
 
 ## Using It on Linux or Mac
 
-There is no ready-made download, so you run it from the source code. Linux was tested on Ubuntu 24.04. **It hasn't been tested on a Mac yet**, so if something goes wrong, please [open an issue](https://github.com/ohpargsohp/MangaGet/issues).
+There are two ways to run it on Linux. **On Mac, only the source version works, and it has never been tested**. If something goes wrong, please tell us in [Issues](https://github.com/ohpargsohp/MangaGet/issues).
+
+| | Packaged version (since v1.2.0) | From source |
+| :--- | :--- | :--- |
+| What you need first | Nothing. Python is included | Python 3.10 or later, and Git |
+| Best for | Just using it | Changing the code, or older systems |
+| Systems | 64-bit (x86_64): Ubuntu 22.04, Debian 12, RHEL 9, or later | Any that can install PySide6 |
+
+The packaged version was tested on Ubuntu 24.04, and with the system libraries of Ubuntu 22.04. For the others, only the requirements of its files were checked.
+
+### Packaged version
+
+1. Get `MangaGet-v…-linux-x64.tar.gz` from the [download page](https://github.com/ohpargsohp/MangaGet/releases/latest), and put it where you want to keep MangaGet.
+2. Open a terminal in that folder, then unpack and open it:
+
+```
+tar xzf MangaGet-v1.2.0-linux-x64.tar.gz
+cd MangaGet
+./MangaGet
+```
+
+If Chinese text shows as boxes, your system has no Chinese font. On Ubuntu or Debian, run `sudo apt install fonts-noto-cjk`.
+
+To connect an AI app, click **Connect** on the **AI** page, as on Windows. For commands, use `./mangaget-cli` in the same folder, such as `./mangaget-cli shelf --show new`.
+
+**To update**: The Linux version can't update itself, so **Update** opens the download page. Close MangaGet, put the new file **next to** the `MangaGet` folder, and run this with the name of your file:
+
+```
+rm -rf MangaGet/_internal
+tar xzf MangaGet-v1.2.0-linux-x64.tar.gz
+```
+
+The first line removes only the app's own files. Your shelf, settings, and `Comic/` stay.
+
+**To check the file**: Run `sha256sum MangaGet-v1.2.0-linux-x64.tar.gz` and compare the result with the `sha256:` line on the download page.
+
+### From source
 
 **1. Get ready**
 
-You need Python 3.10 or later and Git 2.30 or later. On Ubuntu and Debian, install these too:
+You need Python 3.10 or later and Git 2.30 or later. On Ubuntu or Debian, also install these:
 
 ```
 sudo apt install git python3-venv libxcb-cursor0 fonts-noto-cjk
 ```
 
-**2. Download and set it up** (once)
+**2. Download and install** (only once)
 
 ```
 git clone https://github.com/ohpargsohp/MangaGet.git
@@ -499,14 +535,18 @@ python3 -m venv .venv
 .venv/bin/python main.py
 ```
 
-To connect an AI app, click **Connect** on the **AI** page as usual. For commands, use `.venv/bin/python cli.py` in place of `mangaget-cli`, such as `.venv/bin/python cli.py shelf --show new`.
+For commands, use `.venv/bin/python cli.py` instead of `mangaget-cli`, such as `.venv/bin/python cli.py shelf --show new`.
 
-What's different from Windows:
+**To update**: Close MangaGet, run `git pull` in this folder, then run `.venv/bin/pip install -r requirements.txt` again. Your shelf and settings stay.
 
-- **No one-click updates**: Close MangaGet, run `git pull` in this folder, then run `.venv/bin/pip install -r requirements.txt` again. Your shelf and settings stay.
-- **Your data is in this folder too**: That includes your shelf, your settings, and `Comic/`, where downloads go by default. **Move your manga out before you delete the folder.**
-- **Keep the folder where it is**: If you move it, delete `.venv`, set it up again, and reconnect your AI apps.
-- **If the window doesn't open**: Read the message in the terminal. If it mentions `libxcb-cursor0`, that package from step 1 is missing.
+### What's different from Windows
+
+- **No one-click update**. Follow the steps above.
+- **Your data is in the MangaGet folder too**: the shelf, settings, and the default download location `Comic/`. **Move your manga out before you delete the folder.**
+- **If you move the folder**, connect your AI apps again. From source, also delete `.venv` and install again.
+- **Proxy passwords are not encrypted**. They are stored as they are in the settings file, so take care on a shared computer.
+- **The packaged version draws through X11**. Wayland desktops convert it automatically, but text may look slightly blurry at scales such as 125%.
+- **If the window doesn't open**, start it from a terminal and read the message.
 
 ## Where Your Data Is
 

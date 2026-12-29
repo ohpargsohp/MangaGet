@@ -467,14 +467,50 @@ certutil -hashfile MangaGet-v38-windows-x64.zip SHA256
 **想確認檔案是從公開的程式碼做出來的**（v72 起）：GitHub 會替每一版簽名，寫明是哪個 commit 做的。裝好 [GitHub CLI](https://cli.github.com/)，登入後執行：
 
 ```
-gh attestation verify MangaGet-v1.1.1-windows-x64.zip -R ohpargsohp/MangaGet
+gh attestation verify MangaGet-v1.2.0-windows-x64.zip -R ohpargsohp/MangaGet
 ```
 
 看到 `Verification succeeded` 就對了。這只證明檔案的來源，不代表程式沒有問題。
 
 ## 在 Linux 或 Mac 上用
 
-沒有現成的安裝檔，要用原始碼跑。Linux 在 Ubuntu 24.04 上測過；**Mac 還沒有實際測過**，遇到問題歡迎到 [Issues](https://github.com/ohpargsohp/MangaGet/issues) 說一聲。
+Linux 有兩種用法。**Mac 只能用原始碼跑，而且還沒有實際測過**，遇到問題歡迎到 [Issues](https://github.com/ohpargsohp/MangaGet/issues) 說一聲。
+
+| | 解壓縮版（v1.2.0 起） | 原始碼版 |
+| :--- | :--- | :--- |
+| 要先裝什麼 | 不用裝 Python | Python 3.10 以上、Git |
+| 適合誰 | 想直接用的人 | 想改程式的人，或系統太舊的人 |
+| 系統 | 64 位元（x86_64），Ubuntu 22.04、Debian 12、RHEL 9 或更新的 | 裝得起 PySide6 的都可以 |
+
+解壓縮版在 Ubuntu 24.04 上，和用 Ubuntu 22.04 的系統元件測過。其他幾個只檢查過檔案的需求，沒有實際打開。
+
+### 解壓縮版
+
+1. 到[下載頁](https://github.com/ohpargsohp/MangaGet/releases/latest)下載 `MangaGet-v…-linux-x64.tar.gz`，放到你想放 MangaGet 的地方。
+2. 在那個資料夾打開終端機，解壓縮，打開：
+
+```
+tar xzf MangaGet-v1.2.0-linux-x64.tar.gz
+cd MangaGet
+./MangaGet
+```
+
+中文變成方塊的話，是系統沒有中文字型。Ubuntu、Debian 裝這個：`sudo apt install fonts-noto-cjk`。
+
+接上 AI 一樣是到 **AI** 頁按**接上**。打指令用同一個資料夾裡的 `./mangaget-cli`，例如 `./mangaget-cli shelf --show new`。
+
+**換新版**：Linux 版沒有一鍵更新，按**更新**會打開下載頁。先關掉 MangaGet，把新的檔案放在 `MangaGet` 資料夾**旁邊**，再執行（檔名換成你下載的）：
+
+```
+rm -rf MangaGet/_internal
+tar xzf MangaGet-v1.2.0-linux-x64.tar.gz
+```
+
+第一行只刪程式自己的檔案。書架、設定和 `Comic/` 都會留著。
+
+**核對檔案**：執行 `sha256sum MangaGet-v1.2.0-linux-x64.tar.gz`，跟下載頁那串 `sha256:` 比對。
+
+### 原始碼版
 
 **1. 先準備**
 
@@ -499,14 +535,18 @@ python3 -m venv .venv
 .venv/bin/python main.py
 ```
 
-接上 AI 一樣是到 **AI** 頁按**接上**。打指令的話，把 `mangaget-cli` 換成 `.venv/bin/python cli.py`，例如 `.venv/bin/python cli.py shelf --show new`。
+打指令的話，把 `mangaget-cli` 換成 `.venv/bin/python cli.py`，例如 `.venv/bin/python cli.py shelf --show new`。
 
-跟 Windows 版不一樣的地方：
+**換新版**：關掉 MangaGet，在這個資料夾裡執行 `git pull`，再執行一次 `.venv/bin/pip install -r requirements.txt`。書架和設定都會留著。
 
-- **沒有一鍵更新**：關掉 MangaGet，在這個資料夾裡執行 `git pull`，再執行一次 `.venv/bin/pip install -r requirements.txt`。書架和設定都會留著。
-- **資料也在這個資料夾裡**：書架、設定，還有預設的下載位置 `Comic/`。**刪掉資料夾之前，先把漫畫搬出來。**
-- **資料夾不要搬家**：搬了要刪掉 `.venv` 重裝一次，AI 也要重新接上。
-- **視窗打不開**：看終端機寫了什麼。提到 `libxcb-cursor0` 的，就是少裝了第 1 步的那一個。
+### 跟 Windows 版不一樣的地方
+
+- **沒有一鍵更新**，照上面的步驟換新版。
+- **資料也在 MangaGet 的資料夾裡**：書架、設定，還有預設的下載位置 `Comic/`。**刪掉資料夾之前，先把漫畫搬出來。**
+- **資料夾搬家以後**，AI 要重新接上。原始碼版還要刪掉 `.venv` 重裝一次。
+- **代理的密碼沒有加密**，會直接存在設定檔裡。電腦有別人在用的話要留意。
+- **解壓縮版用的是 X11 的畫面**。Wayland 桌面會自動轉換，但是把畫面放大成 125% 這類比例時，字可能會有點糊。
+- **視窗打不開**：從終端機打開，看它寫了什麼。
 
 ## 資料存在哪裡
 

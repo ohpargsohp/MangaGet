@@ -36,7 +36,7 @@ from pathlib import Path
 from . import VERSION
 from .ai_fit import fit
 from .ai_tools import INSTRUCTIONS, NAMES, NOW, TOOLS, face
-from .spawn import spawn
+from .spawn import program, spawn
 
 OLD = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 NEW = ("2026-07-28",)
@@ -152,7 +152,7 @@ class Window:
             if self._read(ALLOW_FILE).get("on") is False:       # 開關是在外面打開的，無頭版不會理它，不用白等
                 raise Refused(OUTSIDE)
             if getattr(sys, "frozen", False):           # 指令版的 sys.executable 是它自己，所以要寫明
-                spawn(self.base / "MangaGet.exe", HEADLESS, leave_job=True, note=self.base / NOTE)
+                spawn(program(self.base), HEADLESS, leave_job=True, note=self.base / NOTE)
             else:
                 spawn(Path(sys.executable), str(self.base / "main.py"), HEADLESS, cwd=self.base, leave_job=True)
             end = time.monotonic() + OPEN_WAIT

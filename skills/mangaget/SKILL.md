@@ -2,7 +2,7 @@
 name: mangaget
 description: Find, download, and follow Chinese manga (漫畫、漫画、comics) on this computer with MangaGet's command line. Use when the user wants to find manga by title, author, genre, or plot, download chapters, fill in missing ones, check for new chapters, or see their shelf or download progress. Not for reading manga online or for other kinds of downloads.
 license: MIT
-compatibility: Needs MangaGet v63 or later on this computer (Windows, or Linux from source) and permission to run commands.
+compatibility: Needs MangaGet v63 or later on this computer (Windows or Linux) and permission to run commands.
 ---
 
 # MangaGet
@@ -15,7 +15,7 @@ Skip this part if the folder above is set.
 
 1. If you already have MangaGet's MCP tools, such as `search_manga`, you don't need this skill. Tell the user and stop.
 2. Copy this file into your own user-level skills folder, as `mangaget/SKILL.md`. Common places are `~/.agents/skills/` (Antigravity, Codex), `~/.gemini/config/skills/` (Antigravity IDE), and `~/.claude/skills/` (Claude Code). If your documentation names another place, use that one.
-3. In your copy, replace `NOT SET` with the folder that holds `mangaget-cli.exe`. If the user didn't say where it is, ask. Don't search the whole disk.
+3. In your copy, replace `NOT SET` with the folder that holds `mangaget-cli.exe`, or `mangaget-cli` on Linux. If the user didn't say where it is, ask. Don't search the whole disk.
 4. Run `mangaget-cli doctor --json` from that folder. If it exits with 1, the switch is probably off (before v65, the message may look garbled): ask the user to open MangaGet, go to the **AI** page, and turn on the switch at the top. Never edit MangaGet's own files to turn it on.
 5. Tell the user where you put the copy, and whether they need to start a new chat to use it.
 
@@ -23,7 +23,7 @@ If the user has no MangaGet yet, follow https://raw.githubusercontent.com/ohparg
 
 ## Run commands
 
-- Use the full path in quotes. In PowerShell, put `&` in front: `& "D:\MangaGet\mangaget-cli.exe" shelf --json`. From source on Linux, use `.venv/bin/python cli.py` in the MangaGet folder instead.
+- Use the full path in quotes. In PowerShell, put `&` in front: `& "D:\MangaGet\mangaget-cli.exe" shelf --json`. On Linux, it is `"/home/me/MangaGet/mangaget-cli"`, or `.venv/bin/python cli.py` in the MangaGet folder from source.
 - Always add `--json`. Add `--help` to any command to see its options.
 - Read a long shelf in pages: `shelf` gives 30 manga at a time. When the answer has `more`, continue with `--offset`. Don't raise `--limit`, or your terminal may cut the answer off.
 - If the program isn't there, the user has moved it. Ask where it is now, then update the folder in your copy.

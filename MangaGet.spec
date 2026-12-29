@@ -14,10 +14,13 @@ main.py 不再需要任何 import 錨點（建置期關注點回歸建置設定�
 """
 
 import re
+import sys
 from pathlib import Path
 
-from PyInstaller.utils.win32.versioninfo import (
-    FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo)
+WINDOWS = sys.platform == "win32"
+if WINDOWS:
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo)
 
 # SPECPATH 是 PyInstaller 注入的全域變數：本 spec 檔所在目錄的絕對路徑。
 ROOT = Path(SPECPATH)  # noqa: F821 — PyInstaller 執行期注入
@@ -56,11 +59,26 @@ UNUSED_MODULES = ["lxml", "cryptography", "OpenSSL", "cffi", "pycparser", "setup
 UNUSED_LIBS = ("opengl32sw", "d3dcompiler", "qt6quick", "qt6qml", "qt6pdf", "qt6opengl", "qt6network", "qtnetwork",
                "qt6virtualkeyboard", "libcrypto-3-x64", "libssl-3-x64", "qdirect2d", "qtiff", "qpdf")
 UNUSED_PLUGINS = ("tls", "networkinformation", "generic", "platforminputcontexts")
+# Linux：Qt 的檔名開頭多一個 lib，用得到的也不太一樣。只帶 X11 的畫面，Wayland 桌面會自己轉
+LINUX_LIBS: list[Path] = []
+if not WINDOWS:
+    UNUSED_LIBS = tuple(f"lib{n}" for n in UNUSED_LIBS if n.startswith("qt6")) + (
+        "libqt6wayland", "libqt6wlshell", "libqt6eglfs", "qtnetwork", "qtdbus", "libqgtk3", "libqtiff", "libqpdf", "libqtvirtualkeyboard",
+        "libqwayland", "libqeglfs", "libqlinuxfb", "libqminimal", "libqvkkhrdisplay", "libqvnc")
+    UNUSED_PLUGINS = ("tls", "networkinformation", "generic", "egldeviceintegrations", "wayland-decoration-client",
+                      "wayland-graphics-integration-client", "wayland-shell-integration")
+    # Qt 要用、但不是每種桌面都有的幾個，由 tools/release.py 先放好（來源和指紋寫在 tools/parts.json）。
+    # 打包這台電腦上的一個都不帶：X11、字型、顯示卡驅動要用使用者系統上的，混著用反而會打不開；從新系統帶的，舊系統也開不了
+    LINUX_LIBS = sorted((ROOT / "build" / "linux-libs").glob("*.so*"))
+    if not LINUX_LIBS:
+        raise SystemExit("[MangaGet.spec] Linux 要用 python tools/release.py 打包，它會先把需要的檔案準備好")
 
 
-def unused_file(dest: str) -> bool:
+def unused_file(dest: str, source: str = "") -> bool:
     parts = dest.replace("\\", "/").lower().split("/")
     if parts[-1].startswith(UNUSED_LIBS):
+        return True
+    if not WINDOWS and source.startswith(("/usr/", "/lib")):
         return True
     if "plugins" in parts and parts[-2] in UNUSED_PLUGINS:
         return True
@@ -88,16 +106,19 @@ a = Analysis(
     optimize=0,
 )
 before = len(a.binaries) + len(a.datas)
-a.binaries = [x for x in a.binaries if not unused_file(x[0])]
-a.datas = [x for x in a.datas if not unused_file(x[0])]
+a.binaries = [x for x in a.binaries if not unused_file(x[0], x[1])]
+a.datas = [x for x in a.datas if not unused_file(x[0]) and "__pycache__" not in x[0]]
 print(f"[MangaGet.spec] 拿掉 {before - len(a.binaries) - len(a.datas)} 個用不到的檔案")
+a.binaries += [(f.name, str(f), "BINARY") for f in LINUX_LIBS]
 pyz = PYZ(a.pure)
 
 VERSION = re.search(r'^VERSION = "(\d+\.\d+\.\d+)"', (ROOT / "core" / "__init__.py").read_text(encoding="utf-8"), re.MULTILINE).group(1)
 
 
-def about(name: str, what: str) -> VSVersionInfo:
-    """按右鍵 → 內容看得到的名稱和版本。工作管理員、防毒和防火牆的視窗也用 FileDescription 稱呼這個程式。"""
+def about(name: str, what: str):
+    """按右鍵 → 內容看得到的名稱和版本。工作管理員、防毒和防火牆的視窗也用 FileDescription 稱呼這個程式。只有 Windows 有。"""
+    if not WINDOWS:
+        return None
     number = (*map(int, VERSION.split(".")), 0)
     words = {"CompanyName": "Gregory", "FileDescription": what, "FileVersion": f"{VERSION}.0", "InternalName": name,
              "LegalCopyright": "Copyright (c) 2026 Gregory. MIT License.", "OriginalFilename": f"{name}.exe",
@@ -116,7 +137,7 @@ b = Analysis(
 cli_exe = EXE(
     PYZ(b.pure), b.scripts, [], exclude_binaries=True, name="mangaget-cli", debug=False, strip=False, upx=False,
     console=True,    # 在終端機裡要看得到輸出，所以另外一支
-    icon=str(ROOT / "assets" / "icon.ico"),
+    icon=str(ROOT / "assets" / "icon.ico") if WINDOWS else None,
     version=about("mangaget-cli", "MangaGet command line"),
 )
 
@@ -136,7 +157,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=str(ROOT / "assets" / "icon.ico"),
+    icon=str(ROOT / "assets" / "icon.ico") if WINDOWS else None,
     version=about("MangaGet", "MangaGet"),
 )
 have = {x[0] for x in a.binaries}
@@ -144,7 +165,7 @@ coll = COLLECT(
     exe,
     cli_exe,
     a.binaries,
-    [x for x in b.binaries if x[0] not in have and not unused_file(x[0])],
+    [x for x in b.binaries if x[0] not in have and not unused_file(x[0], x[1])],
     a.datas,
     strip=False,
     upx=False,

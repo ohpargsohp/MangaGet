@@ -284,7 +284,8 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
         if busy:
             text = "目前是 v{n}。正在檢查…"
         elif has_new:
-            text = "目前是 v{n}，最新是 v{latest}。按「更新」就會自己下載、換成新版，書籤和設定都會留著。"
+            text = ("目前是 v{n}，最新是 v{latest}。按「更新」就會自己下載、換成新版，書籤和設定都會留著。" if self._self_updating()
+                    else "目前是 v{n}，最新是 v{latest}。按「更新」會打開下載頁面，換新版的步驟寫在使用說明。")
         elif getattr(self, "_version_failed", False):
             text = "目前是 v{n}。這次問不到 GitHub，晚點再試。"
         elif latest:
@@ -299,9 +300,14 @@ class MainWindow(QMainWindow, SettingsPages, SitesPage, SearchPage, ShelfPage, C
         else:
             self._check_version()
 
+    @staticmethod
+    def _self_updating() -> bool:
+        """會自己換成新版的只有打包好的 Windows 版。"""
+        return getattr(sys, "frozen", False) and sys.platform == "win32"
+
     def _can_update(self) -> bool:
-        """打包好的 Windows 版、而且資料夾寫得進去，才能自己更新。"""
-        if not getattr(sys, "frozen", False) or sys.platform != "win32":
+        """會自己更新的那一種，而且資料夾寫得進去。"""
+        if not self._self_updating():
             return False
         try:
             (test := self.base_dir / ".write-test").touch()

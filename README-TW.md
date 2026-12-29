@@ -78,7 +78,7 @@
 
 ## 安裝
 
-1. **[下載](https://github.com/ohpargsohp/MangaGet/releases/latest)** `MangaGet-v…-windows-x64.zip`，解壓縮後執行 `MangaGet.exe`。請勿放在 `C:\Program Files`，程式在該處無法儲存設定。
+1. **[下載](https://github.com/ohpargsohp/MangaGet/releases/latest)** `MangaGet-v…-windows-x64.zip`，解壓縮後執行 `MangaGet.exe`。請勿放在 `C:\Program Files`，程式在該處無法儲存設定。Linux 請下載 `MangaGet-v…-linux-x64.tar.gz`，見[使用說明](docs/GUIDE-TW.md#在-linux-或-mac-上用)。
 2. 在 **AI** 頁，於使用中的 AI 程式旁按**接上**。AI 功能會一併開啟。
 3. 完全結束該 AI 程式後重新開啟，即可用對話操作。
 
@@ -285,7 +285,7 @@ mangaget-cli download-new --wait
 ## 常見問題
 
 **支援哪些系統？**<br>
-下載版支援 64 位元的 Windows 10 以上。Linux 與 Mac 可[由原始碼執行](docs/GUIDE-TW.md#在-linux-或-mac-上用)：Linux 已在 Ubuntu 24.04 測試，**Mac 尚未實際測試**。不支援手機。
+下載版支援 64 位元的 Windows 10 以上，以及 [Linux](docs/GUIDE-TW.md#在-linux-或-mac-上用)（Ubuntu 22.04、Debian 12、RHEL 9 以上，實測環境為 Ubuntu）。Mac 僅能由原始碼執行，**尚未實際測試**。不支援手機。
 
 **可以直接閱讀漫畫嗎？**<br>
 目前不行。漫畫以一般圖片儲存，可用任何看圖程式開啟，或轉為 CBZ。
@@ -343,7 +343,7 @@ python main.py
 | 新增 MCP 工具 | [開發文件：讓 AI 使用](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) |
 | 執行測試（使用本機假網站） | `python -m tests` |
 | 驗證 AI 防護 | `python tools/guard_check.py` |
-| 打包 | `pip install pyinstaller` 後執行 `build.bat`，成品在 `dist\MangaGet\` |
+| 打包 | Windows：`pip install pyinstaller` 後執行 `build.bat`，成品在 `dist\MangaGet\`。Linux 見[開發文件](docs/DEVELOPMENT-TW.md#linux-和-macv39-起) |
 
 </details>
 

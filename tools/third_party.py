@@ -3,7 +3,8 @@ tools/third_party.py — 換了 Python、Qt 或套件的版本以後，更新授
 
     python tools/third_party.py
 
-先改好 requirements-build.txt 和 .github/workflows/windows.yml 的版本再跑。需要 git 和網路，只在換版本時用，程式本身不會用到。
+先改好 requirements-build.txt 和 .github/workflows/windows.yml 的版本再跑。需要 git、網路和 Python 3.14，只在換版本時用，程式本身不會用到。
+Linux 版的 Python 是另一個專案（python-build-standalone）做的，換版本時 tools/parts.json 的 python_build 也要改。
 做三件事：到 Qt 和 Python 的官方原始碼查裡面各自帶了什麼、哪一版；把授權原文存進 licenses/；重寫 licenses/THIRD-PARTY-NOTICES.txt。
 Qt 多帶了沒看過的東西會停下來，請先在 tools/parts.json 補上它是做什麼的。
 """
@@ -20,12 +21,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from tools import ubuntu  # noqa: E402
 from tools.sbom import PARTS, pins  # noqa: E402
 
 LICENSES = ROOT / "licenses"
 RAW = "https://raw.githubusercontent.com/"
 LINE = "\n" + "=" * 78 + "\n"
-QT_REPOS, QT_MODULES = ("qtbase", "qtsvg", "qtimageformats"), ("qtcore", "qtgui", "qtsvg", "qtimageformats")
+QT_REPOS, QT_MODULES = ("qtbase", "qtsvg", "qtimageformats"), ("qtcore", "qtgui", "qtdbus", "qtsvg", "qtimageformats")
 
 
 def fetch(path: str) -> str:
@@ -51,7 +53,7 @@ def qt(version: str, parts: dict) -> str:
             for name in (n for n in git("ls-tree", "-r", "--name-only", "HEAD").splitlines() if n.endswith("qt_attribution.json")):
                 data = json.loads(git("show", f"HEAD:{name}"), strict=False)
                 for a in data if isinstance(data, list) else [data]:
-                    if a.get("QDocModule") not in QT_MODULES or a["Id"] in PARTS["not_in_windows_app"]:
+                    if a.get("QDocModule") not in QT_MODULES or a["Id"] in PARTS["not_in_app"]:
                         continue
                     files = a.get("LicenseFiles") or [a["LicenseFile"]] if a.get("LicenseFile") or a.get("LicenseFiles") else []
                     base = Path(name).parent.as_posix()
@@ -105,6 +107,27 @@ def python(version: str, parts: dict) -> str:
             + LINE + ("\n" + LINE).join(body) + "\n")
 
 
+def linux(tag: str, parts: dict) -> str:
+    """只有 Linux 版才有的。"""
+    base = f"astral-sh/python-build-standalone/{tag}/"
+    have = json.loads(fetch(base + "pythonbuild/downloads.json"))
+    for name, i in (("zlib", "zlib"), ("uuid", "libuuid")):
+        parts[i]["version"] = have[name]["version"]
+    for i in ("libffi", "xz"):
+        parts[i]["linux"]["version"] = have[i]["version"]
+    for name, i in (("openssl-3.5", "openssl"), ("expat", "expat"), ("bzip2", "bzip2"), ("mpdecimal", "mpdecimal"), ("zstd", "zstd")):
+        if have[name]["version"] != parts[i]["version"]:
+            raise SystemExit(f"Linux 版的 {i} 是 {have[name]['version']}，Windows 版是 {parts[i]['version']}：請在 tools/parts.json 補上 linux")
+    v = {i: parts[i]["linux"]["version"] if "linux" in parts[i] else parts[i]["version"] for i in ("zlib", "libuuid", "libffi", "xz", "icu")}
+    body = [(f"{parts[i]['name']} {v[i]}", fetch(path)) for i, path in (
+        ("zlib", base + "LICENSE.zlib.txt"), ("libuuid", base + "LICENSE.libuuid.txt"), ("libffi", base + "LICENSE.libffi.txt"),
+        ("xz", base + "LICENSE.liblzma.txt"), ("icu", f"unicode-org/icu/release-{v['icu'].replace('.', '-')}/icu4c/LICENSE"))]
+    body += [(f"{p['name']} {p['version']}", ubuntu.license_of(p)) for p in parts.values() if "deb" in p]
+    return ("Third-party code that only the Linux version of MangaGet contains\n\n"
+            "The parts from libxcb and libxkbcommon are unmodified files from Ubuntu 22.04.\n"
+            + LINE + ("\n" + LINE).join(f"{name}\n\n{text.strip()}" for name, text in body) + "\n")
+
+
 NOTICES = """Third-party software bundled with MangaGet
 ==========================================
 
@@ -126,6 +149,12 @@ From Microsoft (redistributable files, under Microsoft's own terms)
 
 Microsoft Visual C++ Runtime, used by Python and Qt
 Microsoft Universal C Runtime
+
+Only in the Linux version (license texts: Linux\\THIRD-PARTY.txt and Qt\\THIRD-PARTY.txt)
+
+{linux}
+
+The Linux version does not contain zlib-ng, the three parts from Microsoft, or the parts of Qt for Windows.
 
 Changes made to third-party code
   OpenCC character tables: in core/hanzi_data.py, trimmed and edited.
@@ -149,10 +178,13 @@ def notices(parts: dict) -> str:
     fixed = pins()
 
     def lines(group: str) -> str:
-        return "\n".join(f"{p['name']}{' ' + v if (v := p.get('version') or fixed.get(p.get('pypi', '').lower())) else ''} - {p['license']}"
-                         for p in parts.values() if p["group"] == group)
+        return listed(p for p in parts.values() if p["group"] == group and p.get("only") != "linux")
+
+    def listed(some) -> str:
+        return "\n".join(f"{p['name']}{' ' + v if (v := p.get('version') or fixed.get(p.get('pypi', '').lower())) else ''} - {p['license']}" for p in some)
     python_, *inside = lines("Inside Python").splitlines()
-    return NOTICES.format(app=python_ + "\n" + lines("MangaGet"), python="\n".join(inside), qt=lines("Inside Qt"))
+    return NOTICES.format(app=python_ + "\n" + lines("MangaGet"), python="\n".join(inside), qt=lines("Inside Qt"),
+                          linux=listed({**p, **p.get("linux", {})} for p in parts.values() if p.get("only") == "linux" or "linux" in p))
 
 
 def main() -> None:
@@ -160,6 +192,7 @@ def main() -> None:
     PARTS["python"] = re.search(r'python-version: "([\d.]+)"', (ROOT / ".github/workflows/windows.yml").read_text(encoding="utf-8"))[1]
     PARTS["qt"] = pins()["pyside6"]
     texts = {"Python/THIRD-PARTY.txt": python(PARTS["python"], parts), "Qt/THIRD-PARTY.txt": qt(PARTS["qt"], parts)}
+    texts["Linux/THIRD-PARTY.txt"] = linux(PARTS["python_build"], parts)
     texts |= {"THIRD-PARTY-NOTICES.txt": notices(parts), "PyYAML/LIBYAML-LICENSE.txt": fetch(f"yaml/libyaml/{parts['libyaml']['version']}/License")}
     for name, text in texts.items():
         (LICENSES / name).parent.mkdir(exist_ok=True)

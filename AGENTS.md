@@ -42,7 +42,7 @@ python -m ruff check core/ai_desk.py              # only the file you changed
 - Run `pip install ruff` once. Without it, `python -m tests` skips the code check and still passes.
 - On Linux without a screen, put `QT_QPA_PLATFORM=offscreen` in front.
 - `python smoke_test.py` contacts every real site: search, chapter list, image addresses, one image. Run it once before a release, on your own machine, never on GitHub. After changing a parser, test only that site, such as `python smoke_test.py dm5`. A site that fails is something to report, not a reason to skip the release.
-- `python tools/release.py` builds the Windows app and checks that it opens. It works only on Windows.
+- `python tools/release.py` builds the app for the system it runs on, Windows or Linux, and checks that it opens. On Linux it needs the Python from `uv`; see "Linux 和 Mac" in `docs/DEVELOPMENT-TW.md`.
 - Before a release, run `python tools/vulns.py`. Update anything it reports. Add an entry to `tools/known_issues.json` only after you have checked in the code that MangaGet can't reach the problem.
 - After changing a version in `requirements-build.txt`, run `python tools/third_party.py`. It refreshes the licenses and the component list.
 - Every new feature needs tests that cover it, and every bug fix needs a test that fails without the fix.

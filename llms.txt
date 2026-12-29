@@ -1,6 +1,6 @@
 # MangaGet
 
-> A free, open-source manga downloader for Chinese manga sites. It has an MCP server built in, so an AI app can search, download, and manage the user's shelf. The ready-to-run app is for Windows. Linux works from source. macOS has never been tested.
+> A free, open-source manga downloader for Chinese manga sites. It has an MCP server built in, so an AI app can search, download, and manage the user's shelf. There are ready-to-run apps for Windows and Linux. macOS has never been tested.
 
 This page is for an AI that is installing MangaGet or connecting to it. To change the code instead, read [AGENTS.md](https://github.com/ohpargsohp/MangaGet/blob/main/AGENTS.md).
 
@@ -24,7 +24,20 @@ Needs 64-bit Windows 10 or later. If the user already has MangaGet, do not insta
 
 ## Install on Linux
 
-Tested on Ubuntu 24.04. Needs Python 3.10 or later and Git 2.30 or later. The same steps should work on macOS without the first line, but nobody has tried.
+Needs 64-bit (x86_64) Ubuntu 22.04, Debian 12, RHEL 9, or later, with a desktop. Tested on Ubuntu.
+
+1. Ask the user which folder to use.
+2. Get the latest release from https://api.github.com/repos/ohpargsohp/MangaGet/releases/latest. Download the file named `MangaGet-v…-linux-x64.tar.gz`. Releases before v1.2.0 don't have one.
+3. Run `sha256sum` on the download and compare it with that file's `digest` in the same answer. If they differ, delete the download and stop.
+4. Unpack it with `tar xzf`. It holds one folder named `MangaGet`, with the program `MangaGet` and the command `mangaget-cli` inside.
+5. If `fc-list :lang=zh` prints nothing, tell the user that Chinese text needs a font, such as `fonts-noto-cjk` on Ubuntu.
+6. Ask the user to open `MangaGet` themselves.
+
+To update, MangaGet must be closed. Delete only `MangaGet/_internal`, then unpack the new file over the folder. Never delete the whole folder: the shelf, settings, and downloads are in it.
+
+### From source
+
+For older systems, or to change the code. Needs Python 3.10 or later and Git 2.30 or later. The same steps should work on macOS without the first line, but nobody has tried.
 
 ```
 sudo apt install git python3-venv libxcb-cursor0 fonts-noto-cjk
@@ -46,7 +59,8 @@ MangaGet is a stdio server. Add it to your own MCP settings as `mangaget`, for e
 | | Command | Arguments |
 | :--- | :--- | :--- |
 | Windows | `D:\MangaGet\MangaGet.exe` | `--mcp` |
-| Linux | `/home/me/MangaGet/.venv/bin/python` | `/home/me/MangaGet/main.py`, `--mcp` |
+| Linux | `/home/me/MangaGet/MangaGet` | `--mcp` |
+| Linux, from source | `/home/me/MangaGet/.venv/bin/python` | `/home/me/MangaGet/main.py`, `--mcp` |
 
 With Claude Code or Codex:
 
@@ -55,7 +69,7 @@ claude mcp add --scope user mangaget -- "D:\MangaGet\MangaGet.exe" --mcp
 codex mcp add mangaget -- "D:\MangaGet\MangaGet.exe" --mcp
 ```
 
-On Linux, put both paths after the `--`: first Python, then `main.py`. In PowerShell, write `'--'` with quotes, or it disappears.
+From source on Linux, put both paths after the `--`: first Python, then `main.py`. In PowerShell, write `'--'` with quotes, or it disappears.
 
 Then:
 
@@ -65,7 +79,7 @@ Then:
 
 ## Use it from a terminal
 
-`mangaget-cli.exe` is next to `MangaGet.exe`. On Linux, use `.venv/bin/python cli.py` instead. It follows the same switch and permissions as MCP.
+`mangaget-cli.exe` is next to `MangaGet.exe`. On Linux it is `mangaget-cli`, or `.venv/bin/python cli.py` from source. It follows the same switch and permissions as MCP.
 
 ```
 mangaget-cli shelf --show new --json

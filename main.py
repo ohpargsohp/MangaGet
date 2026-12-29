@@ -132,8 +132,10 @@ def run_headless(base_dir: Path, logger) -> int:
 
     from core import parser_engine
     from core.one_copy import OneCopy
+    from core.spawn import tidy_linux
     from engine.headless import Headless
     app = QCoreApplication(sys.argv)
+    tidy_linux(started=True)
     only = OneCopy(base_dir)
     if not any(only.take() for _ in range(25)):     # 視窗可能剛按關閉、還在收拾，等它幾秒
         logger.info("已經有一個 MangaGet 在跑，不用再開無頭版")
@@ -170,6 +172,8 @@ def take_seat(only, base_dir: Path, seconds: float = 30) -> bool:
 
 
 def main() -> int:
+    from core.spawn import tidy_linux
+    tidy_linux()
     if "--finish-update" in sys.argv:       # 一鍵更新：這一份是來幫忙換檔案的，沒有畫面
         from core import updater
         at = sys.argv.index(updater.ARG_FINISH)
@@ -202,6 +206,7 @@ def main() -> int:
     from gui.main_window import MainWindow
 
     app = QApplication(sys.argv)
+    tidy_linux(started=True)
     app.setStyle("Fusion")          # 各版 Windows 外觀一致，樣式表才不會被系統主題干擾
     app.setWindowIcon(theme.app_icon())
     if sys.platform == "win32":     # 讓工作列用我們的圖示，而不是 Python 的

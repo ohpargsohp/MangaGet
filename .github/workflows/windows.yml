@@ -1,6 +1,6 @@
-# 打包與發布（Windows）
-#   推 v1.2.3 這樣的標籤：打包 → 建立「草稿」Release 並放好 zip。草稿只有自己看得到，確認後再按 Publish。
-#   Actions 頁面按 Run workflow：只打包，zip 放在那次執行的 Artifacts。
+# 打包與發布（Windows 和 Linux）。檔名和名稱沿用只有 Windows 的時候：來源證明記的是這個檔名，改了舊版的就對不上
+#   推 v1.2.3 這樣的標籤：兩邊各自打包 → 建立「草稿」Release 並放好檔案。草稿只有自己看得到，確認後再按 Publish。
+#   Actions 頁面按 Run workflow：只打包，檔案放在那次執行的 Artifacts。
 #   打包前會查用到的元件有沒有已知的漏洞，查到就停；成分表跟 zip 放在一起。先在自己的電腦跑過 python tools/vulns.py 再推標籤。
 #   草稿建好以後，請 GitHub 替這些檔案簽名，證明是這裡做的（gh attestation verify）。簽名失敗時草稿還在，照樣能發布。
 #   用到的 Action 都鎖在固定的 commit：標籤可以被改指到別的程式，commit 不行。換版本時兩個一起改。
@@ -42,8 +42,31 @@ jobs:
             dist/MangaGet-*-sbom.cdx.json
           if-no-files-found: error
 
+  # Linux 的 Python 用 uv 裝：同一版每次拿到的都一樣，裡面帶了什麼也查得到。GitHub 自己的那一種會用到這台機器上的舊 OpenSSL
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1 libfontconfig1 libdbus-1-3 libx11-xcb1
+      - run: pipx install uv==0.14.0
+      - run: uv venv --managed-python --python 3.14.11 .venv && uv pip install --python .venv/bin/python -r requirements-build.txt
+      - run: .venv/bin/python tools/release.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9    # v7.0.2
+        with:
+          name: MangaGet-linux-x64
+          path: |
+            dist/MangaGet-*.tar.gz*
+            dist/MangaGet-*-linux-components.xlsx
+            dist/MangaGet-*-linux-sbom.cdx.json
+          if-no-files-found: error
+
   draft:
-    needs: build
+    needs: [build, linux]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -53,15 +76,20 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333    # v8.0.2
         with:
-          name: MangaGet-windows-x64
-      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "MangaGet $TAG" --generate-notes MangaGet-*.zip MangaGet-*.xlsx MangaGet-*.json
+          pattern: MangaGet-*
+          merge-multiple: true
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "MangaGet $TAG" --generate-notes MangaGet-*.zip MangaGet-*.tar.gz MangaGet-*.xlsx MangaGet-*.json
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6    # v4.2.2。是哪個 repo、哪個 commit、哪個流程做的
         with:
-          subject-path: MangaGet-*.zip, MangaGet-*.xlsx, MangaGet-*.json
+          subject-path: MangaGet-*.zip, MangaGet-*.tar.gz, MangaGet-*.xlsx, MangaGet-*.json
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6    # v4.2.2。這個 zip 裡面有什麼
         with:
           subject-path: MangaGet-*.zip
           sbom-path: MangaGet-${{ github.ref_name }}-sbom.cdx.json
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6    # v4.2.2
+        with:
+          subject-path: MangaGet-*.tar.gz
+          sbom-path: MangaGet-${{ github.ref_name }}-linux-sbom.cdx.json

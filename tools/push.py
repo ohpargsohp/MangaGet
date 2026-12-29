@@ -78,7 +78,7 @@ def main(args: list[str]) -> int:
         return 0
     todo = steps(changed, tags)
     if sys.platform != "win32" and any("tools/release.py" in c for c in todo.values()):
-        print("改到程式的話要打包，只能在 Windows 上做。這裡可以先跑 python -m tests。")
+        print("改到程式的話，推之前要在 Windows 上打包過。這裡可以先跑 python -m tests 和 python tools/release.py。")
         return 1
     report, results, failed = [], [], ""
     for name, command in todo.items():

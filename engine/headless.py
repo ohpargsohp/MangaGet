@@ -18,7 +18,7 @@ from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer
 
 from core import i18n
 from core.i18n import tr
-from core.spawn import spawn
+from core.spawn import program, spawn
 from engine.ai_manage import AiManage
 from engine.ai_tools import AiTools
 from engine.base import Engine
@@ -81,7 +81,7 @@ class Headless(QObject, Engine, CbzWork, VerifyWork, RescanPart, AiTools, AiMana
         if not on_desktop():
             return {"status": "nobody_signed_in", "next": "Nobody is signed in to Windows, so there is no screen to show it on."}
         if getattr(sys, "frozen", False):
-            spawn(self.base_dir / "MangaGet.exe")
+            spawn(program(self.base_dir))
         else:
             spawn(Path(sys.executable), str(self.base_dir / "main.py"), cwd=self.base_dir)
         return {"status": "opening", "next": "The window takes over in a few seconds. Requests waiting for the user will be shown there."}

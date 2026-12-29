@@ -5,12 +5,13 @@ import hashlib
 import io
 import json
 import re
+import tarfile
 import unittest
 import zipfile
 from unittest import mock
 
 from tests.helper import ROOT, Case
-from tools import connector, push, sbom, vulns
+from tools import connector, push, sbom, ubuntu, vulns
 
 QT_BUG = {"containers": {"cna": {"title": "SVG", "descriptions": [{"value": "x"}], "affected": [
     {"modules": ["qtsvg"], "versions": [{"status": "affected", "version": "6.9.0", "lessThan": "6.11.2"}, {"status": "unknown", "version": "0"}]}]}}}
@@ -72,9 +73,14 @@ class VulnsTest(Case):
         self.assertTrue(vulns.hit([{"versions": [{"status": "affected", "version": "6.9.0", "lessThan": "*"}]}], [], "7.0"))
 
 
+def _sized(info: tarfile.TarInfo, data: bytes) -> tarfile.TarInfo:
+    info.size = len(data)
+    return info
+
+
 class SbomTest(Case):
     def test_every_file_belongs_to_someone(self):
-        parts = sbom.components()
+        parts = sbom.components(windows=True)
         names = ["MangaGet.exe", "licenses/Qt/THIRD-PARTY.txt", "_internal/plugins/dm5.py", "_internal/PySide6/Qt6Core.dll", "_internal/PySide6/QtCore.pyd",
                  "_internal/PySide6/VCRUNTIME140.dll", "_internal/VCRUNTIME140.dll", "_internal/_ssl.pyd", "_internal/libssl-3.dll",
                  "_internal/PySide6/plugins/imageformats/qwebp.dll", "_internal/81d2__mypyc.cp314-win_amd64.pyd", "_internal/base_library.zip"]
@@ -84,6 +90,60 @@ class SbomTest(Case):
         self.assertEqual([whose[n] for n in names[3:]], ["qt", "pyside6", "msvc-qt", "msvc-python", "python", "openssl", "qt", "charset-normalizer", "python"])
         with self.assertRaisesRegex(SystemExit, "new.dll"):
             sbom.sort_files(["_internal/new.dll"], parts)
+
+    def test_every_linux_file_belongs_to_someone(self):
+        whose = {"_internal/PySide6/Qt/lib/libQt6Core.so.6": "qt", "_internal/PySide6/Qt/plugins/platforms/libqxcb.so": "qt",
+                 "_internal/PySide6/Qt/lib/libicudata.so.73": "icu", "_internal/PySide6/QtCore.abi3.so": "pyside6",
+                 "_internal/PySide6/libpyside6.abi3.so.6.12": "pyside6", "_internal/shiboken6/Shiboken.abi3.so": "shiboken6",
+                 "_internal/libpython3.14.so.1.0": "python", "_internal/python3.14/lib-dynload/math.cpython-314-x86_64-linux-gnu.so": "python",
+                 "_internal/base_library.zip": "python", "_internal/yaml/_yaml.cpython-314-x86_64-linux-gnu.so": "pyyaml",
+                 "_internal/libxcb-cursor.so.0": "xcb-util-cursor", "_internal/libxcb-shape.so.0": "libxcb", "_internal/libxkbcommon-x11.so.0": "libxkbcommon"}
+        files, mine = sbom.sort_files([*whose, "MangaGet", "mangaget-cli", "LICENSE.txt"], sbom.components(windows=False))
+        self.assertEqual({n: who for who, own in files.items() for n in own}, whose)
+        self.assertEqual(len(mine), 3)
+
+    def test_the_two_systems_differ_only_where_written(self):
+        win, linux = ({p["id"]: p for p in sbom.components(w)} for w in (True, False))
+        self.assertTrue({"ucrt", "zlib-ng"} <= win.keys() - linux.keys() and {"icu", "libxcb"} <= linux.keys() - win.keys())
+        self.assertNotEqual(win["xz"]["version"], linux["xz"]["version"])
+        self.assertEqual(win["openssl"], linux["openssl"])
+        for p in linux.values():
+            self.assertTrue(p["version"] or p["group"] in ("Inside Qt", "MangaGet"), p["id"])
+
+    def test_both_systems_are_checked_for_vulnerabilities(self):
+        """兩種是一起發布的。在 Windows 上查的時候，只有 Linux 才有的也要查。"""
+        def look(parts):
+            seen.extend(parts)
+            return {p["id"]: {"version": p["version"]} for p in parts}
+        for windows in (True, False):
+            seen = []
+            with mock.patch.object(vulns, "WINDOWS", windows), mock.patch.object(vulns, "check", look):
+                got = vulns.check_all()
+            self.assertEqual(set(got), {p["id"] for p in sbom.components(windows)})
+            self.assertTrue({p["name"] for p in sbom.components(True) + sbom.components(False)} == {p["name"] for p in seen})
+            self.assertEqual(sum(p["name"].startswith("XZ") for p in seen), 2, "兩邊版本不一樣，都要查")
+
+    def test_files_from_ubuntu(self):
+        """只收寫好的檔案，內容不一樣就停。"""
+        box = io.BytesIO()
+        with tarfile.open(fileobj=box, mode="w:xz") as t:
+            for name, data in (("./usr/lib/x86_64-linux-gnu/liba.so.1.0.0", b"new"), ("./usr/share/doc/a/copyright", b"MIT")):
+                t.addfile(_sized(tarfile.TarInfo(name), data), io.BytesIO(data))
+            link = tarfile.TarInfo("./usr/lib/x86_64-linux-gnu/liba.so.1")
+            link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+            t.addfile(link)
+        deb = b"!<arch>\n" + b"".join(f"{n:<16}{0:<12}{0:<6}{0:<6}{0:<8}{len(d):<10}`\n".encode() + d + b"\n" * (len(d) % 2)
+                                      for n, d in (("debian-binary", b"2.0\n"), ("control.tar.xz", b"abc"), ("data.tar.xz", box.getvalue())))
+        self.assertEqual(ubuntu.inside(deb), {"usr/lib/x86_64-linux-gnu/liba.so.1.0.0": b"new", "usr/share/doc/a/copyright": b"MIT"})
+        part = {"id": "a", "files": ["_internal/liba.so.1"], "deb": [{"path": "a.deb", "sha256": hashlib.sha256(deb).hexdigest()}]}
+        with mock.patch.object(ubuntu.urllib.request, "urlopen", lambda *_a, **_k: io.BytesIO(deb)):
+            (self.dir / "to").mkdir()
+            (self.dir / "to/old.so.1").write_bytes(b"old")
+            ubuntu.take([part, {"id": "b"}], self.dir / "to")
+            self.assertEqual({f.name: f.read_bytes() for f in (self.dir / "to").iterdir()}, {"liba.so.1": b"new"})
+            part["deb"][0]["sha256"] = "0" * 64
+            with self.assertRaisesRegex(SystemExit, "不一樣"):
+                ubuntu.take([part], self.dir / "to")
 
     def test_report(self):
         """兩份成分表真的做得出來，數字對得起來，有漏洞的排最上面。"""
@@ -115,9 +175,10 @@ class SbomTest(Case):
 
     def test_versions_agree(self):
         """換了版本卻忘了更新授權說明，這裡會擋。做法：python tools/third_party.py。"""
-        fixed, parts = sbom.pins(), sbom.components()
+        fixed, parts = sbom.pins(), sbom.components(True) + sbom.components(False)
         workflow = (ROOT / ".github/workflows/windows.yml").read_text(encoding="utf-8")
         self.assertIn(f'python-version: "{sbom.PARTS["python"]}"', workflow)
+        self.assertIn(f"uv venv --managed-python --python {sbom.PARTS['python']} ", workflow, "Linux 要用同一版 Python")
         self.assertEqual(sbom.PARTS["qt"], fixed["pyside6"])
         notices = (ROOT / "licenses/THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
         for p in parts:
@@ -125,9 +186,13 @@ class SbomTest(Case):
                 self.assertIn(f"{p['name']}{' ' + p['version'] if p['version'] else ''} - {p['license']}\n", notices)
         qt = (ROOT / "licenses/Qt/THIRD-PARTY.txt").read_text(encoding="utf-8")
         self.assertIn(f"inside Qt {fixed['pyside6']}\n", qt)
-        ids = {p["id"]: p["version"] for p in parts}
+        linux = (ROOT / "licenses/Linux/THIRD-PARTY.txt").read_text(encoding="utf-8")
+        for p in parts:
+            if (p.get("only") == "linux" and not p["id"].startswith("qt/")) or ("linux" in p and p["version"] == p["linux"]["version"]):
+                self.assertIn(f"\n{p['name']} {p['version']}\n", linux)
+        ids = {(p["id"], p["version"]) for p in parts}
         for k in vulns.KNOWN:
-            self.assertEqual(ids[k["part"]], k["version"], f"{k['ids']}：元件換版了，要重新看過")
+            self.assertIn((k["part"], k["version"]), ids, f"{k['ids']}：元件換版了，要重新看過")
             self.assertTrue(k["why"] and k["ids"])
         used = re.findall(r"uses: *(\S+) *(.*)", workflow + (ROOT / ".github/workflows/registry.yml").read_text(encoding="utf-8"))
         self.assertGreaterEqual(len(used), 8)

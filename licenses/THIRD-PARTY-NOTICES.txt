@@ -86,6 +86,27 @@ From Microsoft (redistributable files, under Microsoft's own terms)
 Microsoft Visual C++ Runtime, used by Python and Qt
 Microsoft Universal C Runtime
 
+Only in the Linux version (license texts: Linux\THIRD-PARTY.txt and Qt\THIRD-PARTY.txt)
+
+libffi 3.8.3 - MIT
+XZ Utils (liblzma) 5.8.5 - 0BSD
+zlib 1.4 - Zlib
+libuuid 1.0.3 - BSD-3-Clause
+forkfd - MIT
+XCB-XInput - MIT
+libdbus-1 headers 1.13.12 - AFL-2.1 OR GPL-2.0-or-later
+ICU 73.2 - Unicode-3.0
+xcb-util-cursor 0.1.1-4ubuntu1 - X11
+xcb-util-wm 0.4.1-1.1build2 - X11
+xcb-util-image 0.4.0-2 - X11
+xcb-util-keysyms 0.4.0-1build3 - X11
+xcb-util-renderutil 0.3.9-1build3 - X11
+xcb-util 0.4.0-1build2 - X11
+libxcb 1.14-3ubuntu3 - X11
+libxkbcommon 1.4.0-1 - MIT
+
+The Linux version does not contain zlib-ng, the three parts from Microsoft, or the parts of Qt for Windows.
+
 Changes made to third-party code
   OpenCC character tables: in core/hanzi_data.py, trimmed and edited.
   keiyoushi/extensions-source: decode() in plugins/goda.py, rewritten in Python

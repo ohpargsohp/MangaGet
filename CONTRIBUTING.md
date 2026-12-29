@@ -8,7 +8,7 @@ MangaGet has one maintainer, so a reply may take some days.
 
 Open an [issue](https://github.com/ohpargsohp/MangaGet/issues). Search the existing ones first, then say:
 
-- which version you use (it's shown at the bottom left of the window) and which version of Windows
+- which version you use (it's shown at the bottom left of the window) and which version of Windows or Linux
 - what you did, step by step
 - what you expected, and what happened instead
 - the site and the address of the manga, if it's about one site

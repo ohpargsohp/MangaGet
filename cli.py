@@ -12,4 +12,6 @@ def base_dir() -> Path:
 
 if __name__ == "__main__":
     from core.cli import main
+    from core.spawn import tidy_linux
+    tidy_linux()
     sys.exit(main(base_dir()))

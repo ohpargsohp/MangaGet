@@ -13,6 +13,7 @@ from unittest import mock
 
 from core import chapter_store as cs
 from core import cli, mcp
+from core import spawn as spawn_module
 from core.ai_tools import REMIND, REMIND_KEY, TOOLS
 from core.download_manager import TaskState
 from tests.helper import ROOT, Case
@@ -199,6 +200,32 @@ class ProcessTest(VerifyCase):
         self.assertFalse(only.take())
         self.assertTrue(main.take_seat(only, self.dir), "無頭版要讓位")
         self.assertEqual(started[0].wait(10), 0)
+
+
+class PackagedLinuxTest(Case):
+    """打包好的 Linux 版。sys 是假的，所以在 Windows 上也測得到。"""
+
+    def test_the_program_is_called_by_its_own_name(self):
+        for system, name in (("win32", "MangaGet.exe"), ("linux", "MangaGet")):
+            with mock.patch.object(spawn_module.sys, "platform", system):
+                self.assertEqual(spawn_module.program(self.dir), self.dir / name)
+
+    def test_other_programs_do_not_get_our_files(self):
+        """LD_LIBRARY_PATH 或 QT_PLUGIN_PATH 傳給瀏覽器、檔案管理員的話，它們可能打不開。"""
+        def after(system="linux", frozen=True, **env) -> tuple[dict, dict]:
+            with mock.patch.object(spawn_module.sys, "platform", system), mock.patch.object(spawn_module.sys, "frozen", frozen, create=True), \
+                    mock.patch.dict(os.environ, env, clear=True):
+                spawn_module.tidy_linux()
+                first = dict(os.environ)
+                spawn_module.tidy_linux(started=True)
+                return first, dict(os.environ)
+        ours = {"LD_LIBRARY_PATH": "/x/_internal", "QT_PLUGIN_PATH": "/x/plugins"}
+        self.assertEqual(after(**ours), ({"QT_PLUGIN_PATH": "/x/plugins"}, {}), "Qt 的要等視窗建好才能拿掉")
+        self.assertEqual(after(**ours, LD_LIBRARY_PATH_ORIG="/home/me/lib")[1], {"LD_LIBRARY_PATH": "/home/me/lib"})
+        self.assertEqual(after(QT_QPA_PLATFORM="wayland"), ({"QT_QPA_PLATFORM": "xcb"}, {"QT_QPA_PLATFORM": "wayland"}))
+        self.assertEqual(after(QT_QPA_PLATFORM="offscreen")[0], {"QT_QPA_PLATFORM": "offscreen"})
+        for other in ({"frozen": False}, {"system": "win32"}):
+            self.assertEqual(after(**other, **ours)[1], ours)
 
 
 @unittest.skipIf(sys.platform == "win32", "Windows 的做法不一樣，見 core/spawn.py")

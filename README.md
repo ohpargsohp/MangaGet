@@ -80,7 +80,7 @@ AI is optional. Everything also works from the window.
 
 ## Install
 
-1. **[Download](https://github.com/ohpargsohp/MangaGet/releases/latest)** `MangaGet-v…-windows-x64.zip`, unzip it, and run `MangaGet.exe`. Avoid `C:\Program Files`, where the app can't save its settings.
+1. **[Download](https://github.com/ohpargsohp/MangaGet/releases/latest)** `MangaGet-v…-windows-x64.zip`, unzip it, and run `MangaGet.exe`. Avoid `C:\Program Files`, where the app can't save its settings. For Linux, get `MangaGet-v…-linux-x64.tar.gz` and see the [User Guide](docs/GUIDE.md#using-it-on-linux-or-mac).
 2. On the **AI** page, click **Connect** next to your AI app. This also turns on AI access.
 3. Quit that AI app completely and open it again. You can now use MangaGet by chatting.
 
@@ -287,7 +287,7 @@ The shared download engine handles speed limits, proxies, page checks, resuming,
 ## FAQ
 
 **Which systems are supported?**<br>
-The download runs on 64-bit Windows 10 or later. Linux and Mac can [run it from source](docs/GUIDE.md#using-it-on-linux-or-mac). Linux was tested on Ubuntu 24.04. **Mac has not been tested.** Phones aren't supported.
+The downloads run on 64-bit Windows 10 or later, and on [Linux](docs/GUIDE.md#using-it-on-linux-or-mac) (Ubuntu 22.04, Debian 12, RHEL 9, or later; tested on Ubuntu). Mac can only run it from source, and **has not been tested**. Phones aren't supported.
 
 **Can I read manga in the app?**<br>
 Not at present. Manga is saved as ordinary images that any viewer can open, or you can convert it to CBZ.
@@ -345,7 +345,7 @@ python main.py
 | Add an MCP tool | [Developer Guide: MCP](docs/DEVELOPMENT-TW.md#讓-ai-使用mcpv31-起) (Traditional Chinese) |
 | Run the tests (against fake local sites) | `python -m tests` |
 | Verify the AI safeguards | `python tools/guard_check.py` |
-| Build the app | `pip install pyinstaller`, then `build.bat`. The result is in `dist\MangaGet\` |
+| Build the app | On Windows, `pip install pyinstaller`, then `build.bat`. The result is in `dist\MangaGet\`. For Linux, see the [developer guide](docs/DEVELOPMENT-TW.md#linux-和-macv39-起) (in Traditional Chinese) |
 
 </details>
 

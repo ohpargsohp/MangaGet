@@ -4,6 +4,7 @@ tools/sbom.py — 做出每一版的成分表：這一版裡面有哪些元件�
 tools/release.py 打包完會叫它，跟 zip 一起放上 Release：
     MangaGet-vNN-components.xlsx       給人看的表格，內容是英文
     MangaGet-vNN-sbom.cdx.json         給程式讀的（CycloneDX 1.6）
+Linux 版裡面的東西不完全一樣，另外有一份，檔名是 MangaGet-vNN-linux-…。
 元件寫在 tools/parts.json。打包出來的每個檔案都要屬於某個元件或 MangaGet 自己，有不認得的就停下來。
 """
 
@@ -13,20 +14,24 @@ import fnmatch
 import hashlib
 import json
 import re
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PARTS = json.loads((ROOT / "tools/parts.json").read_text(encoding="utf-8"))
-OWN = ("MangaGet.exe", "mangaget-cli.exe", "LICENSE.txt", "licenses/*", "_internal/plugins/*", "_internal/sites/*", "_internal/assets/*")
+WINDOWS = sys.platform == "win32"
+OWN = ("MangaGet.exe", "mangaget-cli.exe", "MangaGet", "mangaget-cli", "LICENSE.txt",
+       "licenses/*", "_internal/plugins/*", "_internal/sites/*", "_internal/assets/*")
 MICROSOFT = {"msvc-qt": ("_internal/PySide6/MSVCP140*", "_internal/PySide6/VCRUNTIME140*",
                           "_internal/shiboken6/MSVCP140*", "_internal/shiboken6/VCRUNTIME140*"),
              "msvc-python": ("_internal/VCRUNTIME140*", "_internal/MSVCP140*"), "ucrt": ("_internal/api-ms-win-*", "_internal/ucrtbase.dll")}
-PARENT = {"MangaGet": "", "Inside Python": "python", "Inside Qt": "qt", "Microsoft": ""}
+PARENT = {"MangaGet": "", "Inside Python": "python", "Inside Qt": "qt", "Microsoft": "", "From Ubuntu": "qt"}
 UNDER = {"python": "", "qt": "pyside6", "shiboken6": "pyside6", "urllib3": "requests", "certifi": "requests", "idna": "requests",
          "charset-normalizer": "requests",
-         "soupsieve": "beautifulsoup4", "typing_extensions": "beautifulsoup4", "libyaml": "pyyaml", "msvc-qt": "qt", "msvc-python": "python", "ucrt": "python"}
+         "soupsieve": "beautifulsoup4", "typing_extensions": "beautifulsoup4", "libyaml": "pyyaml", "msvc-qt": "qt", "msvc-python": "python", "ucrt": "python",
+         "zlib": "python", "libuuid": "python", "icu": "qt"}
 REPO = "https://github.com/ohpargsohp/MangaGet"
 
 
@@ -36,10 +41,11 @@ def pins() -> dict[str, str]:
     return {name.lower(): version for name, version in re.findall(r"(?m)^([\w.-]+)==(\S+)", text)}
 
 
-def components() -> list[dict]:
-    """每個元件加上版本。微軟的檔案要打包完才知道，先不寫。"""
-    fixed = pins()
-    return [{**p, "version": fixed[p["pypi"].lower()] if "pypi" in p else p.get("version", "")} for p in PARTS["parts"]]
+def components(windows: bool = WINDOWS) -> list[dict]:
+    """這種系統的版本裡有哪些元件，加上版本。微軟的檔案要打包完才知道，先不寫。"""
+    fixed, here = pins(), "windows" if windows else "linux"
+    return [{**p, "version": fixed[p["pypi"].lower()] if "pypi" in p else p.get("version", ""), **({} if windows else p.get("linux", {}))}
+            for p in PARTS["parts"] if p.get("only", here) == here]
 
 
 def sort_files(names: list[str], parts: list[dict]) -> tuple[dict[str, list[str]], list[str]]:
@@ -73,7 +79,7 @@ def dll_version(path: Path) -> str:
 
 
 def cyclonedx(version: str, app: Path, package: Path, parts: list[dict], found: dict[str, dict]) -> dict:
-    files, mine = sort_files(sorted(f.relative_to(app).as_posix() for f in app.rglob("*") if f.is_file()), parts)
+    files, mine = sort_files(sorted(f.relative_to(app).as_posix() for f in app.rglob("*") if f.is_file() and not f.is_symlink()), parts)
 
     def sha(f: Path) -> list[dict]:
         return [{"alg": "SHA-256", "content": hashlib.sha256(f.read_bytes()).hexdigest()}]
@@ -172,6 +178,7 @@ def write(version: str, app: Path, package: Path, found: dict[str, dict]) -> Non
         if "dll" in p:
             p["version"] = dll_version(app / p["dll"])
     bom = cyclonedx(version, app, package, parts, found)
-    package.with_name(f"MangaGet-v{version}-sbom.cdx.json").write_text(json.dumps(bom, ensure_ascii=False, indent=1), encoding="utf-8")
-    sheet(version, parts, found, package.with_name(f"MangaGet-v{version}-components.xlsx"))
+    name = f"MangaGet-v{version}{'' if WINDOWS else '-linux'}"
+    package.with_name(f"{name}-sbom.cdx.json").write_text(json.dumps(bom, ensure_ascii=False, indent=1), encoding="utf-8")
+    sheet(version, parts, found, package.with_name(f"{name}-components.xlsx"))
     print(f"成分表：{len(parts)} 個元件，每個檔案都有歸屬")

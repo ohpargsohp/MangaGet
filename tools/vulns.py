@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from tools.sbom import components  # noqa: E402
+from tools.sbom import WINDOWS, components  # noqa: E402
 
 KNOWN = json.loads((ROOT / "tools/known_issues.json").read_text(encoding="utf-8"))
 NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0?"
@@ -54,6 +54,9 @@ def fill(text: str, version: str) -> str:
 def from_osv(part: dict) -> list[dict]:
     if "pypi" in part:
         package = {"name": part["pypi"].lower(), "ecosystem": "PyPI"}
+        version = part["version"]
+    elif "ubuntu" in part:
+        package = {"name": part["ubuntu"], "ecosystem": "Ubuntu:22.04:LTS"}
         version = part["version"]
     else:
         package = {"name": "https://github.com/" + part["osv"][0], "ecosystem": "GIT"}
@@ -120,7 +123,7 @@ def newest(name: str) -> str:
 def look_up(parts: list[dict]) -> dict[str, dict]:
     """每個元件：checked 查了沒、bad 要處理的、known 確認過碰不到的、newest 最新是哪一版（只有 Python 套件查得到）。"""
     def ways(part: dict) -> list:
-        return [fn for key, fn in (("osv", from_osv), ("cpe", from_nvd)) if key in part] + ([from_osv] if "pypi" in part else [])
+        return [fn for key, fn in (("osv", from_osv), ("ubuntu", from_osv), ("cpe", from_nvd)) if key in part] + ([from_osv] if "pypi" in part else [])
     reports = qt_reports()
     for p in PROBES:
         if not any(fn(p) for fn in ways(p)):
@@ -132,7 +135,7 @@ def look_up(parts: list[dict]) -> dict[str, dict]:
         got = [f for fn in ways(part) for f in fn(part)]
         if "qt_modules" in part:
             got += from_qt(reports, part["qt_modules"], part["version"])
-        why = {i: k["why"] for k in KNOWN if (k["part"], k["version"]) == (part["id"], part.get("version")) for i in k["ids"]}
+        why = {i: k["why"] for k in KNOWN if (k["part"], k["version"]) == (part.get("same", part["id"]), part.get("version")) for i in k["ids"]}
         for f in got:
             f["why"] = next((why[i] for i in sorted(f["ids"]) if i in why), "")
         return {"checked": bool(ways(part)) or "qt_modules" in part, "bad": [f for f in got if not f["why"]], "known": [f for f in got if f["why"]],
@@ -156,8 +159,9 @@ def check(parts: list[dict]) -> dict[str, dict]:
             print(f"漏洞  {p['name']} {p['version']}  {short(f['ids'])}  {f['about']}")
         for f in r["known"]:
             print(f"碰不到  {p['name']} {p['version']}  {short(f['ids'])}  {f['why']}")
+    here = {(p["id"], p["version"]) for p in parts}
     for k in KNOWN:
-        if not any(set(k["ids"]) & f["ids"] for f in found.get(k["part"], {"known": []})["known"]):
+        if (k["part"], k["version"]) in here and not any(set(k["ids"]) & f["ids"] for f in found[k["part"]]["known"]):
             print(f"tools/known_issues.json 的這一筆用不到了，可以刪：{k['part']} {k['version']} {k['ids']}")
     checked = sum(r["checked"] for r in found.values())
     print(f"查了 {checked} 個元件，{len(parts) - checked} 個沒辦法自動查，{bad} 個漏洞還沒處理")
@@ -166,5 +170,12 @@ def check(parts: list[dict]) -> dict[str, dict]:
     return found
 
 
+def check_all() -> dict[str, dict]:
+    """這種系統的版本，加上另一種系統才有的元件。兩種是一起發布的，哪一邊有問題都要先知道。回傳這種系統的結果。"""
+    here, other = components(WINDOWS), components(not WINDOWS)
+    found = check([*here, *({**p, "id": f"{p['id']} (other)", "same": p["id"]} for p in other if p not in here)])
+    return {p["id"]: found[p["id"]] for p in here}
+
+
 if __name__ == "__main__":
-    check(components())
+    check_all()
