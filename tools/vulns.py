@@ -3,7 +3,7 @@ tools/vulns.py — 發布前查 MangaGet 用到的元件有沒有已經公開的
 
     python tools/vulns.py
 
-查三個地方：OSV（Python 套件、OpenSSL、FreeType 這類）、Qt 自己公布的漏洞、NVD（libwebp）。
+查三個地方：OSV（Python 套件、OpenSSL、FreeType 這類，還有 Linux 版從 Ubuntu 拿的檔案）、Qt 自己公布的漏洞、NVD（libwebp）。
 查到的漏洞要嘛更新元件，要嘛確認過碰不到，把原因寫進 tools/known_issues.json；兩樣都沒做就不能發布。
 原因只對寫的那一版有效，元件更新後要重新看過。連不上、或拿已知有問題的舊版去問卻查不到，也算沒過：沒查成功不能當成沒有漏洞。
 """
@@ -28,7 +28,7 @@ NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0?"
 QT_REPORTS = "a59d8014-47c4-4630-ab43-e1b13cbe58e3"       # Qt 公司在 NVD 的編號
 # 這些舊版一定查得到問題。查不到，就是查的方法壞了
 PROBES = ({"pypi": "urllib3", "version": "2.6.3"}, {"osv": ["openssl/openssl", "openssl-{v}"], "version": "3.0.18"},
-          {"cpe": "webmproject:libwebp", "version": "1.3.0"})
+          {"cpe": "webmproject:libwebp", "version": "1.3.0"}, {"ubuntu": "openssl", "version": "3.0.2-0ubuntu1"})
 QT_PROBE = ("6.11.1", "CVE-2026-8168")
 
 

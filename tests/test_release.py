@@ -32,7 +32,8 @@ class VulnsTest(Case):
             return QT_BUG if "cveawg" in url else {"info": {"version": "9.9"}}
         return mock.patch.object(vulns, "ask", answer)
 
-    PROBED = {("urllib3", "2.6.3"): [{"id": "GHSA-1"}], ("https://github.com/openssl/openssl", "openssl-3.0.18"): [{"id": "CVE-1"}]}
+    PROBED = {("urllib3", "2.6.3"): [{"id": "GHSA-1"}], ("https://github.com/openssl/openssl", "openssl-3.0.18"): [{"id": "CVE-1"}],
+              ("openssl", "3.0.2-0ubuntu1"): [{"id": "UBUNTU-1"}]}
     PART = {"id": "idna", "name": "idna", "version": "3.22", "pypi": "idna"}
 
     def setUp(self):
@@ -59,6 +60,9 @@ class VulnsTest(Case):
             vulns.check([self.PART])
         with self.ask(self.PROBED, nvd=()), self.assertRaisesRegex(SystemExit, "查漏洞的方法壞了"):
             vulns.check([self.PART])
+        for gone in self.PROBED:
+            with self.ask({k: v for k, v in self.PROBED.items() if k != gone}), self.assertRaisesRegex(SystemExit, "查漏洞的方法壞了"):
+                vulns.check([self.PART])
         with mock.patch.object(vulns.urllib.request, "urlopen", side_effect=OSError("no")), mock.patch.object(vulns.time, "sleep"), \
                 self.assertRaisesRegex(SystemExit, "沒有查成功"):
             vulns.ask("https://api.osv.dev/v1/query", {})

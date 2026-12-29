@@ -5,7 +5,7 @@
  {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-154165"], "why": "Needs an external DTD. MangaGet never loads one, and doesn't read feeds with DTD declarations"},
  {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-141596"], "why": "Needs reading to be paused halfway and an ENTITY declaration. MangaGet always reads in one go, and doesn't read feeds that contain one"},
  {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-137951"], "why": "Only affects builds with XML_GE=0. Python isn't built that way"},
- {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-139881"], "why": "The problem is in code that reads /dev/urandom, which Windows doesn't have"},
+ {"part": "expat", "version": "2.11.0", "ids": ["CVE-2026-139881"], "why": "The problem is in how Expat picks a random value for itself. Python always gives it one, so that code never runs"},
  {"part": "qt/pcre2", "version": "10.49", "ids": ["OSV-2026-343"], "why": "The problem is in the 32-bit character version. Qt uses only the 16-bit one"},
  {"part": "qt/md4c", "version": "0.6.0", "ids": ["OSV-2022-126"], "why": "Used only to display Markdown, which MangaGet doesn't do"},
  {"part": "qt", "version": "6.12.1", "ids": ["CVE-2026-124650"], "why": "Needs a crafted font. MangaGet never loads fonts from the internet. No fixed version of Qt is out yet"},
