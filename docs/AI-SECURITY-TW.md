@@ -256,11 +256,11 @@ mcp-scanner --analyzers yara static --tools tools.json
 
 ### 最近一次的結果
 
-v1.1.1，Windows 10、Python 3.14.11，2026-12-28：
+v1.2.0，Windows 10、Python 3.14.11，2026-12-29：
 
 | 檢查 | 結果 |
 | :--- | :--- |
-| 測試 | 127 組，全部通過 |
+| 測試 | 129 組，全部通過（在 Ubuntu 24.04 上也全部通過） |
 | 拿掉防護 | 拿掉 46 道，46 道都抓到 |
 | 掃描工具說明 | 22 個工具都沒有問題（Cisco MCP Scanner 4.8.9，在 Linux 上掃 v63）。之後改寫過 `get_status`、`check_request`、`manage_sites` 的說明，還沒有重掃。另外放一個有毒的假工具，它抓得到 |
 

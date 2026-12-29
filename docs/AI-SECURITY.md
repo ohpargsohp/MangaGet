@@ -258,11 +258,11 @@ It looks only at the descriptions, not at the code.
 
 ### Latest Results
 
-v1.1.1 on Windows 10 with Python 3.14.11, 2026-12-28:
+v1.2.0 on Windows 10 with Python 3.14.11, 2026-12-29:
 
 | Check | Result |
 | :--- | :--- |
-| Tests | 127 groups, all passed |
+| Tests | All 129 groups pass (also on Ubuntu 24.04) |
 | Safeguards removed | 46 removed, 46 caught |
 | Tool descriptions scanned | Nothing found in the 22 tools (Cisco MCP Scanner 4.8.9, run on Linux with v63). The descriptions of `get_status`, `check_request`, and `manage_sites` have been rewritten since and haven't been scanned again. The scan did catch a poisoned tool added as a control |
 
